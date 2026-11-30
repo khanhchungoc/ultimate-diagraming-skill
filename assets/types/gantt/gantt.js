@@ -128,7 +128,6 @@
   let viewMode = _initView.mode;   // 'active' | 'in-view' | 'all'
   let viewModeExplicit = _initView.explicit;
   let colorFilter = null;          // active legend color slot filter, or null
-  let focusChainId = null;         // isolated dependency-chain seed item ID, or null
   let inViewHintDismissed = false; // dismissed In View hint for this session
   let scrollOverlaysRaf = 0;       // rAF token for sticky phase, offscreen pills, and hint
   let inViewDebounceTimer = null;  // debounce timer for horizontal scroll in In View mode
@@ -426,27 +425,6 @@
     };
   }
 
-  function computeConnectedItemIds(seedId) {
-    const visited = new Set([seedId]);
-    const queue = [seedId];
-    const allDeps = depsList();
-    while (queue.length) {
-      const cur = queue.shift();
-      for (let i = 0; i < allDeps.length; i++) {
-        const d = allDeps[i];
-        if (!d || !d.from || !d.to) continue;
-        if (d.from === cur && !visited.has(d.to)) {
-          visited.add(d.to);
-          queue.push(d.to);
-        } else if (d.to === cur && !visited.has(d.from)) {
-          visited.add(d.from);
-          queue.push(d.from);
-        }
-      }
-    }
-    return visited;
-  }
-
   function addWithAncestors(id, targetSet) {
     let cur = id;
     const guard = new Set();
@@ -461,16 +439,6 @@
   function computeFilterIds() {
     const allItems = itemsList();
     if (!allItems.length) return null;
-
-    if (focusChainId) {
-      if (!itemById(focusChainId)) {
-        focusChainId = null;
-      } else {
-        const keep = new Set();
-        computeConnectedItemIds(focusChainId).forEach((id) => addWithAncestors(id, keep));
-        return keep;
-      }
-    }
 
     const todayStr = getTodayStr();
     if (viewMode === 'active' && !viewModeExplicit) {
@@ -519,7 +487,7 @@
       layoutDiagram(chartData);
       return;
     }
-    if (viewMode === 'all' && !colorFilter && !focusChainId) {
+    if (viewMode === 'all' && !colorFilter) {
       chartData._filterIds = null;
       layoutDiagram(chartData);
       return;
@@ -1524,32 +1492,73 @@
     return false;
   }
 
+  // A card sits in the free space nearest its bar and a dotted leader joins them (as in the flowchart). Where it sits is never
+  // saved: it is fitted again on every render, around every bar (a milestone counts with its label) and the cards placed before it.
+  // Far enough from the bar to clear its connector grip (10px out) and leave a leader line you can see
+  const NOTE_MIN_GAP = 28, NOTE_IDEAL_GAP = 40;
+  function placeNotes() {
+    if (!notesEl) return;
+    const boxes = [];
+    itemsList().forEach((it) => {
+      if (!it || it._hidden || !it._bar) return;
+      const b = it._bar;
+      const lbl = it.kind === 'milestone' && els.bars.get(it.id) ? els.bars.get(it.id).querySelector(':scope > .gantt-ms-label') : null;
+      boxes.push({ x: b.x, y: b.y, w: lbl ? Math.max(b.w, lbl.offsetLeft + lbl.offsetWidth) : b.w, h: b.h });
+    });
+    // The floating action bar hangs above a selected bar: keep that strip (about 300 x 52 px, centred on the bar) clear for every
+    // card's own bar, selected or not, so a card never jumps when its bar is selected or deselected
+    const cards = [...notesEl.querySelectorAll(':scope > .note')];
+    cards.forEach((card) => {
+      const n = noteById(card.dataset.noteId);
+      const b = n && (itemById(n.target) || {})._bar;
+      if (b) boxes.push({ x: b.x + b.w / 2 - 150, y: b.y - 56, w: 300, h: 52 });
+    });
+    const bounds = { w: notesEl.offsetWidth, h: notesEl.offsetHeight };
+    cards.forEach((card) => {
+      const n = noteById(card.dataset.noteId);
+      const it = n && itemById(n.target);
+      if (!it || !it._bar) return;
+      const b = it._bar;
+      const p = fitNoteBox(b, { w: card.offsetWidth, h: card.offsetHeight }, boxes, { bounds, minGap: NOTE_MIN_GAP, idealGap: NOTE_IDEAL_GAP });
+      boxes.push(p);   // a placed card is an obstacle for the next
+      card.style.left = `${p.x}px`;
+      card.style.top = `${p.y}px`;
+      const line = notesEl.querySelector(`.note-leader[data-note-id="${CSS.escape(n.id)}"]`);
+      if (!line) return;
+      const cx = p.x + p.w / 2;
+      const cy = p.y + p.h / 2;
+      line.setAttribute('x1', Math.round(cx));
+      line.setAttribute('y1', Math.round(cy));
+      line.setAttribute('x2', Math.round(Math.max(b.x, Math.min(b.x + b.w, cx))));
+      line.setAttribute('y2', Math.round(Math.max(b.y, Math.min(b.y + b.h, cy))));
+    });
+  }
+
   function renderNotes() {
     if (!notesEl) return;
+    const before = new Set(els.notes.keys());
     notesEl.textContent = '';
     els.notes.clear();
     const edit = !presenting();
     const live = notesList().filter(isNoteVisible);
     if (selNoteId && !live.some((n) => n.id === selNoteId)) selNoteId = null;
 
+    const leaders = svgEl('svg', { class: 'gantt-note-leaders', 'aria-hidden': 'true' });   // after the cards in the DOM (their nth-child stays 1..n), drawn under them by z-index
+    const appeared = [];
     live.forEach((n) => {
       const it = itemById(n.target);
       if (!it || !it._bar) return;
       const { card, text } = ui.noteCard(n, edit ? {
         onDelete: () => removeNote(n.id),
-        onCommit: (el) => commitNote(n, el)
+        onCommit: (el) => commitNote(n, el),
+        onInput: placeNotes   // the card grows as it is typed into
       } : {});
       card.classList.add('show');
       if (selNoteId === n.id) card.classList.add('selected');
       card.setAttribute('role', 'note');
       card.setAttribute('aria-label', `Note on ${it.label || it.id}: ${n.text || 'empty'}`);
-
-      // Position beside/below bar in #gantt-body coordinates
-      const b = it._bar;
-      const x = Math.max(8, Math.min((chartData._range ? chartData._range.timelineWidth : 600) - 220, b.x + b.w + 12));
-      const y = Math.max(4, b.y + b.h + 4);
-      card.style.left = `${x}px`;
-      card.style.top = `${y}px`;
+      const leader = svgEl('line', { class: 'note-leader show', 'data-note-id': n.id });
+      leaders.appendChild(leader);
 
       if (edit) {
         text.addEventListener('blur', () => commitNote(n, text));
@@ -1566,6 +1575,14 @@
 
       notesEl.appendChild(card);
       els.notes.set(n.id, card);
+      if (!before.has(n.id)) appeared.push({ card, leader, it });
+    });
+    notesEl.appendChild(leaders);
+    placeNotes();
+    // A card that was not there a render ago grows out of its bar's badge and its leader draws in (morph, never fade)
+    appeared.forEach(({ card, leader, it }) => {
+      const bar = els.bars.get(it.id);
+      motion.unfoldNote(card, bar && bar.querySelector(':scope > .note-badge'), leader);
     });
   }
 
@@ -1722,7 +1739,7 @@
   function syncViewFilterUi() {
     if (viewLabelEl) viewLabelEl.textContent = VIEW_LABELS[viewMode] || VIEW_LABELS.active;
     if (btnViewFilter) {
-      btnViewFilter.classList.toggle('is-filtered', viewMode !== 'all' || Boolean(focusChainId));
+      btnViewFilter.classList.toggle('is-filtered', viewMode !== 'all');
     }
     if (viewPop) {
       viewPop.querySelectorAll('[data-view-mode]').forEach((opt) => {
@@ -1740,10 +1757,7 @@
     const hiddenCount = Math.max(0, allLeaves.length - visLeaves.length);
 
     let msg = '';
-    if (focusChainId) {
-      const seed = itemById(focusChainId);
-      msg = `Chain: ${seed ? (seed.label || seed.id) : focusChainId} (${visLeaves.length})`;
-    } else if (colorFilter) {
+    if (colorFilter) {
       const streamName = (chartData.colorKey && chartData.colorKey[colorFilter]) || `Stream ${colorFilter}`;
       msg = `${streamName} · ${visLeaves.length} of ${allLeaves.length}`;
     } else if (viewMode === 'in-view') {
@@ -1762,12 +1776,11 @@
     filterBarEl.textContent = '';
     const txt = htmlEl('span', 'gantt-filter-bar-text', msg);
     txt.title = msg;
-    const resetBtn = htmlEl('button', 'gantt-filter-bar-reset', focusChainId ? 'Exit' : 'Show all');
+    const resetBtn = htmlEl('button', 'gantt-filter-bar-reset', 'Show all');
     resetBtn.type = 'button';
     resetBtn.addEventListener('click', (e) => {
       e.stopPropagation();
-      if (focusChainId) toggleFocusChain(null);
-      else resetAllFilters();
+      resetAllFilters();
     });
     filterBarEl.append(txt, resetBtn);
   }
@@ -1921,7 +1934,6 @@
     viewMode = nextMode;
     viewModeExplicit = true;
     if (nextMode === 'in-view') inViewHintDismissed = false;
-    if (focusChainId) focusChainId = null;
     if (prevMode === nextMode && !opts.force) {
       syncViewFilterUi();
       return;
@@ -1942,20 +1954,7 @@
     if (oldRects) playLayoutMorph(oldRects);
   }
 
-  function toggleFocusChain(itemId) {
-    const next = (!itemId || focusChainId === itemId) ? null : itemId;
-    focusChainId = next;
-    const oldRects = motion.enabled() ? captureLayoutRects() : null;
-    render();
-    if (oldRects) playLayoutMorph(oldRects);
-    if (next) {
-      const it = itemById(next);
-      if (it) ui.toast(`Focused dependency chain for ${it.label || it.id}`);
-    }
-  }
-
   function resetAllFilters() {
-    focusChainId = null;
     colorFilter = null;
     viewMode = 'all';
     viewModeExplicit = true;
@@ -1974,54 +1973,42 @@
     });
   }
 
+  // The first row is frozen to the nearest parent of the row at the top of the view (rows slide under it), so you always see which
+  // parent the rows you are looking at belong to. That parent is always fully scrolled past, so it never shows twice. Nothing is
+  // frozen at the very top, or when the top row has no parent.
   function updateStickyPhase() {
     if (!stickyPhaseEl || !timeline) return;
     const scrollTop = timeline.scrollTop || 0;
     const rowH = GANTT_METRICS.ROW_H;
-    if (scrollTop < rowH * 0.5) {
-      stickyPhaseEl.hidden = true;
-      return;
-    }
     const vis = visibleItems();
-    if (!vis.length) {
+    const first = vis.length ? vis[Math.min(vis.length - 1, Math.floor(scrollTop / rowH))] : null;
+    const target = scrollTop > 0 && first && first.parent ? itemById(first.parent) : null;
+    if (!target || target._hidden || typeof target._row !== 'number') {
       stickyPhaseEl.hidden = true;
       return;
     }
-    const topIdx = Math.min(vis.length - 1, Math.max(0, Math.floor(scrollTop / rowH)));
-    const topItem = vis[topIdx];
-    if (!topItem || !topItem.parent) {
-      stickyPhaseEl.hidden = true;
-      return;
-    }
-    // Walk up ancestor chain to build breadcrumb and find highest scrolled-past phase
-    const ancestors = [];
-    let cur = itemById(topItem.parent);
+    const path = [];
     const guard = new Set();
-    while (cur && !guard.has(cur.id)) {
+    for (let cur = target; cur && !guard.has(cur.id); cur = cur.parent ? itemById(cur.parent) : null) {
       guard.add(cur.id);
-      if (!cur._hidden && typeof cur._row === 'number' && cur._row * rowH < scrollTop) {
-        ancestors.unshift(cur);
-      }
-      cur = cur.parent ? itemById(cur.parent) : null;
+      path.unshift(cur.label || cur.id);
     }
-    if (!ancestors.length) {
-      stickyPhaseEl.hidden = true;
-      return;
-    }
-    const target = ancestors[ancestors.length - 1];
-    const breadcrumb = ancestors.map((a) => a.label || a.id).join(' › ');
+    const name = target.label || target.id;
     const col = effectiveColor(target);
     let dot = stickyPhaseEl.querySelector('.gantt-sticky-phase-dot');
     let lbl = stickyPhaseEl.querySelector('.gantt-sticky-phase-label');
     if (!dot || !lbl) {
       stickyPhaseEl.textContent = '';
       dot = htmlEl('span', 'gantt-sticky-phase-dot');
-      lbl = htmlEl('span', 'gantt-sticky-phase-label', breadcrumb);
+      lbl = htmlEl('span', 'gantt-sticky-phase-label');
       const cue = htmlEl('span', 'gantt-sticky-phase-cue', '↑');
       stickyPhaseEl.append(dot, lbl, cue);
-    } else if (lbl.textContent !== breadcrumb) {
-      lbl.textContent = breadcrumb;
     }
+    if (lbl.textContent !== name) lbl.textContent = name;
+    const tip = `${path.join(' › ')}: jump to this row`;
+    if (stickyPhaseEl.title !== tip) stickyPhaseEl.title = tip;
+    stickyPhaseEl.setAttribute('aria-label', `Jump to ${name}`);
+    stickyPhaseEl.style.paddingLeft = `${6 + (target._depth || 0) * 14 + 22}px`;   // under the row's own chevron and indent
     stickyPhaseEl.dataset.targetId = target.id;
     dot.style.background = col ? `var(--sw-${col}-line, var(--primary))` : '';
     stickyPhaseEl.hidden = false;
@@ -2081,12 +2068,108 @@
       });
       frag.appendChild(pill);
     }
+    renderOffscreenDepPills(frag, scrollLeft, scrollTop, viewW, viewH);
     offscreenEl.appendChild(frag);
+  }
+
+  // Dependency arrows that run past the top or bottom of the view: a pill at that edge, where the arrow leaves, names the task at
+  // the far end and jumps to it. One pill per task per edge; pills that would overlap stack into lanes, and what does not fit in
+  // the lanes folds into one "+N" pill that jumps to the nearest of them.
+  const DEP_PILL = { H: 24, GAP: 4, MAXW: 220, LANES: 4 };
+  function edgeCrossX(points, y) {
+    for (let i = 1; i < points.length; i++) {
+      const [x1, y1] = points[i - 1];
+      const [x2, y2] = points[i];
+      if (y1 === y2 || (y1 - y) * (y2 - y) > 0) continue;
+      return x1 + (x2 - x1) * ((y - y1) / (y2 - y1));
+    }
+    return null;
+  }
+
+  function jumpToItem(it) {
+    if (!timeline || !it || it._hidden || typeof it._row !== 'number') return;
+    const rowH = GANTT_METRICS.ROW_H;
+    const headerH = headerEl ? headerEl.offsetHeight : 58;
+    const viewH = Math.max(rowH, timeline.clientHeight - headerH);
+    const opts = { top: Math.max(0, Math.round(it._row * rowH - (viewH - rowH) / 2)), behavior: motion.enabled() ? 'smooth' : 'instant' };
+    const b = it._bar;
+    if (b && (b.x + b.w < timeline.scrollLeft || b.x > timeline.scrollLeft + timeline.clientWidth)) {
+      opts.left = Math.max(0, Math.round(b.x + b.w / 2 - timeline.clientWidth / 2));
+      suppressExtendUntil = performance.now() + 700;
+    }
+    selectSingleItem(it.id);
+    timeline.scrollTo(opts);
+  }
+
+  function renderOffscreenDepPills(frag, scrollLeft, scrollTop, viewW, viewH) {
+    if (!showDeps) return;
+    const bottom = scrollTop + viewH;
+    const hintH = inViewHintEl && !inViewHintEl.hidden ? inViewHintEl.offsetHeight + 24 : 0;   // the floating In View hint sits at the bottom edge
+    const found = new Map();   // `${edge}:${id}` -> { edge, id, x, role }
+    (chartData._deps || []).forEach((d) => {
+      const pts = d && d.points;
+      if (!pts || pts.length < 2) return;
+      [[d.from, pts[0][1], 'needs'], [d.to, pts[pts.length - 1][1], 'blocks']].forEach(([id, y, role]) => {
+        const edge = y < scrollTop ? 'above' : y > bottom ? 'below' : null;
+        if (!edge) return;
+        const x = edgeCrossX(pts, edge === 'above' ? scrollTop : bottom);
+        const it = itemById(id);
+        if (x === null || x < scrollLeft || x > scrollLeft + viewW || !it || it._hidden || typeof it._row !== 'number') return;
+        const key = `${edge}:${id}`;
+        if (!found.has(key)) found.set(key, { edge, id, x, role });
+      });
+    });
+    if (!found.size) return;
+    const { H, GAP, MAXW, LANES } = DEP_PILL;
+    ['above', 'below'].forEach((edge) => {
+      const list = [...found.values()].filter((f) => f.edge === edge).sort((a, b) => a.x - b.x);
+      const laneEnd = [];
+      const extra = [];
+      const place = (lane, left, pill) => {
+        pill.style.left = `${Math.round(left)}px`;
+        pill.style.top = `${Math.round(edge === 'above' ? scrollTop + 8 + lane * (H + GAP) : bottom - 8 - hintH - H - lane * (H + GAP))}px`;
+        pill.addEventListener('pointerdown', (e) => e.stopPropagation());
+        frag.appendChild(pill);
+      };
+      list.forEach((f) => {
+        const it = itemById(f.id);
+        const name = it.label || it.id;
+        const w = Math.min(MAXW, 44 + name.length * 6.6);
+        const left = Math.max(scrollLeft + 8, Math.min(scrollLeft + viewW - w - 8, f.x - 16));
+        let lane = laneEnd.findIndex((end) => left >= end + 6);
+        if (lane < 0) lane = laneEnd.length < LANES ? laneEnd.length : -1;
+        if (lane < 0) { extra.push(it); return; }
+        laneEnd[lane] = left + w;
+        const pill = htmlEl('button', `gantt-offscreen-pill is-dep is-${edge}`);
+        pill.type = 'button';
+        pill.dataset.itemId = it.id;
+        const tip = f.role === 'needs' ? `Depends on ${name} (${edge}): click to jump` : `Blocks ${name} (${edge}): click to jump`;
+        pill.title = tip;
+        pill.setAttribute('aria-label', tip);
+        const dot = htmlEl('span', 'gantt-offscreen-dot');
+        const col = effectiveColor(it);
+        dot.style.background = col ? `var(--sw-${col}-line, var(--primary))` : 'var(--primary)';
+        pill.append(htmlEl('span', 'gantt-offscreen-arrow', edge === 'above' ? '↑' : '↓'), dot, htmlEl('span', 'gantt-offscreen-label', name));
+        pill.addEventListener('click', (e) => { e.stopPropagation(); jumpToItem(it); });
+        place(lane, left, pill);
+      });
+      if (extra.length) {
+        const pill = htmlEl('button', `gantt-offscreen-pill is-dep is-${edge}`);
+        pill.type = 'button';
+        const tip = `${extra.length} more dependencies ${edge}: click to jump to the nearest`;
+        pill.title = tip;
+        pill.setAttribute('aria-label', tip);
+        pill.append(htmlEl('span', 'gantt-offscreen-arrow', edge === 'above' ? '↑' : '↓'), htmlEl('span', 'gantt-offscreen-label', `+${extra.length} more`));
+        const nearest = edge === 'above' ? extra.reduce((a, b) => (b._row > a._row ? b : a)) : extra.reduce((a, b) => (b._row < a._row ? b : a));
+        pill.addEventListener('click', (e) => { e.stopPropagation(); jumpToItem(nearest); });
+        place(LANES, scrollLeft + 8, pill);
+      }
+    });
   }
 
   function updateInViewHint() {
     if (!inViewHintEl || !inViewHintTextEl) return;
-    if (viewMode === 'in-view' || focusChainId || inViewHintDismissed || !timeline || !chartData._range) {
+    if (viewMode === 'in-view' || inViewHintDismissed || !timeline || !chartData._range) {
       inViewHintEl.hidden = true;
       return;
     }
@@ -2141,17 +2224,17 @@
     scrollOverlaysRaf = requestAnimationFrame(() => {
       scrollOverlaysRaf = 0;
       updateStickyPhase();
+      updateInViewHint();   // before the pills: the bottom ones sit above it when it is showing
       renderOffscreenPills();
-      updateInViewHint();
     });
   }
 
   function scheduleInViewRefresh() {
-    if (viewMode !== 'in-view' || focusChainId || activeDrag) return;
+    if (viewMode !== 'in-view' || activeDrag) return;
     clearTimeout(inViewDebounceTimer);
     inViewDebounceTimer = setTimeout(() => {
       inViewDebounceTimer = null;
-      if (viewMode !== 'in-view' || focusChainId || activeDrag) return;
+      if (viewMode !== 'in-view' || activeDrag) return;
       const win = getVisibleDateWindow();
       if (!win) return;
       const key = `${win.start}|${win.end}`;
@@ -2615,28 +2698,9 @@
       });
       bar.append(swatches, ui.abSep('ab-sep'));
 
-      if (!isMilestone) {
-        const btnSub = ui.abButton('ab-btn', 'subtask', ui.icon('plus', { size: 'sm' }), 'Add subtask');
-        btnSub.addEventListener('click', () => addSubtask(id));
-        bar.append(btnSub);
-      }
-
       const btnConn = ui.abButton('ab-btn', 'connect', ui.icon('link', { size: 'sm' }), 'Connect dependency');
       btnConn.addEventListener('click', () => startClickConnect(id));
       bar.append(btnConn);
-
-      const hasDeps = depsList().some((d) => d && (d.from === id || d.to === id));
-      if (hasDeps || focusChainId === id) {
-        const isFocused = focusChainId === id;
-        const btnFocus = ui.abButton(
-          `ab-btn${isFocused ? ' is-active' : ''}`,
-          'focus-chain',
-          ui.icon('focus', { size: 'sm' }),
-          isFocused ? 'Exit focus chain' : 'Focus dependency chain'
-        );
-        btnFocus.addEventListener('click', () => toggleFocusChain(id));
-        bar.append(btnFocus);
-      }
 
       const btnNote = ui.abButton('ab-btn', 'note', ui.icon('note', { size: 'sm' }), noteForTarget(id) ? 'Edit note' : 'Add note');
       btnNote.addEventListener('click', () => addOrEditNoteForTarget(id));
@@ -4614,6 +4678,7 @@
     btnDeps.addEventListener('click', () => {
       showDeps = !showDeps;
       syncDepsVisibility();
+      scheduleScrollOverlays();
     });
   }
   if (btnWeekends) {
@@ -4794,10 +4859,6 @@
     }
     if (colorKeyHost && !colorKeyHost.hidden) {
       toggleLegendPop(false);
-      cancelled = true;
-    }
-    if (focusChainId) {
-      toggleFocusChain(null);
       cancelled = true;
     }
     return cancelled;

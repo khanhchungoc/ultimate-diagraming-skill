@@ -765,7 +765,7 @@ try {
 
   // ---------------------------------------------------------------------------
   // 12. Big-plan UX (Active & Upcoming default, View dropdown, In View hint &
-  //     compaction, off-screen jump pills, sticky phase, legend filter, focus chain)
+  //     compaction, off-screen jump pills, sticky phase, legend filter)
   // ---------------------------------------------------------------------------
   await cdp.section('big-plan-ux', async () => {
     await cdp.open(pagePath, defaultQuery);
@@ -850,6 +850,30 @@ try {
       stickyState.hidden === false && stickyState.text.length > 0,
       JSON.stringify(stickyState)
     );
+    // The frozen row is exactly one row tall and names the nearest parent of the rows below it
+    const stickyRow = await cdp.ev(`(() => {
+      const el = document.getElementById('gantt-sticky-phase');
+      const label = (el.querySelector('.gantt-sticky-phase-label')?.textContent || '').trim();
+      const rowH = document.querySelector('#gantt-tree .gantt-tree-row')?.getBoundingClientRect().height;
+      return { label, h: Math.round(el.getBoundingClientRect().height), rowH: Math.round(rowH || 0), hasCrumb: label.includes('›') };
+    })()`);
+    cdp.check('big-plan: frozen row is one row tall and shows only the nearest parent', stickyRow.h === stickyRow.rowH && stickyRow.label.length > 0 && !stickyRow.hasCrumb, JSON.stringify(stickyRow));
+
+    // Dependency arrows running off the top or bottom edge get a pill that jumps to the task at the far end
+    const depPill = await cdp.ev(`(() => {
+      const pills = [...document.querySelectorAll('#gantt-offscreen .gantt-offscreen-pill.is-dep')];
+      return { count: pills.length, label: (pills[0]?.querySelector('.gantt-offscreen-label')?.textContent || '').trim(), scrollTop: document.getElementById('gantt-timeline').scrollTop };
+    })()`);
+    cdp.check('big-plan: off-screen dependency pills render at the view edge', depPill.count > 0 && depPill.label.length > 0, JSON.stringify(depPill));
+    if (depPill.count > 0) {
+      await cdp.clickOn('#gantt-offscreen .gantt-offscreen-pill.is-dep');
+      await sleep(noAnim ? 40 : 200);
+      const depAfter = await cdp.ev(`({ scrollTop: document.getElementById('gantt-timeline').scrollTop, selected: [...document.querySelectorAll('#gantt-tree .gantt-tree-row.selected .gantt-tree-label')].map((e) => e.textContent.trim()) })`);
+      cdp.check('big-plan: clicking a dependency pill scrolls to and selects that task', depAfter.scrollTop !== depPill.scrollTop && depAfter.selected.includes(depPill.label), `${JSON.stringify(depPill)} -> ${JSON.stringify(depAfter)}`);
+      await cdp.ev(`document.getElementById('gantt-timeline').scrollTop = 520`);
+      await sleep(noAnim ? 30 : 80);
+    }
+
     if (!stickyState.hidden) {
       await cdp.clickOn('#gantt-sticky-phase');
       await sleep(noAnim ? 30 : 120);
@@ -897,20 +921,6 @@ try {
     await cdp.press('Escape'); // close legend popover cleanly
     await cdp.mouse('mouseMoved', 20, 20);
     await cdp.settle();
-
-    // Focus chain isolates connected dependencies and Escape exits
-    await scrollBarIntoView('audit');
-    await sleep(noAnim ? 40 : 80);
-    await cdp.clickOn('.gantt-bar[data-item-id="audit"]');
-    await cdp.settle();
-    await cdp.clickOn('.gantt-actionbar [data-act="focus-chain"]');
-    await cdp.settle();
-    const focusedRows = await cdp.ev(`document.querySelectorAll('#gantt-tree .gantt-tree-row').length`);
-    cdp.check('big-plan: Focus chain isolates connected tasks', focusedRows > 0 && focusedRows < allState.rowCount, `focused=${focusedRows} all=${allState.rowCount}`);
-    await cdp.press('Escape');
-    await cdp.settle();
-    const afterEscRows = await cdp.ev(`document.querySelectorAll('#gantt-tree .gantt-tree-row').length`);
-    cdp.check('big-plan: Escape exits Focus chain', afterEscRows === allState.rowCount, `${afterEscRows} vs ${allState.rowCount}`);
 
     checkNoErrors('big-plan-ux');
   });
