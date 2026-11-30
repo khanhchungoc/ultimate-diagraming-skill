@@ -3362,6 +3362,47 @@
         });
       });
 
+      // --- DISPLAY OPTIONS ---
+      // A type marks its view toggles (a role="switch" or aria-pressed button) and radio groups in its toolbar with
+      // data-display-option. They are gathered here into one "Display" bubble (a [data-dock-pop], so it opens on hover, click
+      // or keyboard like the other bubbles and stays open while several are changed) at the place of the first one. The
+      // elements are moved, not copied: their ids, handlers and state stay the type's own.
+      (function buildDisplayOptions() {
+        const center = document.querySelector('.toolbar-center');
+        const opts = center ? [...center.querySelectorAll('[data-display-option]')] : [];
+        if (!opts.length) return;
+        const wrap = document.createElement('div');
+        wrap.id = 'display-wrap';
+        wrap.className = 'dock-pop-wrap display-wrap';
+        wrap.setAttribute('data-dock-pop', '');
+        wrap.setAttribute('data-dock-group', 'layout');
+        const trigger = document.createElement('button');
+        trigger.id = 'btn-display';
+        trigger.type = 'button';
+        trigger.className = 'btn dock-pop-trigger';
+        trigger.title = 'Display options';
+        trigger.setAttribute('aria-label', 'Display options');
+        trigger.setAttribute('aria-haspopup', 'true');
+        trigger.setAttribute('aria-expanded', 'false');
+        trigger.setAttribute('aria-controls', 'display-pop');
+        trigger.innerHTML = `${ui.icon('eye')}<span class="btn-label">Display</span><span class="dock-pop-caret" aria-hidden="true">${ui.icon('chevron-up', { size: 'xs', bold: true })}</span>`;
+        const pop = document.createElement('div');
+        pop.id = 'display-pop';
+        pop.className = 'dock-pop display-pop';
+        pop.setAttribute('role', 'group');
+        pop.setAttribute('aria-label', 'Display options');
+        const list = document.createElement('div');
+        list.className = 'display-list';
+        opts[0].before(wrap);
+        opts.forEach((el) => {
+          el.removeAttribute('data-dock-group');
+          el.removeAttribute('data-dock-priority');
+          list.appendChild(el);
+        });
+        pop.appendChild(list);
+        wrap.append(trigger, pop);
+      })();
+
       // --- DOCK: layout group, popovers, delete ---
       // Two groups split by a separator: editing controls (type buttons, Delete) | layout controls
       // (type buttons marked data-dock-group="layout", then Tidy).
