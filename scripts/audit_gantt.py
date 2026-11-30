@@ -117,6 +117,9 @@ class GanttAudit:
             errors.append(f"Item '{iid}' is in a parent cycle: an item cannot be its own ancestor.")
 
         # Validate item fields: kind, dates, end >= start, label length.
+        for it in items:
+            if "planned" in it and not isinstance(it["planned"], bool):
+                errors.append(f"Item '{it.get('id')}' has invalid planned '{it['planned']}': use true or false.")
         own_dates: Dict[Any, Tuple[datetime.date, datetime.date]] = {}
         for it in items:
             iid = it.get("id")
@@ -205,6 +208,15 @@ class GanttAudit:
             visiting_rollup.discard(iid)
             if child_spans:
                 span = (min(s for s, _ in child_spans), max(e for _, e in child_spans))
+                # A parent with `planned: true` and valid dates keeps its own span; the warning says where it differs from its subtasks
+                if item_map[iid].get("planned") is True and iid in own_dates:
+                    planned = own_dates[iid]
+                    if planned != span:
+                        info.append(
+                            f"Group '{iid}' planned span {planned[0].isoformat()} to {planned[1].isoformat()} differs from its subtasks "
+                            f"({span[0].isoformat()} to {span[1].isoformat()}): fit it to its subtasks or adjust them."
+                        )
+                    span = planned
                 eff_dates[iid] = span
                 return span
             if iid in own_dates:

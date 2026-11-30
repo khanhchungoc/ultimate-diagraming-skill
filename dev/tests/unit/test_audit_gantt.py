@@ -235,6 +235,19 @@ def test_audit_rules():
     r_parent = run(parent_fs_overlap)
     check("rolled-up parent FS overlap reported as info", r_parent["passed"] and has(r_parent["info"], "Dependency overlap (FS): 'res'"))
 
+    # A parent with planned: true keeps its own span; the audit reports where it differs from its subtasks
+    def planned_parent(d):
+        for it in d["items"]:
+            if it["id"] == "plat":
+                it.update(planned=True, start="2026-04-01", end="2026-05-30")
+        d["dependencies"] = [{"from": "plat", "to": "res", "type": "fs"}]
+
+    r_planned = run(planned_parent)
+    check("planned parent differing from subtasks is info, not an error", r_planned["passed"] and has(r_planned["info"], "Group 'plat' planned span 2026-04-01 to 2026-05-30 differs"))
+    check("planned parent span is used for dependency overlap", has(r_planned["info"], "Dependency overlap (FS): 'res' starts (2026-04-01)"))
+    check("planned parent matching its subtasks is silent", not has(run(lambda d: [it.update(planned=True, start="2026-04-15", end="2026-05-10") for it in d["items"] if it["id"] == "plat"])["info"], "planned span"))
+    err("non-boolean planned is rejected", lambda d: d["items"][0].update(planned="yes"), "invalid planned")
+
     # data_issues mirrors non-empty errors
     r_err = run(lambda d: d.update(zoom="bogus"))
     check("data_issues mirrors non-empty errors", r_err["data_issues"] == r_err["issues"] and len(r_err["issues"]) == 1)

@@ -304,6 +304,11 @@
   font-weight: var(--weight-semibold);
 }
 
+/* A summary row: a subtle tint, so it reads as calculated, not editable (hover and selection keep their own colours) */
+.gantt-sheet tbody tr.is-group:not(:hover):not(.is-selected):not(.is-flash) {
+  background: color-mix(in srgb, var(--primary) 4%, var(--bg-panel));
+}
+
 .gantt-sheet tbody tr.is-selected {
   background: var(--primary-wash);
 }
@@ -847,52 +852,99 @@ body.gt-dragging {
   font-family: var(--font-ui);
 }
 
-.gt-date-cal-btn {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 24px;
-  height: 24px;
-  padding: 0;
-  border: 1px solid transparent;
-  border-radius: var(--radius-sm);
-  background: transparent;
+/* Date parts: the year only when it differs from the chart's base year, and a muted weekday on weekend dates */
+.gt-date-year {
+  margin-left: var(--space-4);
+  padding: 0 var(--space-4);
+  border-radius: var(--radius-pill);
+  background: var(--primary-wash);
+  color: var(--primary);
+  font-family: var(--font-ui);
+  font-size: var(--text-rem-sm);
+  font-weight: var(--weight-semibold);
+}
+.gt-date-dow {
+  margin-left: var(--space-4);
   color: var(--text-muted);
-  cursor: pointer;
-  opacity: 0.65;
-  transition: opacity var(--dur-micro) var(--curve-out),
-              background-color var(--dur-micro) var(--curve-out),
-              color var(--dur-micro) var(--curve-out);
-}
-
-.gantt-sheet tbody tr:hover .gt-date-cal-btn,
-.gantt-sheet td.is-active-cell .gt-date-cal-btn,
-#gantt-markers-table tbody tr:hover .gt-date-cal-btn,
-.gt-date-cal-btn:focus-visible {
-  opacity: 1;
-}
-
-.gt-date-cal-btn:hover {
-  opacity: 1;
-  background: var(--bg-hover);
-  border-color: var(--border-color);
-  color: var(--text-main);
-}
-
-.gt-date-cal-btn:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 0;
+  font-family: var(--font-ui);
+  font-size: var(--text-rem-sm);
+  font-weight: var(--weight-semibold);
 }
 
 .gt-rolled {
   display: inline-block;
   color: var(--text-muted);
-  font-style: italic;
   font-family: var(--font-mono);
   font-size: var(--t-body-rem-size, 0.875rem);
   font-variant-numeric: tabular-nums;
   padding: 0 var(--space-4);
+}
+
+/* A calculated (rolled-up) value: bold */
+.gt-calc {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-4);
+  padding: 0 var(--space-4);
+  font-family: var(--font-mono);
+  font-size: var(--t-body-rem-size, 0.875rem);
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--weight-semibold);
+  color: var(--text-main);
+  cursor: default;
+}
+
+/* A parent whose own span is out of step with its subtasks: the name and the differing date in the danger colour, and a chip that
+   fits it back to them */
+.gt-label-text.is-mismatch,
+.gt-date-val.is-off,
+.gt-rolled.is-off { color: var(--danger); }
+.gt-fit-btn {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  margin-left: var(--space-4);
+  padding: 0;
+  border: 1px solid color-mix(in srgb, var(--danger) 45%, transparent);
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--danger) 10%, transparent);
+  color: var(--danger);
+  cursor: pointer;
+  transition: background-color var(--dur-micro) var(--curve-out);
+}
+.gt-fit-btn:hover { background: color-mix(in srgb, var(--danger) 22%, transparent); }
+.gt-fit-btn:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
+
+/* The End cell of a milestone: a centred badge instead of an empty-looking dash */
+.gt-ms-badge {
+  display: inline-block;
+  padding: 0 var(--space-8);
+  border-radius: var(--radius-pill);
+  background: var(--bg-hover);
+  color: var(--text-soft);
+  font-size: var(--text-rem-sm);
+  font-weight: var(--weight-semibold);
+  cursor: default;
+}
+.gantt-sheet td[data-col="end"]:has(.gt-ms-badge) { text-align: center; }
+
+/* Relative badge: 'in 3d' for a task about to start, 'ends in 5d' for a running one */
+.gt-rel {
+  flex: none;
+  padding: 0 var(--space-4);
+  border-radius: var(--radius-pill);
+  background: var(--bg-hover);
+  color: var(--text-soft);
+  font-size: var(--text-rem-sm);
+  font-weight: var(--weight-semibold);
+  white-space: nowrap;
+}
+.gt-rel.is-active {
+  background: var(--primary-wash);
+  color: var(--primary);
 }
 
 .gt-muted-dash {

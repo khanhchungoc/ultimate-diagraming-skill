@@ -166,6 +166,25 @@
     pop.setAttribute('role', 'dialog');
     pop.setAttribute('aria-label', opts.title || 'Choose date');
 
+    // Typed date (opts.typeable): the calendar and a text box together. Typing a valid date moves the calendar to it and
+    // marks it; Enter picks it (an empty box clears when allowClear); an invalid one is flagged, never picked.
+    var typedInput = null;
+    var parseTyped = typeof opts.parse === 'function' ? opts.parse : parseTypedDate;
+    if (opts.typeable) {
+      var typedRow = document.createElement('div');
+      typedRow.className = 'gantt-cal-typed-row';
+      typedInput = document.createElement('input');
+      typedInput.type = 'text';
+      typedInput.className = 'gantt-cal-typed';
+      typedInput.placeholder = 'YYYY-MM-DD';
+      typedInput.autocomplete = 'off';
+      typedInput.spellcheck = false;
+      typedInput.setAttribute('aria-label', 'Type a date (YYYY-MM-DD)');
+      typedInput.value = opts.seedKey ? String(opts.seedKey) : (selectedStr || '');
+      typedRow.appendChild(typedInput);
+      pop.appendChild(typedRow);
+    }
+
     // Header
     var head = document.createElement('div');
     head.className = 'gantt-cal-head';
@@ -321,6 +340,7 @@
         btn.setAttribute('data-date', dateStr);
         btn.setAttribute('aria-selected', isSelected ? 'true' : 'false');
         btn.setAttribute('aria-label', WEEKDAY_NAMES[dow] + ', ' + MONTH_NAMES[dt.getUTCMonth()] + ' ' + dt.getUTCDate() + ', ' + dt.getUTCFullYear());
+        btn.title = btn.getAttribute('aria-label');   // hover shows the weekday: 'Friday, September 18, 2026'
         btn.textContent = String(dt.getUTCDate());
 
         if (isOutside) btn.classList.add('is-outside');
@@ -460,6 +480,40 @@
       positionPopover(pop, anchorEl);
     }
 
+    if (typedInput) {
+      var typedDate = function () {
+        var raw = typedInput.value.trim();
+        var v = raw ? (parseTyped(raw) || '') : '';
+        return v && isWithinRange(v, minStr, maxStr) ? v : '';
+      };
+      typedInput.addEventListener('input', function () {
+        var v = typedDate();
+        var raw = typedInput.value.trim();
+        typedInput.setAttribute('aria-invalid', raw && !v ? 'true' : 'false');
+        var dt = v ? ganttParseDate(v) : null;
+        if (!dt) return;
+        selectedStr = v;
+        focusedDateStr = v;
+        viewYear = dt.getUTCFullYear();
+        viewMonth = dt.getUTCMonth();
+        renderGrid(false);
+      });
+      typedInput.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          e.stopPropagation();
+          var v = typedDate();
+          var raw = typedInput.value.trim();
+          if (v) selectAndClose(v);
+          else if ((!raw || raw === '-') && opts.allowClear) selectAndClose('');
+          else typedInput.setAttribute('aria-invalid', 'true');
+        } else if (e.key === 'ArrowDown') {
+          e.preventDefault();
+          focusDayButton(focusedDateStr);
+        }
+      });
+    }
+
     document.body.appendChild(pop);
     renderGrid(false);
     positionPopover(pop, anchorEl);
@@ -479,7 +533,13 @@
     global.addEventListener('scroll', onReposition, true);
 
     if (opts.stealFocus !== false) {
-      focusDayButton(focusedDateStr);
+      if (typedInput) {
+        typedInput.focus();
+        if (opts.seedKey) typedInput.setSelectionRange(typedInput.value.length, typedInput.value.length);
+        else typedInput.select();
+      } else {
+        focusDayButton(focusedDateStr);
+      }
     }
   }
 
