@@ -108,18 +108,20 @@
     return `${cal} calendar days (weekends included) · ${workingDays(startIso, endIso)} working days (Mon-Fri)`;
   }
 
-  // A short relative badge for a task that starts soon or is running: { text, tip } or null
+  // A short relative badge beside a date, in plain words ('today', 'tomorrow', 'yesterday', 'in 3 days'); the tooltip says which date
+  // it is. Shown for a task starting within two weeks (on its Start), a running one (on its End) and one that ended yesterday.
+  // { field, text, tip, active } or null
   function relativeBadge(startIso, endIso) {
     const today = dateCtx.today;
     if (!today || !startIso || !endIso) return null;
+    const words = (n) => (n === 0 ? 'today' : n === 1 ? 'tomorrow' : n === -1 ? 'yesterday' : `in ${n} days`);
     if (startIso > today) {
       const n = ganttDiffDays(today, startIso);
-      return n <= 14 ? { field: 'start', text: `in ${n}d`, tip: `Starts in ${n} ${n === 1 ? 'day' : 'days'}` } : null;
+      return n <= 14 ? { field: 'start', text: words(n), tip: `Starts ${words(n)}` } : null;
     }
-    if (endIso >= today) {
-      const n = ganttDiffDays(today, endIso);
-      return { field: 'end', text: n === 0 ? 'ends today' : `ends in ${n}d`, tip: n === 0 ? 'Ends today' : `Ends in ${n} ${n === 1 ? 'day' : 'days'}`, active: true };
-    }
+    const n = ganttDiffDays(today, endIso);
+    if (n >= 0) return { field: 'end', text: words(n), tip: `Ends ${words(n)}`, active: true };
+    if (n === -1) return { field: 'end', text: words(n), tip: `Ended ${words(n)}` };
     return null;
   }
 
