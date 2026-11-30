@@ -1032,9 +1032,11 @@
 
     /* Note badge: top centre of the bar, clear of the end grips (resize, connector). Hidden while the item is selected: its note is
        already open then and the action bar has the Note button */
-    .gantt-bar .note-badge { top: -9px; left: 50%; right: auto; translate: -50% 0; }
-    .gantt-bar.gantt-summary .note-badge { top: -10px; }
-    .gantt-milestone .note-badge { top: -9px; left: 8px; right: auto; }
+    /* 24px, so it meets the WCAG 2.5.8 target size on its own even with a dependency pill or another control nearby */
+    .gantt-bar .note-badge, .gantt-milestone .note-badge { width: 24px; height: 24px; }
+    .gantt-bar .note-badge { top: -11px; left: 50%; right: auto; translate: -50% 0; }
+    .gantt-bar.gantt-summary .note-badge { top: -12px; }
+    .gantt-milestone .note-badge { top: -11px; left: 8px; right: auto; }
     .gantt-bar.selected > .note-badge, .gantt-milestone.selected > .note-badge { display: none; }
 
     /* Parent rollup summary bar with slim body and downward bracket ends */
@@ -1666,22 +1668,9 @@
       stroke: var(--connector);
     }
 
-    /* --- View filter dropdown (toolbar bottom dock popover) --- */
-    .gantt-view-trigger.is-filtered {
-      color: var(--primary);
-      background: var(--primary-wash);
-      border-color: var(--primary-ring);
-    }
-    .gantt-view-pop {
-      min-width: 244px;
-      padding: var(--space-4);
-    }
+    /* --- Tasks shown: the radio group inside the Display options bubble --- */
     .gantt-view-menu {
       --menu-icon-size: 16px;
-      display: flex;
-      flex-direction: column;
-    }
-    .gantt-view-menu [role="group"] {
       display: flex;
       flex-direction: column;
       gap: var(--space-2);
@@ -1862,7 +1851,7 @@
       position: absolute;
       inset: 0;
       pointer-events: none;
-      z-index: 16;
+      z-index: 9;   /* under the bars (10): a dependency pill at the view edge never covers a bar or its note badge */
     }
     .gantt-offscreen-pill {
       position: absolute;
@@ -2155,11 +2144,8 @@
       display: flex;
     }
     body[data-gantt-mode="table"] .toolbar-zoom,
-    body[data-gantt-mode="table"] #btn-deps,
-    body[data-gantt-mode="table"] #gantt-view-wrap,
+    body[data-gantt-mode="table"] #display-wrap,
     body[data-gantt-mode="table"] #btn-today,
-    body[data-gantt-mode="table"] #btn-weekends,
-    body[data-gantt-mode="table"] #btn-notes,
     body[data-gantt-mode="table"] #gantt-legend-wrap {
       display: none !important;
     }

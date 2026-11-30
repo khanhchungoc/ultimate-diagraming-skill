@@ -108,6 +108,26 @@
   </div>
 </div>
 
+<h2>Display options (.display-pop)</h2>
+<p class="gal-note">One <code>Display</code> button in the dock holds a type's view toggles and radio groups (<code>data-display-option</code>, gathered by <code>shell.js</code>); it opens on hover, click or keyboard and stays open while several are changed. Rows are toggle buttons (a check at the end when on); a radio group has a <code>.display-heading</code>.</p>
+<div class="row" id="display-options" style="padding-top: 250px;">
+  <div class="cell">
+    <div class="toolbar-center" role="toolbar" aria-label="Sample dock">
+      <div class="dock-pop-wrap display-wrap open" id="gal-display-wrap">
+        <button id="gal-display-btn" type="button" class="btn dock-pop-trigger" aria-label="Display options" aria-haspopup="true" aria-expanded="true">{{icon:eye}}<span class="btn-label">Display</span><span class="dock-pop-caret" aria-hidden="true">{{icon:chevron-up:xs:bold}}</span></button>
+        <div class="dock-pop display-pop" role="group" aria-label="Display options">
+          <div class="display-list">
+            <button type="button" class="btn btn-switch" role="switch" aria-checked="true">{{icon:notes}}<span class="btn-label">Notes</span></button>
+            <button type="button" class="btn btn-switch" role="switch" aria-checked="false">{{icon:link}}<span class="btn-label">Dependencies</span></button>
+            <button type="button" class="btn btn-switch" role="switch" aria-checked="false">{{icon:calendar}}<span class="btn-label">Weekends</span></button>
+          </div>
+        </div>
+      </div>
+    </div>
+    <small>rest, on, off rows; the bubble opens above the Display button</small>
+  </div>
+</div>
+
 <script>
   var root = document.documentElement;
   function setTheme(t) { root.setAttribute('data-theme', t); document.getElementById('theme-toggle').textContent = t === 'dark' ? 'Light theme' : 'Dark theme'; }
@@ -118,6 +138,9 @@
   });
   document.querySelectorAll('[data-item], .item-shape').forEach(function (el) {
     el.addEventListener('click', function () { el.classList.toggle('selected'); });
+  });
+  document.querySelectorAll('#gal-display-wrap .display-list > .btn').forEach(function (b) {
+    b.addEventListener('click', function () { b.setAttribute('aria-checked', String(b.getAttribute('aria-checked') !== 'true')); });
   });
   var galMoreBtn = document.getElementById('gal-dock-more');
   var galMoreMenu = document.getElementById('gal-dock-more-menu');

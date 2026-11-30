@@ -65,6 +65,18 @@ One name per state in every type (CSS and JS). Set the class on the item; the sh
 | Tokens | `--select-ring-w`, `--hover-shadow`, `--ring-thin`, `--shadow-ring`, `--dim`, `--dim-filter`, `--primary` |
 | Types | c4 (nodes, tiles), erd (tables), gantt (task bars; summary bars and milestones keep their own), usecase (subjects), sequence (frame boxes, branch lines, lifeline caps, message lines). Not yet: sequence participants (the pill's own ring, `components/pill.css`), usecase actors and cases (the ring is on the inner shape), flowchart connector circles. Flowchart steps carry `data-item`; a decision or classic shape has no box, so its own outline takes the same `--primary` / `--select-ring-w` look. |
 
+### Display options
+
+| | |
+|---|---|
+| Markup | A type marks its view toggles (a `role="switch"` or `aria-pressed` `.btn`) and radio groups in its `toolbar.html` with `data-display-option`. `assets/shell/shell.js` (`buildDisplayOptions`) moves them into one `#display-wrap.dock-pop-wrap[data-dock-pop]` at the first one's place: `#btn-display.dock-pop-trigger` (`aria-haspopup`, `aria-expanded`) and `#display-pop.dock-pop.display-pop` holding `.display-list`. The elements are moved, not copied, so their ids, handlers and state stay the type's own. A radio group inside adds a `.display-heading`. |
+| CSS | `assets/components/dock.css` (`.display-pop`, `.display-list`, `.display-heading`) |
+| Behaviour | Opens on hover (mouse or pen), click, tap or keyboard like every `[data-dock-pop]`, and stays open while several options are changed; Escape or moving away closes it. A `data-dock-priority` or `data-dock-group` on a moved option is dropped (the Display button never folds into More). |
+| States | a row on shows a check at its end (`aria-checked="true"` or `aria-pressed="true"`) and the toggle tint; hover `--bg-hover` |
+| Tokens | `--ctrl-h`, `--radius-md`, `--space-*`, `--primary-wash`, `--primary-ring` |
+| Hit area | every row is at least `--ctrl-h` (32 px) tall |
+| Types | all six: flowchart (Notes), sequence (Numbers, Details, Trim lifelines), erd (Types, Notes), usecase (Refs, Levels, Notes), c4 (Steps, Notes), gantt (Notes, Dependencies, Weekends, Tasks shown). A type's `toolbar.html` is the place to add a toggle. |
+
 ### Dock overflow More menu
 
 | | |

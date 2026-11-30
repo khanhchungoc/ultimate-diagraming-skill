@@ -124,6 +124,14 @@ try {
         return { btnH: br.height, btnW: br.width, count: items.length, minH };
       })()`);
       t.check(`${theme}: dock More button and menu items meet >= ${HIT}px target height`, dockMore.btnH >= HIT && dockMore.btnW >= HIT && dockMore.count >= 3 && dockMore.minH >= HIT, JSON.stringify(dockMore));
+      // Display options bubble
+      const disp = await t.ev(`(() => {
+        const rows = [...document.querySelectorAll('#gal-display-wrap .display-list > .btn')];
+        const on = rows[0], off = rows[1];
+        const after = getComputedStyle(on, '::after').content;
+        return { count: rows.length, minH: rows.reduce((m, el) => Math.min(m, el.getBoundingClientRect().height), Infinity), checkOn: after, checkOff: getComputedStyle(off, '::after').content, labelShown: getComputedStyle(on.querySelector('.btn-label')).display !== 'none' };
+      })()`);
+      t.check(`${theme}: Display options rows meet >= ${HIT}px height, label shown, a check only on a row that is on`, disp.count === 3 && disp.minH >= HIT && disp.labelShown && /✓/.test(disp.checkOn) && !/✓/.test(disp.checkOff), JSON.stringify(disp));
       t.check(`${theme}: the gallery logs no errors`, t.errors.length === 0, t.errors.join(' | ').slice(0, 200));
 
       if (shots) {

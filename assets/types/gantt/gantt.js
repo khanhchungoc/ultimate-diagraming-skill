@@ -59,10 +59,7 @@
   const holAddBtn = document.getElementById('gantt-hol-add');
   const holCloseBtn = document.getElementById('gantt-hol-close');
   const zoomPills = document.getElementById('gantt-zoom-pills');
-  const viewWrap = document.getElementById('gantt-view-wrap');
-  const btnViewFilter = document.getElementById('btn-view-filter');
-  const viewLabelEl = document.getElementById('gantt-view-label');
-  const viewPop = document.getElementById('gantt-view-pop');
+  const viewPop = document.getElementById('gantt-view-pop');   // the 'Tasks shown' radio group in the Display options bubble
   const filterBarEl = document.getElementById('gantt-filter-bar');
   const stickyPhaseEl = document.getElementById('gantt-sticky-phase');
   const offscreenEl = document.getElementById('gantt-offscreen');
@@ -84,7 +81,7 @@
   function initialViewMode() {
     const param = new URLSearchParams(window.location.search).get('view');
     if (param === 'all' || param === 'active' || param === 'in-view') return { mode: param, explicit: true };
-    return { mode: 'active', explicit: false };
+    return { mode: 'in-view', explicit: false };   // In View is the default
   }
   const _initView = initialViewMode();
 
@@ -258,7 +255,7 @@
     return it && it.kind === 'milestone' ? '4' : '1';
   }
 
-  const showWeekendsPref = () => chartData.showWeekends !== false;
+  const showWeekendsPref = () => chartData.showWeekends === true;   // hidden unless turned on
   const showWeekendsActive = (zoomKey) => {
     const z = zoomKey || currentZoom();
     return showWeekendsPref() && Boolean(GANTT_ZOOMS[z] && GANTT_ZOOMS[z].showWeekends);
@@ -1795,10 +1792,6 @@
 
   // --- BIG-PLAN UX: VIEW FILTER, MORPH, STICKY PHASE, OFF-SCREEN PILLS & IN-VIEW HINT ---
   function syncViewFilterUi() {
-    if (viewLabelEl) viewLabelEl.textContent = VIEW_LABELS[viewMode] || VIEW_LABELS.active;
-    if (btnViewFilter) {
-      btnViewFilter.classList.toggle('is-filtered', viewMode !== 'all');
-    }
     if (viewPop) {
       viewPop.querySelectorAll('[data-view-mode]').forEach((opt) => {
         const active = opt.dataset.viewMode === viewMode;
@@ -2425,9 +2418,17 @@
     if (!didInitialScroll && timeline && range) {
       didInitialScroll = true;
       let targetLeft = 0;
-      if (viewMode === 'active' && todayStr >= range.start && todayStr <= range.end) {
-        const todayX = (ganttDiffDays(range.start, todayStr) + 0.5) * range.pxPerDay;
-        targetLeft = Math.max(0, Math.round(todayX - timeline.clientWidth * 0.35));
+      // In View needs the right dates on screen to have anything to show: Today when work is running around it, else the first
+      // task that is still to come (the filter only sees the window, so it is chosen from all the tasks)
+      let focusDate = viewMode === 'active' ? todayStr : '';
+      if (viewMode === 'in-view') {
+        const leaves = itemsList().filter((it) => it && !it._hasChildren && it.kind !== 'group' && it._start && it._end && it._end >= todayStr);
+        const nextStart = leaves.reduce((min, it) => (!min || it._start < min ? it._start : min), '');
+        focusDate = !nextStart || nextStart <= todayStr ? todayStr : nextStart;
+      }
+      if (focusDate && focusDate >= range.start && focusDate <= range.end) {
+        const focusX = (ganttDiffDays(range.start, focusDate) + 0.5) * range.pxPerDay;
+        targetLeft = Math.max(0, Math.round(focusX - timeline.clientWidth * 0.35));
       } else {
         let earliestVis = null;
         for (let i = 0; i < visItems.length; i++) {
@@ -4663,8 +4664,8 @@
   }
   if (btnWeekends) {
     btnWeekends.addEventListener('click', () => {
-      if (chartData.showWeekends === false) delete chartData.showWeekends;
-      else chartData.showWeekends = false;
+      if (chartData.showWeekends === true) delete chartData.showWeekends;
+      else chartData.showWeekends = true;
       if (!GANTT_ZOOMS[currentZoom()].showWeekends) {
         ui.toast('Weekends show in Day and Week views');
       }
@@ -4689,41 +4690,15 @@
   }
   if (btnToday) btnToday.addEventListener('click', () => jumpToToday());
   if (viewPop) {
-    const viewMenu = viewPop.querySelector('.gantt-view-menu');
-    const viewOpts = () => [...viewPop.querySelectorAll('.gantt-view-opt')];
-    const closeViewPop = (restoreFocus) => {
-      if (viewWrap) viewWrap.classList.remove('open');
-      if (btnViewFilter) {
-        btnViewFilter.setAttribute('aria-expanded', 'false');
-        if (restoreFocus) btnViewFilter.focus();
-      }
-    };
+    // The bubble stays open (it also holds toggles): a pick just changes the view
     viewPop.addEventListener('click', (e) => {
       const opt = e.target.closest('[data-view-mode]');
-      if (!opt || !viewPop.contains(opt)) return;
-      const mode = opt.dataset.viewMode;
-      const fromKeyboard = e.detail === 0;
-      if (mode) setViewMode(mode);
-      closeViewPop(fromKeyboard);
+      if (opt && viewPop.contains(opt) && opt.dataset.viewMode) setViewMode(opt.dataset.viewMode);
     });
-    if (btnViewFilter) {
-      btnViewFilter.addEventListener('keydown', (e) => {
-        if (e.key === 'ArrowDown') {
-          e.preventDefault();
-          if (viewWrap && !viewWrap.classList.contains('open')) {
-            viewWrap.classList.add('open');
-            btnViewFilter.setAttribute('aria-expanded', 'true');
-          }
-          const first = viewOpts()[0];
-          if (first) first.focus({ preventScroll: true });
-        }
-      });
-    }
-    if (viewMenu && !('focusGroup' in HTMLElement.prototype)) {
-      viewMenu.setAttribute('role', 'menu');
-      viewMenu.addEventListener('keydown', (e) => {
+    if (!('focusGroup' in HTMLElement.prototype)) {
+      viewPop.addEventListener('keydown', (e) => {
         if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) return;
-        const items = viewOpts();
+        const items = [...viewPop.querySelectorAll('.gantt-view-opt')];
         const idx = items.indexOf(document.activeElement);
         if (idx < 0 || !items.length) return;
         const next = e.key === 'Home' ? 0 : e.key === 'End' ? items.length - 1 :
