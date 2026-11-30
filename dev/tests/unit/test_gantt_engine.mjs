@@ -14,7 +14,7 @@ const engineSrc = readFileSync(join(ROOT, 'assets/types/gantt/engine.js'), 'utf8
 
 const engine = new Function(
   'TOKENS',
-  `${routerSrc}\n${engineSrc}\nreturn { layoutDiagram, GANTT_ZOOMS, ganttParseDate, ganttFormatDate, ganttAddDays, ganttDiffDays };`
+  `${routerSrc}\n${engineSrc}\nreturn { layoutDiagram, GANTT_ZOOMS, ganttParseDate, ganttFormatDate, ganttAddDays, ganttDiffDays, ganttParentSpan, ganttSpanMismatchText };`
 )(tokens);
 
 const {
@@ -23,7 +23,9 @@ const {
   ganttParseDate,
   ganttFormatDate,
   ganttAddDays,
-  ganttDiffDays
+  ganttDiffDays,
+  ganttParentSpan,
+  ganttSpanMismatchText
 } = engine;
 
 const clone = (o) => JSON.parse(JSON.stringify(o));
@@ -528,6 +530,48 @@ test('_filterIds compacts visible rows while preserving parent rollups and timel
   assert.equal(data._deps.length, 1);
   assert.equal(data._deps[0].from, 'act1');
   assert.equal(data._deps[0].to, 'act2');
+});
+
+test('a planned parent keeps its own span and reports how far it is from its subtasks', () => {
+  const diagram = (parent) => ({
+    diagramType: 'gantt',
+    zoom: 'month',
+    items: [
+      Object.assign({ id: 'p', kind: 'group', label: 'Phase' }, parent),
+      { id: 'a', kind: 'task', label: 'A', parent: 'p', start: '2026-04-10', end: '2026-04-20' },
+      { id: 'b', kind: 'task', label: 'B', parent: 'p', start: '2026-04-15', end: '2026-04-30' }
+    ],
+    dependencies: []
+  });
+  const p = (parent) => layoutDiagram(diagram(parent)).items.find((i) => i.id === 'p');
+
+  // Calculated by default, whatever dates are stored on the parent
+  let r = p({ start: '2026-01-01', end: '2026-12-31' });
+  assert.deepEqual([r._start, r._end, r._planned], ['2026-04-10', '2026-04-30', false]);
+
+  // Planned: its own span wins; the children's span and the deltas stay available
+  r = p({ planned: true, start: '2026-04-05', end: '2026-05-10' });
+  assert.deepEqual([r._start, r._end, r._planned], ['2026-04-05', '2026-05-10', true]);
+  assert.deepEqual([r._rollStart, r._rollEnd, r._startDelta, r._endDelta], ['2026-04-10', '2026-04-30', -5, 10]);
+
+  // Planned but matching: no delta. Planned without a valid span: falls back to the children
+  r = p({ planned: true, start: '2026-04-10', end: '2026-04-30' });
+  assert.deepEqual([r._planned, r._startDelta, r._endDelta], [true, 0, 0]);
+  assert.equal(p({ planned: true, start: '2026-04-30', end: '2026-04-10' })._planned, false);
+  assert.equal(p({ planned: true })._start, '2026-04-10');
+
+  // The helper agrees (the table calls it directly)
+  const s = ganttParentSpan({ planned: true, start: '2026-04-12', end: '2026-04-25' }, '2026-04-10', '2026-04-30');
+  assert.deepEqual([s.start, s.end, s.startDelta, s.endDelta], ['2026-04-12', '2026-04-25', 2, -5]);
+
+  assert.equal(ganttSpanMismatchText(0, 0), '');
+  assert.equal(ganttSpanMismatchText(-5, 10), 'starts 5 days before its first subtask and ends 10 days after its last subtask');
+  assert.equal(ganttSpanMismatchText(1, -1), 'starts 1 day after its first subtask and ends 1 day before its last subtask');
+
+  // The bar follows the planned span
+  const out = layoutDiagram(diagram({ planned: true, start: '2026-04-05', end: '2026-05-10' }));
+  const bar = (id) => out.items.find((i) => i.id === id)._bar;
+  assert.ok(bar('p').w > bar('b').x + bar('b').w - bar('a').x);
 });
 
 if (process.exitCode) {

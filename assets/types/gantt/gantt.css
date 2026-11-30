@@ -450,6 +450,28 @@
       color: var(--text-main);
     }
 
+    /* A parent whose own span is out of step with its subtasks: its name in the danger colour and a chip that fits it to them */
+    .gantt-tree-row.has-span-mismatch .gantt-tree-label { color: var(--danger); }
+    .gantt-row-fit {
+      flex: none;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 22px;
+      height: 22px;
+      padding: 0;
+      border: 1px solid color-mix(in srgb, var(--danger) 45%, transparent);
+      border-radius: var(--radius-sm);
+      background: color-mix(in srgb, var(--danger) 10%, transparent);
+      color: var(--danger);
+      cursor: pointer;
+      transition: background-color var(--dur-micro) var(--curve-out);
+    }
+    .gantt-tree-row:has(.gantt-row-add) .gantt-row-fit { margin-right: var(--space-24); }
+    .gantt-row-fit:hover { background: color-mix(in srgb, var(--danger) 22%, transparent); }
+    .gantt-row-fit:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
+    body:is(.presentation, .present, .exporting) .gantt-row-fit { display: none !important; }
+
     /* --- Resizable vertical splitter --- */
     .gantt-splitter {
       flex: none;
@@ -995,17 +1017,25 @@
       opacity: 0.75;
     }
 
-    /* Left & right dependency connector grips: the shared port (components/port.css), set a little outside the bar's ends */
-    .gantt-bar > .port-left, .gantt-milestone > .port-left { left: -4px; z-index: 6; }
-    .gantt-bar > .port-right, .gantt-milestone > .port-right { left: calc(100% + 4px); z-index: 6; }
+    /* Left & right dependency connector grips: the shared port (components/port.css). Shown only on the selected item (not on
+       hover, so the hover look stays clean) and set 10px outside the bar's ends, clear of the resize grip inside the end */
+    .gantt-bar > .port-left, .gantt-milestone > .port-left { left: -10px; z-index: 6; }
+    .gantt-bar > .port-right, .gantt-milestone > .port-right { left: calc(100% + 10px); z-index: 6; }
+    /* components-ok: this type shows its connector grips on selection only */
+    .gantt-root:not(.is-connecting) :is(.gantt-bar, .gantt-milestone):not(.selected) > .port { opacity: 0; pointer-events: none; transform: scale(0.55); }
+    .gantt-root :is(.gantt-bar, .gantt-milestone).selected > .port:not(:hover, :focus-visible) { opacity: 1; pointer-events: auto; transform: scale(1); }
     /* While a dependency is being drawn every grip is a target */
     .gantt-root.is-connecting .port { opacity: 1; pointer-events: auto; transform: scale(1); }   /* components-ok: the connecting tool is this type's state */
 
-    /* Note indicator badge at top-left (clear of outgoing right-edge dependency arrows) */
-    /* Reuse shared .note-badge from assets/components/note.css; nudge position on slim Gantt bars */
-    .gantt-bar .note-badge { top: -7px; right: -7px; }
-    .gantt-bar.gantt-summary .note-badge { top: -8px; right: -6px; }
+    /* The dotted leaders from note cards to their bars (the leader's look is components/note.css) */
+    .gantt-note-leaders { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; z-index: -1; }
+
+    /* Note badge: top centre of the bar, clear of the end grips (resize, connector). Hidden while the item is selected: its note is
+       already open then and the action bar has the Note button */
+    .gantt-bar .note-badge { top: -9px; left: 50%; right: auto; translate: -50% 0; }
+    .gantt-bar.gantt-summary .note-badge { top: -10px; }
     .gantt-milestone .note-badge { top: -9px; left: 8px; right: auto; }
+    .gantt-bar.selected > .note-badge, .gantt-milestone.selected > .note-badge { display: none; }
 
     /* Parent rollup summary bar with slim body and downward bracket ends */
     .gantt-bar.gantt-summary,
@@ -1019,6 +1049,11 @@
       box-shadow: none;
       cursor: grab;
     }
+    /* A summary bar with its own span that is out of step with its subtasks */
+    .gantt-bar.gantt-summary.is-mismatch {
+      border-color: var(--danger);
+      background: color-mix(in srgb, var(--danger) 22%, var(--bg-panel));
+    }
     .gantt-bar.gantt-summary:hover,
     .gantt-bar.summary:hover {
       box-shadow: var(--shadow-sm);
@@ -1031,26 +1066,33 @@
     .gantt-bar.is-group .gantt-resize-r,
     .gantt-bar.gantt-summary .gantt-resize-l,
     .gantt-bar.gantt-summary .gantt-resize-r {
-      top: -5px;
-      bottom: -5px;
-      width: 10px;
+      top: -9px;
+      bottom: -9px;
+      width: 14px;   /* the bar is thin: the grab zone reaches well above and below it (28 px tall) */
     }
     .gantt-bar.is-group .gantt-resize-l,
     .gantt-bar.gantt-summary .gantt-resize-l {
-      left: -4px;
+      left: -7px;
     }
     .gantt-bar.is-group .gantt-resize-r,
     .gantt-bar.gantt-summary .gantt-resize-r {
-      right: -4px;
+      right: -7px;
     }
     .gantt-bar.is-group .gantt-resize-l::after,
     .gantt-bar.is-group .gantt-resize-r::after,
     .gantt-bar.gantt-summary .gantt-resize-l::after,
     .gantt-bar.gantt-summary .gantt-resize-r::after {
-      top: 3px;
-      bottom: 3px;
-      width: 3px;
+      top: 4px;
+      bottom: 4px;
+      width: 6px;   /* a visible tab (20 px tall) straddling the bar's end, ringed so it reads over the bar */
       background: var(--sw-line, var(--primary));
+      box-shadow: 0 0 0 var(--ring-thin) var(--bg-panel);
+    }
+    .gantt-bar.is-group:is(:hover, .selected) .gantt-resize-l::after,
+    .gantt-bar.is-group:is(:hover, .selected) .gantt-resize-r::after,
+    .gantt-bar.gantt-summary:is(:hover, .selected) .gantt-resize-l::after,
+    .gantt-bar.gantt-summary:is(:hover, .selected) .gantt-resize-r::after {
+      opacity: 1;
     }
 
     /* Row milestone (rotated diamond + non-wrapping label) */
@@ -1769,10 +1811,12 @@
       align-items: center;
       gap: var(--space-8);
       width: 100%;
-      padding: var(--space-4) var(--space-12) var(--space-4) var(--space-12);
+      box-sizing: border-box;
+      height: var(--gantt-row-h);   /* exactly the first row: the rows slide under it */
+      padding: 0 var(--space-12) 0 var(--space-12);
       border: 0;
       border-bottom: 1px solid var(--border-color);
-      background: color-mix(in srgb, var(--bg-page) 95%, var(--bg-panel));
+      background: var(--bg-panel);
       box-shadow: var(--shadow-sm);
       color: var(--text-main);
       font-family: var(--font-ui);
@@ -1850,6 +1894,11 @@
       outline: 2px solid var(--focus-ring);
       outline-offset: 1px;
     }
+    /* Dependency pills at the top / bottom edge of the view (where an arrow leaves it) */
+    .gantt-offscreen-pill.is-dep { max-width: 220px; border-style: dashed; }
+    .gantt-offscreen-pill.is-dep:hover { border-style: solid; }
+    .gantt-offscreen-arrow { color: var(--text-muted); }
+    .gantt-offscreen-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
     .gantt-offscreen-dot {
       width: 6px;
       height: 6px;

@@ -101,3 +101,30 @@
 
         return { begin, edit, commit, remove, list, byId, editingId: () => editing, isEditing: (id) => editing === id };
       }
+
+      // --- SHARED NOTE FITTING ---
+      // Where a note card goes beside what it explains: the free spot nearest to `a` (the target's box {x,y,w,h}), about
+      // `idealGap` away, for a card of size `s` {w,h}, that overlaps none of `boxes` (the other items and the cards placed so far).
+      // Candidates are tried on a `step` grid in a fixed order, and only boxes near the target are looked at, so the cost does not
+      // grow with the size of the diagram. `bounds` ({w,h}) is optional: a spot outside it costs more than any overlap, so a card
+      // leaves the canvas only when nothing inside is free. Returns { x, y, w, h }; the caller pushes it onto `boxes`.
+      function fitNoteBox(a, s, boxes, o) {
+        const { gap = 8, minGap = 10, idealGap = 20, reach = 160, step = 8, bounds = null } = o || {};
+        const hit = (b, c, g) => b.x < c.x + c.w + g && b.x + b.w + g > c.x && b.y < c.y + c.h + g && b.y + b.h + g > c.y;
+        const win = { x: a.x - s.w - reach, y: a.y - s.h - reach, w: a.w + 2 * s.w + 2 * reach, h: a.h + 2 * s.h + 2 * reach };
+        const near = boxes.filter((c) => hit(win, c, gap));
+        let best = null;
+        for (let y = Math.round(win.y); y <= a.y + a.h + reach; y += step) {
+          for (let x = Math.round(win.x); x <= a.x + a.w + reach; x += step) {
+            const d = Math.hypot(Math.max(0, a.x - (x + s.w), x - (a.x + a.w)), Math.max(0, a.y - (y + s.h), y - (a.y + a.h)));
+            if (d < minGap) continue;
+            let cost = Math.abs(d - idealGap) * 10 + Math.hypot(x + s.w / 2 - a.x - a.w / 2, y + s.h / 2 - a.y - a.h / 2) / 2;   // the nearest side, then the one it faces squarely
+            if (best && cost >= best.cost) continue;
+            const b = { x, y, w: s.w, h: s.h };
+            if (bounds && (x < 0 || y < 0 || x + s.w > bounds.w || y + s.h > bounds.h)) cost += 1e6;
+            if (near.some((c) => hit(b, c, gap))) cost += 1e5;
+            if (!best || cost < best.cost) best = { x, y, cost };
+          }
+        }
+        return best ? { x: best.x, y: best.y, w: s.w, h: s.h } : { x: Math.round(a.x + a.w + idealGap), y: Math.round(a.y), w: s.w, h: s.h };
+      }
