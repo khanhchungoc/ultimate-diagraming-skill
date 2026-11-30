@@ -311,3 +311,31 @@ html[data-noanim] .gantt-cal-pop * {
   animation: none !important;
   transition: none !important;
 }
+
+/* Typed date box above the calendar (opts.typeable) */
+.gantt-cal-typed-row {
+  padding: 0 0 var(--space-8);
+}
+.gantt-cal-typed {
+  box-sizing: border-box;
+  width: 100%;
+  height: var(--ctrl-h, 32px);
+  padding: 0 var(--space-8);
+  border: 1px solid var(--border-dark);
+  border-radius: var(--radius-sm);
+  background: var(--bg-panel);
+  color: var(--text-main);
+  font-family: var(--font-mono);
+  font-size: var(--t-body-rem-size, 0.875rem);
+  font-variant-numeric: tabular-nums;
+  user-select: text;
+}
+.gantt-cal-typed:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 0;
+  border-color: var(--primary);
+}
+.gantt-cal-typed[aria-invalid="true"] {
+  border-color: var(--danger);
+  outline-color: var(--danger);
+}

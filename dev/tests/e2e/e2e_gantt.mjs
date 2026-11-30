@@ -978,10 +978,12 @@ try {
 
     // Calendar picker in Table Start cell updates date
     const startBefore = await cdp.ev(`document.querySelector('#gantt-sheet tr[data-item-id="res"] td[data-col="start"] .gt-date-val')?.textContent?.trim()`);
-    await cdp.clickOn('#gantt-sheet tr[data-item-id="res"] .gt-date-cal-btn[data-field="start"]');
+    await cdp.clickOn('#gantt-sheet tr[data-item-id="res"] td[data-col="start"]', { count: 2 });
     await sleep(noAnim ? 20 : 60);
     const tableCalOpen = await cdp.ev(`!!document.querySelector('.gantt-cal-pop .gantt-cal-day')`);
-    cdp.check('table: clicking Start calendar icon opens .gantt-cal-pop', tableCalOpen);
+    cdp.check('table: double-clicking a Start cell opens .gantt-cal-pop', tableCalOpen);
+    const typedFocused = await cdp.ev(`document.activeElement?.classList.contains('gantt-cal-typed') && /^\\d{4}-\\d{2}-\\d{2}$/.test(document.activeElement.value)`);
+    cdp.check('table: the calendar has a focused, typeable ISO date box', typedFocused);
     // Today button navigates without selecting/closing
     await cdp.clickOn('.gantt-cal-pop .gantt-cal-today');
     await sleep(noAnim ? 16 : 40);
@@ -991,6 +993,20 @@ try {
     await cdp.settle();
     const startAfter = await cdp.ev(`document.querySelector('#gantt-sheet tr[data-item-id="res"] td[data-col="start"] .gt-date-val')?.textContent?.trim()`);
     cdp.check('table: picking calendar day updates Start date', Boolean(startAfter && startAfter !== startBefore), `${startBefore} -> ${startAfter}`);
+
+    // Typing an ISO date into the calendar's box and pressing Enter sets the date; a bad date is flagged and not saved
+    await cdp.clickOn('#gantt-sheet tr[data-item-id="res"] td[data-col="start"]', { count: 2 });
+    await sleep(noAnim ? 20 : 60);
+    await cdp.type('not a date');
+    await cdp.press('Enter');
+    const badFlag = await cdp.ev(`document.querySelector('.gantt-cal-typed')?.getAttribute('aria-invalid')`);
+    cdp.check('calendar: an invalid typed date is flagged and keeps the calendar open', badFlag === 'true');
+    await cdp.ev(`(() => { const i = document.querySelector('.gantt-cal-typed'); i.select(); })()`);
+    await cdp.type('2026-02-04');
+    await cdp.press('Enter');
+    await cdp.settle();
+    const typedIso = await cdp.ev(`document.querySelector('#gantt-sheet tr[data-item-id="res"] td[data-col="start"] .gt-date-val')?.getAttribute('data-iso')`);
+    cdp.check('table: a typed ISO date in the calendar box sets the Start date', typedIso === '2026-02-04', `got=${typedIso}`);
 
     // Double-clicking Duration edits and recalculates End date
     await cdp.clickOn('#gantt-sheet tr[data-item-id="res"] .gt-col-dur');

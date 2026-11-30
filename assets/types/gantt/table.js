@@ -2079,10 +2079,14 @@
       api.commit('kind');
     }
 
-    function openStartPicker(anchorEl, it) {
+    // The calendar with a typed-date box (ISO or a flexible form); a typed first key seeds the box
+    function openStartPicker(anchorEl, it, seedKey) {
       openDatePicker(anchorEl, {
         value: it.start || api.getTodayStr(),
         allowClear: true,
+        typeable: true,
+        parse: (v) => parseFlexDate(v) || '',
+        seedKey,
         onSelect(val) {
           if (!val) {
             delete it.start;
@@ -2100,11 +2104,14 @@
       });
     }
 
-    function openEndPicker(anchorEl, it) {
+    function openEndPicker(anchorEl, it, seedKey) {
       openDatePicker(anchorEl, {
         value: it.end || it.start || api.getTodayStr(),
         min: it.start || undefined,
         allowClear: true,
+        typeable: true,
+        parse: (v) => parseFlexDate(v) || '',
+        seedKey,
         onSelect(val) {
           if (!val) {
             delete it.end;
@@ -2113,45 +2120,6 @@
             if (!it.start || val < it.start) it.start = val;
           }
           api.commit('end');
-        }
-      });
-    }
-
-    function openDateTextEdit(tdDate, it, field, seedKey) {
-      const wrap = tdDate.querySelector('.gt-date-cell');
-      if (!wrap) return;
-      const curVal = field === 'start' ? (ganttFormatDate(it.start) || '') : (ganttFormatDate(it.end) || '');
-      startInlineTextEdit(tdDate, curVal, {
-        replaceTarget: wrap,
-        isNum: true,
-        seedKey,
-        placeholder: 'YYYY-MM-DD',
-        onSave(val) {
-          const trimmed = String(val || '').trim();
-          if (!trimmed || trimmed === '-') {
-            if (field === 'start') {
-              delete it.start;
-              if (it.kind === 'milestone') delete it.end;
-            } else {
-              delete it.end;
-            }
-            api.commit(field);
-            return;
-          }
-          const parsed = parseFlexDate(trimmed);
-          if (!parsed) {
-            api.toast('Invalid date (use YYYY-MM-DD)');
-            return;
-          }
-          if (field === 'start') {
-            it.start = parsed;
-            if (it.kind === 'milestone') it.end = parsed;
-            else if (it.end && parsed > it.end) it.end = parsed;
-          } else {
-            it.end = parsed;
-            if (!it.start || parsed < it.start) it.start = parsed;
-          }
-          api.commit(field);
         }
       });
     }
@@ -2201,9 +2169,9 @@
       } else if (col === 'type') {
         if (!meta.hasChildren && !seedKey) toggleKind(it, meta);
       } else if (col === 'start') {
-        if (!meta.hasChildren) openDateTextEdit(cell, it, 'start', seedKey);
+        if (!meta.hasChildren) openStartPicker(cell, it, seedKey);
       } else if (col === 'end') {
-        if (!meta.hasChildren && it.kind !== 'milestone') openDateTextEdit(cell, it, 'end', seedKey);
+        if (!meta.hasChildren && it.kind !== 'milestone') openEndPicker(cell, it, seedKey);
       } else if (col === 'dur') {
         if (!meta.hasChildren && it.kind !== 'milestone') {
           openDurationEdit(cell, cell.querySelector('.gt-dur-val'), it, meta, seedKey);
@@ -2286,7 +2254,7 @@
 
       // Enter / F2 activates cell editor or control
       if (e.key === 'Enter' || e.key === 'F2') {
-        if (orig !== cell && orig.closest && orig.closest('.chevron, .gt-date-cal-btn')) return;
+        if (orig !== cell && orig.closest && orig.closest('.chevron')) return;
         e.preventDefault();
         activateCellEdit(cell, meta);
         return;
@@ -2323,7 +2291,7 @@
       syncActiveCellClass(cell);
     });
 
-    // Single-click: # column multi-select, chevron collapse, calendar icon, or cell selection/focus
+    // Single-click: # column multi-select, chevron collapse, or cell selection/focus
     tbody.addEventListener('click', (e) => {
       const meta = rowMetaAt(e.target);
       if (!meta) return;
@@ -2379,17 +2347,6 @@
       const td = t.closest('td[data-gt-cell]');
       if (!td) return;
 
-      // Explicit calendar icon button opens date picker directly
-      const calBtn = t.closest('.gt-date-cal-btn');
-      if (calBtn) {
-        e.stopPropagation();
-        setRovingFocus(td);
-        const field = calBtn.getAttribute('data-field');
-        if (field === 'start') openStartPicker(calBtn, it);
-        else if (field === 'end') openEndPicker(calBtn, it);
-        return;
-      }
-
       // Single-click on any cell selects/focuses it without entering edit mode
       if (!t.closest('.gt-inline-input')) {
         setRovingFocus(td);
@@ -2400,7 +2357,7 @@
     tbody.addEventListener('dblclick', (e) => {
       if (api.isPresenting()) return;
       const t = e.target;
-      if (t.closest('.chevron, .gt-chevron, .gt-date-cal-btn, .gt-row-grip, .gt-inline-input')) return;
+      if (t.closest('.chevron, .gt-chevron, .gt-row-grip, .gt-inline-input')) return;
       const meta = rowMetaAt(t);
       if (!meta) return;
       const td = t.closest('td[data-gt-cell]');
@@ -2823,16 +2780,13 @@
           const dateWrap = el('div', 'gt-date-cell');
           const dateVal = el('span', 'gt-date-val' + (mk.date ? '' : ' is-empty'));
           dateVal.title = setDateText(dateVal, mk.date || '');
-          const calBtn = el('button', 'gt-date-cal-btn');
-          calBtn.type = 'button';
-          calBtn.title = 'Pick date';
-          calBtn.setAttribute('aria-label', 'Pick milestone date');
-          calBtn.appendChild(makeIcon(api, 'calendar', { size: 13 }, ''));
-          calBtn.addEventListener('click', (e) => {
-            e.stopPropagation();
-            openDatePicker(calBtn, {
+          const pickMarkerDate = (seedKey) => {
+            openDatePicker(tdDate, {
               value: mk.date || api.getTodayStr(),
               allowClear: false,
+              typeable: true,
+              parse: (v) => parseFlexDate(v) || '',
+              seedKey,
               onSelect(val) {
                 if (val && val !== mk.date) {
                   mk.date = val;
@@ -2840,24 +2794,9 @@
                 }
               }
             });
-          });
-          dateWrap.addEventListener('dblclick', (e) => {
-            if (e.target.closest('.gt-date-cal-btn')) return;
-            startInlineTextEdit(tdDate, mk.date || '', {
-              replaceTarget: dateWrap,
-              isNum: true,
-              placeholder: 'YYYY-MM-DD',
-              onSave(val) {
-                const parsed = parseFlexDate(val);
-                if (parsed && parsed !== mk.date) {
-                  mk.date = parsed;
-                  api.commit('marker-date');
-                }
-              }
-            });
-          });
+          };
+          dateWrap.addEventListener('dblclick', () => pickMarkerDate());
           dateWrap.appendChild(dateVal);
-          dateWrap.appendChild(calBtn);
           tdDate.appendChild(dateWrap);
         }
         tr.appendChild(tdDate);
@@ -2991,16 +2930,12 @@
       }
       tr.appendChild(tdType);
 
-      // Rolled-up (parent) values are calculated from the subtasks: bold, with a lock shown on hover
+      // Rolled-up (parent) values are calculated from the subtasks: bold on a tinted row
       function calcCell(td, text, tip, parts) {
         const wrap = el('span', 'gt-calc');
         const val = el('span', 'gt-calc-val');
         if (parts) setDateText(val, parts); else val.textContent = text;
         wrap.appendChild(val);
-        const lock = el('span', 'gt-calc-lock');
-        lock.setAttribute('aria-hidden', 'true');
-        lock.appendChild(makeIcon(api, 'lock', { size: 11 }, ''));
-        wrap.appendChild(lock);
         wrap.title = `${tip}\nCalculated from subtasks: change the subtasks instead`;
         td.appendChild(wrap);
       }
@@ -3026,16 +2961,9 @@
         const dateCell = el('div', 'gt-date-cell');
         const valSpan = el('span', 'gt-date-val' + (it.start ? '' : ' is-empty'));
         const tip = setDateText(valSpan, it.start || '');
-        valSpan.title = `${tip ? tip + '\n' : ''}${isMilestone ? 'Milestone date. ' : ''}Double-click to type date`;
+        valSpan.title = `${tip ? tip + '\n' : ''}${isMilestone ? 'Milestone date. ' : ''}Double-click for the calendar and a typed date`;
         dateCell.appendChild(valSpan);
         if (rel && rel.field === 'start') dateCell.appendChild(badgeEl(rel));
-        const calBtn = el('button', 'gt-date-cal-btn');
-        calBtn.type = 'button';
-        calBtn.setAttribute('data-field', 'start');
-        calBtn.title = 'Open calendar';
-        calBtn.setAttribute('aria-label', 'Pick start date');
-        calBtn.appendChild(makeIcon(api, 'calendar', { size: 13 }, ''));
-        dateCell.appendChild(calBtn);
         tdStart.appendChild(dateCell);
       }
       tr.appendChild(tdStart);
@@ -3057,16 +2985,9 @@
         const dateCell = el('div', 'gt-date-cell');
         const valSpan = el('span', 'gt-date-val' + (it.end ? '' : ' is-empty'));
         const tip = setDateText(valSpan, it.end || '');
-        valSpan.title = `${tip ? tip + '\n' : ''}Double-click to type date`;
+        valSpan.title = `${tip ? tip + '\n' : ''}Double-click for the calendar and a typed date`;
         dateCell.appendChild(valSpan);
         if (rel && rel.field === 'end') dateCell.appendChild(badgeEl(rel));
-        const calBtn = el('button', 'gt-date-cal-btn');
-        calBtn.type = 'button';
-        calBtn.setAttribute('data-field', 'end');
-        calBtn.title = 'Open calendar';
-        calBtn.setAttribute('aria-label', 'Pick end date');
-        calBtn.appendChild(makeIcon(api, 'calendar', { size: 13 }, ''));
-        dateCell.appendChild(calBtn);
         tdEnd.appendChild(dateCell);
       }
       tr.appendChild(tdEnd);
