@@ -5694,10 +5694,11 @@ width: 100%;
 min-width: 0;
 }
 .gt-date-val {
+display: flex;
+align-items: center;
 flex: 1;
 min-width: 0;
 overflow: hidden;
-text-overflow: ellipsis;
 white-space: nowrap;
 padding: var(--space-2) var(--space-4);
 font-family: var(--font-mono);
@@ -5709,8 +5710,16 @@ color: var(--text-main);
 color: var(--text-muted);
 font-family: var(--font-ui);
 }
+.gt-date-day { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.gt-date-tags {
+display: inline-flex;
+align-items: center;
+gap: var(--space-4);
+margin-left: auto;
+padding-left: var(--space-4);
+}
+.gt-rolled .gt-date-tags { margin-left: var(--space-8); }
 .gt-date-year {
-margin-left: var(--space-4);
 padding: 0 var(--space-4);
 border-radius: var(--radius-pill);
 background: var(--primary-wash);
@@ -5720,7 +5729,6 @@ font-size: var(--text-rem-sm);
 font-weight: var(--weight-semibold);
 }
 .gt-date-dow {
-margin-left: var(--space-4);
 color: var(--text-muted);
 font-family: var(--font-ui);
 font-size: var(--text-rem-sm);
@@ -5733,6 +5741,14 @@ font-family: var(--font-mono);
 font-size: var(--t-body-rem-size, 0.875rem);
 font-variant-numeric: tabular-nums;
 padding: 0 var(--space-4);
+}
+.gt-now-flag {
+flex: none;
+display: inline-flex;
+align-items: center;
+margin-left: var(--space-4);
+color: var(--success);
+cursor: default;
 }
 .gt-calc {
 display: inline-flex;
@@ -13021,9 +13037,13 @@ if (!parts) {
 node.textContent = iso || '-';
 return '';
 }
-node.appendChild(document.createTextNode(parts.day));
-if (parts.year) node.appendChild(el('span', 'gt-date-year', parts.year));
-if (parts.weekend) node.appendChild(el('span', 'gt-date-dow', parts.dow));
+node.appendChild(el('span', 'gt-date-day', parts.day));
+if (parts.year || parts.weekend) {
+const tags = el('span', 'gt-date-tags');
+if (parts.weekend) tags.appendChild(el('span', 'gt-date-dow', parts.dow));
+if (parts.year) tags.appendChild(el('span', 'gt-date-year', parts.year));
+node.appendChild(tags);
+}
 node.setAttribute('data-iso', iso);
 return parts.tip;
 }
@@ -13045,16 +13065,25 @@ return `${cal} calendar days (weekends included) · ${workingDays(startIso, endI
 }
 function relativeBadge(startIso, endIso) {
 const today = dateCtx.today;
-if (!today || !startIso || !endIso) return null;
-const words = (n) => (n === 0 ? 'today' : n === 1 ? 'tomorrow' : n === -1 ? 'yesterday' : `in ${n} days`);
+const t = today && ganttParseDate(today);
+if (!t || !startIso || !endIso) return null;
+const words = (iso) => {
+const n = ganttDiffDays(today, iso);
+if (n === 0) return 'Today';
+if (n === 1) return 'Tomorrow';
+if (n === -1) return 'Yesterday';
+if (n < 0) return '';
+const weeks = Math.floor(((t.getUTCDay() + 6) % 7 + n) / 7);
+return weeks <= 1 ? `${weeks === 0 ? 'This' : 'Next'} ${DOW_SHORT[ganttParseDate(iso).getUTCDay()]}` : '';
+};
 if (startIso > today) {
-const n = ganttDiffDays(today, startIso);
-return n <= 14 ? { field: 'start', text: words(n), tip: `Starts ${words(n)}` } : null;
+const text = words(startIso);
+return text ? { field: 'start', text, tip: `Starts ${dateParts(startIso).tip.split(' · ')[0]}` } : null;
 }
-const n = ganttDiffDays(today, endIso);
-if (n >= 0) return { field: 'end', text: words(n), tip: `Ends ${words(n)}`, active: true };
-if (n === -1) return { field: 'end', text: words(n), tip: `Ended ${words(n)}` };
-return null;
+const text = words(endIso);
+if (!text) return null;
+const ended = endIso < today;
+return { field: 'end', text, tip: `${ended ? 'Ended' : 'Ends'} ${dateParts(endIso).tip.split(' · ')[0]}`, active: !ended };
 }
 function expandTwoDigitYear(yy) {
 return yy >= 70 ? 1900 + yy : 2000 + yy;
@@ -15551,6 +15580,14 @@ fit.appendChild(makeIcon(api, 'fit', { size: 12 }, '↔'));
 indentBox.appendChild(fit);
 }
 taskWrap.appendChild(indentBox);
+if (!isParentWithKids && !isMilestone && meta.start && meta.end && dateCtx.today >= meta.start && dateCtx.today <= meta.end) {
+const flag = el('span', 'gt-now-flag');
+flag.title = `Happening now: ${relativeBadge(meta.start, meta.end)?.tip || `ends ${dateParts(meta.end).tip.split(' · ')[0]}`}`;
+flag.setAttribute('role', 'img');
+flag.setAttribute('aria-label', 'Happening now');
+flag.appendChild(makeIcon(api, 'flag', { size: 13 }, '⚑'));
+taskWrap.appendChild(flag);
+}
 tdTask.appendChild(taskWrap);
 tr.appendChild(tdTask);
 const tdType = makeCell('type', 2, 'gt-col-type');
