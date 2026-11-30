@@ -156,11 +156,11 @@
       </button>
       <span class="dock-sep" aria-hidden="true"></span>
       <!-- Steps (c4.js, STEPS): shows or hides numbered step badges on arrows -->
-      <button id="btn-steps" class="btn btn-switch" role="switch" data-steps data-dock-priority="7" hidden title="Show step numbers on arrows" aria-label="Steps" aria-checked="true">
+      <button id="btn-steps" data-display-option class="btn btn-switch" role="switch" data-steps data-dock-priority="7" hidden title="Show step numbers on arrows" aria-label="Steps" aria-checked="true">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 6h11M10 12h11M10 18h11"/><path d="M4 6h1v4"/><path d="M4 10h2"/><path d="M6 18H4c0-1 2-2 2-3s-1-1.5-2-1"/></svg><span class="btn-label">Steps</span><span class="btn-count" hidden></span>
       </button>
       <!-- Notes (c4.js, NOTES): shows or hides every note card; the count is the notes with text -->
-      <button id="btn-notes" class="btn btn-switch" role="switch" title="Show all notes" aria-label="Notes" aria-checked="false">
+      <button id="btn-notes" data-display-option class="btn btn-switch" role="switch" title="Show all notes" aria-label="Notes" aria-checked="false">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 5a2 2 0 0 1 2 -2h10a2 2 0 0 1 2 2v14a2 2 0 0 1 -2 2h-10a2 2 0 0 1 -2 -2l0 -14"/><path d="M9 7l6 0"/><path d="M9 11l6 0"/><path d="M9 15l4 0"/></svg><span class="btn-label">Notes</span><span class="btn-count" hidden></span>
       </button>
       <!-- Shown only while something is selected (plugin.hasSelection) -->
