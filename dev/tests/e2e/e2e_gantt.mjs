@@ -31,8 +31,9 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 const noAnim = isNoAnim();
 const todayParam = '2026-11-18';
 const defaultQuery = `?today=${todayParam}${noAnim ? '&noanim=1' : ''}`;
+const activeQuery = `?today=${todayParam}&view=active${noAnim ? '&noanim=1' : ''}`;
 const baseQuery = `?today=${todayParam}&view=all${noAnim ? '&noanim=1' : ''}`;
-const presentQuery = `?present&today=${todayParam}${noAnim ? '&noanim=1' : ''}`;
+const presentQuery = `?view=all&present&today=${todayParam}${noAnim ? '&noanim=1' : ''}`;
 const WEEK_PX_PER_DAY = 18;
 
 let work = null;
@@ -195,6 +196,15 @@ try {
       { select: true, label: 'Quarter', key: 'quarter', weekends: false },
       { select: true, label: 'Year', key: 'year', weekends: false },
     ];
+
+    // Weekends are hidden by default: Week shows no shading until Weekends is switched on in the Display options
+    await selectZoom('week');
+    const wkOff = await cdp.ev(`({ checked: document.getElementById('btn-weekends')?.getAttribute('aria-checked'), shaded: document.querySelectorAll('#gantt-grid .gantt-weekend').length })`);
+    cdp.check('zoom: weekends are hidden by default (switch off, no shading in Week)', wkOff.checked === 'false' && wkOff.shaded === 0, JSON.stringify(wkOff));
+    await selectZoom('month');
+    await cdp.clickOn('#btn-weekends');
+    await cdp.leaveDisplay();
+    await cdp.settle();
 
     for (let i = 0; i < steps.length; i++) {
       const s = steps[i];
@@ -368,6 +378,37 @@ try {
     const ui3 = await cdp.ev(`({ bar: document.querySelector('.gantt-bar[data-item-id="api"]')?.classList.contains('is-mismatch'), row: document.querySelector('.gantt-tree-row[data-item-id="api"]')?.classList.contains('has-span-mismatch') })`);
     cdp.check('parent: Fit to subtasks drops its own span', api3.planned === undefined && api3.start === undefined && !ui3.bar && !ui3.row, JSON.stringify({ api3, ui3 }));
     checkNoErrors('parent-own-span');
+  });
+
+  // ---------------------------------------------------------------------------
+  // 4c. Display options: one hover bubble with Notes, Dependencies, Weekends and the tasks shown
+  // ---------------------------------------------------------------------------
+  await cdp.section('display-options', async () => {
+    await cdp.open(pagePath, defaultQuery);
+    await sleep(noAnim ? 40 : 100);
+    const d0 = await cdp.ev(`({
+      trigger: !!document.getElementById('btn-display'),
+      inPop: ['btn-notes', 'btn-deps', 'btn-weekends', 'gantt-view-pop'].every((id) => document.getElementById(id)?.closest('#display-pop')),
+      depsLabel: (document.querySelector('#btn-deps .btn-label')?.textContent || '').trim(),
+      view: document.getElementById('gantt-root')?.getAttribute('data-view'),
+      weekends: document.getElementById('btn-weekends')?.getAttribute('aria-checked'),
+      oldViewButton: !!document.getElementById('btn-view-filter')
+    })`);
+    cdp.check('display: one Display button holds Notes, Dependencies, Weekends and Tasks shown', d0.trigger && d0.inPop && d0.depsLabel === 'Dependencies' && !d0.oldViewButton, JSON.stringify(d0));
+    cdp.check('display: In View is the default view and Weekends is off', d0.view === 'in-view' && d0.weekends === 'false', JSON.stringify(d0));
+
+    // Hovering the button opens the bubble; a toggle changes without closing it
+    const t = await cdp.at('#btn-display');
+    await cdp.mouse('mouseMoved', t.x, t.y);
+    await sleep(noAnim ? 80 : 260);
+    const open1 = await cdp.ev(`document.getElementById('display-wrap')?.classList.contains('open')`);
+    cdp.check('display: hovering the Display button opens the bubble', open1 === true);
+    const depsBefore = await cdp.ev(`document.querySelectorAll('#gantt-deps .gantt-dep-group').length`);
+    await cdp.clickOn('#btn-deps');
+    await cdp.settle();
+    const d1 = await cdp.ev(`({ open: document.getElementById('display-wrap')?.classList.contains('open'), checked: document.getElementById('btn-deps')?.getAttribute('aria-checked'), hidden: document.getElementById('gantt-deps')?.classList.contains('is-hidden') })`);
+    cdp.check('display: Dependencies hides the arrows and the bubble stays open', depsBefore > 0 && d1.open === true && d1.checked === 'false' && d1.hidden === true, JSON.stringify(d1));
+    checkNoErrors('display-options');
   });
 
   // ---------------------------------------------------------------------------
@@ -815,12 +856,12 @@ try {
   //     compaction, off-screen jump pills, sticky phase, legend filter)
   // ---------------------------------------------------------------------------
   await cdp.section('big-plan-ux', async () => {
-    await cdp.open(pagePath, defaultQuery);
+    await cdp.open(pagePath, activeQuery);
     await sleep(noAnim ? 40 : 120);
 
     const defState = await cdp.ev(`({
       viewAttr: document.getElementById('gantt-root')?.getAttribute('data-view'),
-      viewLabel: (document.getElementById('gantt-view-label')?.textContent || '').trim(),
+      viewLabel: (document.querySelector('#gantt-view-pop [aria-checked="true"] .gantt-view-opt-title')?.textContent || '').trim(),
       pastBars: document.querySelectorAll('#gantt-bars [data-time-state="past"]').length,
       activeBars: document.querySelectorAll('#gantt-bars [data-time-state="active"]').length,
       rowCount: document.querySelectorAll('#gantt-tree .gantt-tree-row').length,
@@ -855,7 +896,7 @@ try {
     await cdp.settle();
     const inViewState = await cdp.ev(`({
       viewAttr: document.getElementById('gantt-root')?.getAttribute('data-view'),
-      viewLabel: (document.getElementById('gantt-view-label')?.textContent || '').trim(),
+      viewLabel: (document.querySelector('#gantt-view-pop [aria-checked="true"] .gantt-view-opt-title')?.textContent || '').trim(),
       rowCount: document.querySelectorAll('#gantt-tree .gantt-tree-row').length,
       hintHidden: document.getElementById('gantt-inview-hint')?.hidden,
     })`);
@@ -866,9 +907,8 @@ try {
     );
 
     // Switch via toolbar View dropdown to All Tasks
-    await cdp.clickOn('#btn-view-filter');
-    await sleep(noAnim ? 20 : 80);
     await cdp.clickOn('#gantt-view-pop [data-view-mode="all"]');
+    await cdp.leaveDisplay();   // the Display bubble stays open while the pointer is on it
     await cdp.settle();
     const allState = await cdp.ev(`({
       viewAttr: document.getElementById('gantt-root')?.getAttribute('data-view'),
@@ -876,7 +916,7 @@ try {
       rowCount: document.querySelectorAll('#gantt-tree .gantt-tree-row').length,
     })`);
     cdp.check(
-      'big-plan: View dropdown switches to All Tasks and reveals past tasks',
+      'big-plan: Display options switch to All Tasks and reveal past tasks',
       allState.viewAttr === 'all' && allState.pastBars > 0 && allState.rowCount > defState.rowCount,
       JSON.stringify(allState)
     );

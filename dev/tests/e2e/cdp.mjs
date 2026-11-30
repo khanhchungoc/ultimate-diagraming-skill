@@ -405,7 +405,20 @@ export async function launch(browser) {
       await Promise.all(ops);
       await sleep(noAnim ? 16 : 60);
     },
+    /** A control inside the Display options bubble is only reachable while it is open: hover its trigger first, as a person would. */
+    async openDisplayFor(selector) {
+      const closed = await api.ev(`(() => { const el = document.querySelector(${JSON.stringify(selector)}); const w = el && el.closest('.display-wrap'); return !!w && !w.classList.contains('open'); })()`);
+      if (!closed) return;
+      const t = await api.at('#btn-display');
+      if (t) { await api.mouse('mouseMoved', t.x, t.y); await sleep(noAnim ? 60 : 240); }
+    },
+    /** Move off the Display bubble and wait out its short close delay, so it is not left covering what comes next. */
+    async leaveDisplay() {
+      await api.mouse('mouseMoved', 20, 20);
+      await sleep(260);
+    },
     async clickOn(selector, opts = {}) {
+      await api.openDisplayFor(selector);
       const p = await api.at(selector);
       if (!p) throw new Error(`clickOn: nothing matches ${selector}`);
       await api.click(p.x, p.y, opts);
