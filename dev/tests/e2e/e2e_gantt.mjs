@@ -324,6 +324,53 @@ try {
   });
 
   // ---------------------------------------------------------------------------
+  // 4b. A parent with its own span (longer or shorter than its subtasks)
+  // ---------------------------------------------------------------------------
+  await cdp.section('parent-own-span', async () => {
+    await cdp.open(pagePath, baseQuery);
+    await selectZoom('week');
+    await scrollBarIntoView('api');
+
+    const kids = (doc) => doc.items.filter((i) => i.parent === 'api').map((i) => `${i.id}:${i.start}..${i.end}`).join('|');
+    const beforeDoc = await readDiagramData();
+    const kidsBefore = kids(beforeDoc);
+
+    // Resizing the parent's end sets its own span and leaves the subtasks alone
+    const h = await cdp.at('.gantt-bar[data-item-id="api"] .gantt-resize-r');
+    await cdp.dragTo(h.x, h.y, h.x + Math.round(21 * WEEK_PX_PER_DAY), h.y, { steps: 8 });
+    await cdp.settle();
+    const doc1 = await cdp.saved();
+    const api1 = doc1.items.find((i) => i.id === 'api');
+    const ui1 = await cdp.ev(`({
+      bar: document.querySelector('.gantt-bar[data-item-id="api"]')?.classList.contains('is-mismatch'),
+      row: document.querySelector('.gantt-tree-row[data-item-id="api"]')?.classList.contains('has-span-mismatch'),
+      chip: !!document.querySelector('.gantt-tree-row[data-item-id="api"] .gantt-row-fit')
+    })`);
+    cdp.check('parent: resizing its end gives it its own span and leaves the subtasks alone',
+      api1.planned === true && kids(doc1) === kidsBefore && ui1.bar && ui1.row && ui1.chip, JSON.stringify({ api1, ui1 }));
+
+    // Dragging the parent moves its subtasks and its own span together, so it stays in step
+    const startBefore = api1.start;
+    const g = await cdp.at('.gantt-bar[data-item-id="api"]');
+    await cdp.dragTo(g.x, g.y, g.x + Math.round(7 * WEEK_PX_PER_DAY), g.y, { steps: 8 });
+    await cdp.settle();
+    const doc2 = await cdp.saved();
+    const api2 = doc2.items.find((i) => i.id === 'api');
+    const stillOff = await cdp.ev(`document.querySelector('.gantt-bar[data-item-id="api"]')?.classList.contains('is-mismatch')`);
+    cdp.check('parent: dragging it shifts its own span with its subtasks', diffDays(startBefore, api2.start) === 7 && kids(doc2) !== kidsBefore && stillOff === true, `${startBefore} -> ${api2.start}`);
+
+    // The action bar's fit button drops the own span
+    await cdp.clickOn('.gantt-bar[data-item-id="api"]');
+    await cdp.settle();
+    await cdp.clickOn('.gantt-actionbar [data-act="fit-subtasks"]');
+    await cdp.settle();
+    const api3 = (await cdp.saved()).items.find((i) => i.id === 'api');
+    const ui3 = await cdp.ev(`({ bar: document.querySelector('.gantt-bar[data-item-id="api"]')?.classList.contains('is-mismatch'), row: document.querySelector('.gantt-tree-row[data-item-id="api"]')?.classList.contains('has-span-mismatch') })`);
+    cdp.check('parent: Fit to subtasks drops its own span', api3.planned === undefined && api3.start === undefined && !ui3.bar && !ui3.row, JSON.stringify({ api3, ui3 }));
+    checkNoErrors('parent-own-span');
+  });
+
+  // ---------------------------------------------------------------------------
   // 5. Multi-select & group timeline move + single Ctrl+Z undo
   // ---------------------------------------------------------------------------
   await cdp.section('multi-select-move', async () => {
@@ -973,7 +1020,7 @@ try {
     })()`);
     cdp.check('table: dates show as "Mon D" with the ISO string and weekday in the tooltip',
       /^[A-Z][a-z]{2} \d{1,2}$/.test(fmt.text) && /^\d{4}-\d{2}-\d{2}$/.test(fmt.iso) && fmt.title.includes(fmt.iso) && /^(Mon|Tue|Wed|Thu|Fri|Sat|Sun),/.test(fmt.title) && !fmt.rawIsoShown, JSON.stringify(fmt));
-    cdp.check('table: rolled-up values have no asterisk and explain they are calculated', fmt.rollText.length > 0 && !fmt.rollText.includes('*') && fmt.rollTitle.includes('Calculated from subtasks'), JSON.stringify(fmt));
+    cdp.check('table: rolled-up values have no asterisk and say they follow the subtasks', fmt.rollText.length > 0 && !fmt.rollText.includes('*') && fmt.rollTitle.includes('Follows its subtasks'), JSON.stringify(fmt));
     cdp.check('table: duration tooltip states calendar and working days', fmt.durTitle.includes('calendar days') && fmt.durTitle.includes('working days'), JSON.stringify(fmt));
 
     // Calendar picker in Table Start cell updates date
@@ -1007,6 +1054,33 @@ try {
     await cdp.settle();
     const typedIso = await cdp.ev(`document.querySelector('#gantt-sheet tr[data-item-id="res"] td[data-col="start"] .gt-date-val')?.getAttribute('data-iso')`);
     cdp.check('table: a typed ISO date in the calendar box sets the Start date', typedIso === '2026-02-04', `got=${typedIso}`);
+
+    // A parent can have its own span: it shows red when out of step with its subtasks, and the fit chip puts it back
+    const platEnd0 = await cdp.ev(`document.querySelector('#gantt-sheet tr[data-item-id="plat"] td[data-col="end"] .gt-date-val')?.getAttribute('data-iso')`);
+    await cdp.clickOn('#gantt-sheet tr[data-item-id="plat"] td[data-col="end"]', { count: 2 });
+    await sleep(noAnim ? 20 : 60);
+    await cdp.ev(`document.querySelector('.gantt-cal-typed')?.select()`);
+    await cdp.type('2030-01-15');
+    await cdp.press('Enter');
+    await cdp.settle();
+    const platOwn = (await cdp.saved()).items.find((i) => i.id === 'plat');
+    const platUi = await cdp.ev(`({
+      labelRed: !!document.querySelector('#gantt-sheet tr[data-item-id="plat"] .gt-label-text.is-mismatch'),
+      chip: !!document.querySelector('#gantt-sheet tr[data-item-id="plat"] .gt-fit-btn'),
+      endIso: document.querySelector('#gantt-sheet tr[data-item-id="plat"] td[data-col="end"] .gt-date-val')?.getAttribute('data-iso'),
+      endRed: !!document.querySelector('#gantt-sheet tr[data-item-id="plat"] td[data-col="end"] .gt-date-val.is-off')
+    })`);
+    cdp.check('table: a typed parent date becomes its own span (planned) and shows red when out of step',
+      platOwn.planned === true && platOwn.end === '2030-01-15' && platUi.labelRed && platUi.chip && platUi.endRed && platUi.endIso === '2030-01-15', JSON.stringify({ platOwn, platUi }));
+    await cdp.clickOn('#gantt-sheet tr[data-item-id="plat"] .gt-fit-btn');
+    await cdp.settle();
+    const platFit = (await cdp.saved()).items.find((i) => i.id === 'plat');
+    const platAfter = await cdp.ev(`({
+      chip: !!document.querySelector('#gantt-sheet tr[data-item-id="plat"] .gt-fit-btn'),
+      endIso: document.querySelector('#gantt-sheet tr[data-item-id="plat"] td[data-col="end"] .gt-date-val')?.getAttribute('data-iso')
+    })`);
+    cdp.check('table: the fit chip drops the own span and the parent follows its subtasks again',
+      platFit.planned === undefined && platFit.end === undefined && !platAfter.chip && platAfter.endIso === platEnd0, JSON.stringify({ platFit, platAfter, platEnd0 }));
 
     // Double-clicking Duration edits and recalculates End date
     await cdp.clickOn('#gantt-sheet tr[data-item-id="res"] .gt-col-dur');

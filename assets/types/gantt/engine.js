@@ -78,6 +78,37 @@ function ganttDiffDays(startStr, endStr) {
   return Math.round((b.getTime() - a.getTime()) / GANTT_MS_PER_DAY);
 }
 
+// The span of a parent (an item with dated children): the earliest child start to the latest child end, unless the parent carries
+// its own planned span (`planned: true` with a valid start and end >= start), which then wins. Returns
+// { start, end, planned, rollStart, rollEnd, startDelta, endDelta }: the roll* values are always the children's span, and the
+// deltas (days, planned minus children; 0 when they agree) say how far a planned span is out of step with them.
+// Shared by the layout engine and the table so both read one rule.
+function ganttParentSpan(it, rollStart, rollEnd) {
+  const ps = it && it.planned === true ? ganttFormatDate(it.start) : null;
+  const pe = it && it.planned === true ? ganttFormatDate(it.end) : null;
+  if (ps && pe && pe >= ps) {
+    return {
+      start: ps,
+      end: pe,
+      planned: true,
+      rollStart,
+      rollEnd,
+      startDelta: ganttDiffDays(rollStart, ps),
+      endDelta: ganttDiffDays(rollEnd, pe)
+    };
+  }
+  return { start: rollStart, end: rollEnd, planned: false, rollStart, rollEnd, startDelta: 0, endDelta: 0 };
+}
+
+// How a planned span differs from the subtasks', in words ('' when it does not): `startDelta` / `endDelta` as in ganttParentSpan.
+function ganttSpanMismatchText(startDelta, endDelta) {
+  const days = (n) => `${Math.abs(n)} ${Math.abs(n) === 1 ? 'day' : 'days'}`;
+  const parts = [];
+  if (startDelta) parts.push(`starts ${days(startDelta)} ${startDelta < 0 ? 'before' : 'after'} its first subtask`);
+  if (endDelta) parts.push(`ends ${days(endDelta)} ${endDelta > 0 ? 'after' : 'before'} its last subtask`);
+  return parts.join(' and ');
+}
+
 function ganttRound1(n) {
   return Math.round(n * 10) / 10;
 }
@@ -210,9 +241,20 @@ function layoutDiagram(data) {
       if (child._end && (!maxEnd || child._end > maxEnd)) maxEnd = child._end;
     }
 
+    it._planned = false;
+    it._rollStart = null;
+    it._rollEnd = null;
+    it._startDelta = 0;
+    it._endDelta = 0;
     if (it._hasChildren && minStart && maxEnd) {
-      it._start = minStart;
-      it._end = maxEnd;
+      const span = ganttParentSpan(it, minStart, maxEnd);
+      it._start = span.start;
+      it._end = span.end;
+      it._planned = span.planned;
+      it._rollStart = minStart;
+      it._rollEnd = maxEnd;
+      it._startDelta = span.startDelta;
+      it._endDelta = span.endDelta;
     } else {
       const s = ganttFormatDate(it.start);
       const e = ganttFormatDate(it.end);

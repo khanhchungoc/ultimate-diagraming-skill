@@ -412,6 +412,42 @@
     return [...leafMap.values()];
   }
 
+  // Planned parents (their own span, see ganttParentSpan) inside the selection and below it: they move with their subtasks
+  function collectPlannedParents(ids) {
+    const out = new Map();
+    ids.forEach((id) => {
+      const it = itemById(id);
+      if (!it) return;
+      if (it._planned) out.set(it.id, it);
+      getDescendants(it.id).forEach((ch) => { if (ch._planned) out.set(ch.id, ch); });
+    });
+    return [...out.values()];
+  }
+
+  // How a planned parent differs from its subtasks, in words; '' when they agree
+  function spanMismatchText(it) {
+    return it && it._planned ? ganttSpanMismatchText(it._startDelta, it._endDelta) : '';
+  }
+
+  // A parent follows its subtasks again: its own span is dropped
+  function fitParentToSubtasks(id) {
+    const it = itemById(id);
+    if (!it || !it._planned) return;
+    delete it.planned;
+    delete it.start;
+    delete it.end;
+    render();
+    updateStatus(true);
+    ui.toast(`${it.label || it.id} now follows its subtasks`);
+  }
+
+  // Give a parent its own span (it may then be longer or shorter than its subtasks)
+  function setParentSpan(it, start, end) {
+    it.planned = true;
+    it.start = start;
+    it.end = end < start ? start : end;
+  }
+
   // --- VIEW & BIG-PLAN FILTERING ---
   function getVisibleDateWindow() {
     const range = chartData._range;
@@ -958,7 +994,25 @@
       setSwatch(row.querySelector(':scope > .gantt-tree-dot'), effectiveColor(it));
       const lbl = row.querySelector(':scope > .gantt-tree-label');
       if (!lbl.isContentEditable) setText(lbl, name);
-      setTip(lbl, name);
+      const mismatch = spanMismatchText(it);
+      row.classList.toggle('has-span-mismatch', Boolean(mismatch));
+      setTip(lbl, mismatch ? `${name}\nOut of step: ${mismatch}` : name);
+      let fit = row.querySelector(':scope > .gantt-row-fit');
+      if (mismatch && edit && !fit) {
+        fit = htmlEl('button', 'gantt-row-fit');
+        fit.type = 'button';
+        fit.setAttribute('data-export-skip', '');
+        fit.innerHTML = ui.icon('fit', { size: 'xs', bold: true });
+        lbl.after(fit);
+      } else if (!mismatch && fit) {
+        fit.remove();
+        fit = null;
+      }
+      if (fit) {
+        const fitTitle = `Out of step: ${mismatch}. Click to fit to subtasks`;
+        if (fit.title !== fitTitle) fit.title = fitTitle;
+        fit.setAttribute('aria-label', fitTitle);
+      }
       const addBtn = row.querySelector(':scope > .gantt-row-add');
       if (addBtn) {
         const addTitle = `Add subtask under ${name}`;
@@ -1044,7 +1098,7 @@
   function patchBarGeometry(el, it, todayStr) {
     const b = it._bar;
     const timeState = getTimeState(it, todayStr);
-    const geomKey = `${b.x}|${b.y}|${b.w}|${b.h}|${it._start}|${it._end}|${timeState}|${it.label}`;
+    const geomKey = `${b.x}|${b.y}|${b.w}|${b.h}|${it._start}|${it._end}|${timeState}|${it.label}|${it._planned ? 1 : 0}|${it._startDelta}|${it._endDelta}`;
     if (el._geomKey === geomKey) return;
     el._geomKey = geomKey;
     const isMs = el.classList.contains('gantt-milestone');
@@ -1053,7 +1107,11 @@
     setStyle(el, 'top', `${b.y}px`);
     setStyle(el, 'width', `${isMs ? b.w : Math.max(4, b.w)}px`);
     setStyle(el, 'height', `${b.h}px`);
-    setTip(el, isMs ? `${it.label || it.id} · ${formatShortDate(it._start)}` : formatBarTip(it));
+    const mismatch = spanMismatchText(it);
+    el.classList.toggle('is-planned', Boolean(it._planned));
+    el.classList.toggle('is-mismatch', Boolean(mismatch));
+    const planNote = !it._planned ? '' : mismatch ? `\nOut of step: ${mismatch}. Fit to subtasks in the action bar.` : '\nOwn span (matches its subtasks)';
+    setTip(el, (isMs ? `${it.label || it.id} · ${formatShortDate(it._start)}` : formatBarTip(it)) + planNote);
   }
 
   function renderBars(visItems, todayStr) {
@@ -1982,7 +2040,8 @@
     const rowH = GANTT_METRICS.ROW_H;
     const vis = visibleItems();
     const first = vis.length ? vis[Math.min(vis.length - 1, Math.floor(scrollTop / rowH))] : null;
-    const target = scrollTop > 0 && first && first.parent ? itemById(first.parent) : null;
+    // A parent at the top is its own header: the frozen row never covers it
+    const target = scrollTop > 0 && first && first.parent && !(first._hasChildren || first.kind === 'group') ? itemById(first.parent) : null;
     if (!target || target._hidden || typeof target._row !== 'number') {
       stickyPhaseEl.hidden = true;
       return;
@@ -2702,6 +2761,13 @@
       btnConn.addEventListener('click', () => startClickConnect(id));
       bar.append(btnConn);
 
+      if (it._planned) {
+        const mismatch = spanMismatchText(it);
+        const btnFit = ui.abButton('ab-btn', 'fit-subtasks', ui.icon('fit', { size: 'sm' }), mismatch ? `Fit to subtasks (${mismatch})` : 'Follow subtasks');
+        btnFit.addEventListener('click', () => fitParentToSubtasks(id));
+        bar.append(btnFit);
+      }
+
       const btnNote = ui.abButton('ab-btn', 'note', ui.icon('note', { size: 'sm' }), noteForTarget(id) ? 'Edit note' : 'Add note');
       btnNote.addEventListener('click', () => addOrEditNoteForTarget(id));
       bar.append(btnNote, ui.abSep('ab-sep'));
@@ -2758,7 +2824,7 @@
       row1.append(htmlEl('span', 'gantt-pop-lbl', isMilestone ? 'Date' : 'Start'));
       const inStart = htmlEl('input', 'gantt-pop-input');
       inStart.type = 'date';
-      inStart.value = it.start || it._start || getTodayStr();
+      inStart.value = it._start || it.start || getTodayStr();
       row1.append(inStart);
       pop.append(row1);
 
@@ -2768,7 +2834,7 @@
         row2.append(htmlEl('span', 'gantt-pop-lbl', 'End'));
         inEnd = htmlEl('input', 'gantt-pop-input');
         inEnd.type = 'date';
-        inEnd.value = it.end || it._end || inStart.value;
+        inEnd.value = it._end || it.end || inStart.value;
         row2.append(inEnd);
         pop.append(row2);
       }
@@ -2799,43 +2865,8 @@
           const rawE = ganttFormatDate(inEnd.value);
           if (!rawE) { ui.toast('Invalid end date'); return; }
           const e = rawE < s ? s : rawE;
-          const descLeaves = isParent
-            ? getDescendants(it.id).filter((ch) => !ch._hasChildren && ch.kind !== 'group' && (ch.start || ch._start))
-            : [];
-          if (isParent && descLeaves.length > 0) {
-            const origStart = it._start || it.start || s;
-            const origEnd = it._end || it.end || e;
-            const dStart = ganttDiffDays(origStart, s);
-            const dEnd = ganttDiffDays(origEnd, e);
-            if (dStart === dEnd && dStart !== 0) {
-              descLeaves.forEach((ch) => {
-                const cs = ch.start || ch._start;
-                const ce = ch.end || ch._end || cs;
-                ch.start = ganttAddDays(cs, dStart);
-                ch.end = ch.kind === 'milestone' ? ch.start : ganttAddDays(ce, dStart);
-              });
-            } else {
-              descLeaves.forEach((ch) => {
-                let cs = ch.start || ch._start;
-                let ce = ch.end || ch._end || cs;
-                if (s < origStart && cs === origStart) {
-                  cs = s;
-                  if (ch.kind === 'milestone') ce = s;
-                } else if (s > origStart && cs < s) {
-                  cs = s;
-                  if (ch.kind === 'milestone' || ce < s) ce = s;
-                }
-                if (e > origEnd && ce === origEnd) {
-                  ce = e;
-                  if (ch.kind === 'milestone') cs = e;
-                } else if (e < origEnd && ce > e) {
-                  ce = e;
-                  if (ch.kind === 'milestone' || cs > e) cs = e;
-                }
-                ch.start = cs;
-                ch.end = ch.kind === 'milestone' ? cs : ce;
-              });
-            }
+          if (isParent && it._rollStart) {
+            setParentSpan(it, s, e);   // its own span: the subtasks stay where they are
           } else {
             it.start = s;
             it.end = e;
@@ -2868,7 +2899,7 @@
       const doShift = (sign) => {
         const n = Math.abs(Math.trunc(Number(input.value) || 0)) * sign;
         if (!n) return;
-        const leaves = collectMovableLeaves(ids);
+        const leaves = collectMovableLeaves(ids).concat(collectPlannedParents(ids));
         leaves.forEach((it) => {
           const s = it.start || it._start;
           const e = it.end || it._end || s;
@@ -3192,12 +3223,15 @@
 
     if (presenting()) return;
 
-    const leaves = collectMovableLeaves(selItems.has(it.id) ? [...selItems] : [it.id]);
+    const movingIds = selItems.has(it.id) ? [...selItems] : [it.id];
+    const leaves = collectMovableLeaves(movingIds);
     if (!leaves.length) return;
+    // A planned parent keeps its own span: it moves with its subtasks when it is dragged (or inside what is dragged)
+    const planned = collectPlannedParents(movingIds).filter((p) => !leaves.includes(p));
 
     const range = chartData._range;
     const snapDays = GANTT_ZOOMS[currentZoom()].snapDays;
-    const origDates = leaves.map((leaf) => ({
+    const origDates = leaves.concat(planned).map((leaf) => ({
       item: leaf,
       start: leaf.start || leaf._start,
       end: leaf.end || leaf._end || leaf.start || leaf._start
@@ -3275,15 +3309,7 @@
     if (!origStart || !origEnd) return;
     const isStart = edge === 'start' || edge === 'left';
     const isParent = Boolean(it._hasChildren || it.kind === 'group');
-    const descLeaves = isParent
-      ? getDescendants(it.id)
-          .filter((ch) => !ch._hasChildren && ch.kind !== 'group' && (ch.start || ch._start))
-          .map((ch) => ({
-            item: ch,
-            start: ch.start || ch._start,
-            end: ch.end || ch._end || ch.start || ch._start
-          }))
-      : [];
+    const ownSpan = isParent && Boolean(it._rollStart);   // a parent with dated subtasks: resizing sets its own span
 
     activeDrag = {
       kind: 'resize',
@@ -3294,7 +3320,6 @@
       snapDays,
       origStart,
       origEnd,
-      descLeaves,
       lastDelta: 0,
       moved: false
     };
@@ -3315,58 +3340,10 @@
         return;
       }
       activeDrag.lastDelta = snapped;
-      if (isParent && descLeaves.length > 0) {
-        if (isStart) {
-          const rawStart = ganttAddDays(origStart, snapped);
-          const newStart = rawStart > origEnd ? origEnd : rawStart;
-          descLeaves.forEach(({ item, start, end }) => {
-            if (snapped < 0) {
-              if (start === origStart) {
-                item.start = newStart;
-                item.end = item.kind === 'milestone' ? newStart : end;
-              } else {
-                item.start = start;
-                item.end = end;
-              }
-            } else if (snapped > 0) {
-              if (start < newStart) {
-                item.start = newStart;
-                item.end = item.kind === 'milestone' ? newStart : (end < newStart ? newStart : end);
-              } else {
-                item.start = start;
-                item.end = end;
-              }
-            } else {
-              item.start = start;
-              item.end = end;
-            }
-          });
-        } else {
-          const rawEnd = ganttAddDays(origEnd, snapped);
-          const newEnd = rawEnd < origStart ? origStart : rawEnd;
-          descLeaves.forEach(({ item, start, end }) => {
-            if (snapped > 0) {
-              if (end === origEnd) {
-                item.end = newEnd;
-                item.start = item.kind === 'milestone' ? newEnd : start;
-              } else {
-                item.start = start;
-                item.end = end;
-              }
-            } else if (snapped < 0) {
-              if (end > newEnd) {
-                item.end = newEnd;
-                item.start = item.kind === 'milestone' ? newEnd : (start > newEnd ? newEnd : start);
-              } else {
-                item.start = start;
-                item.end = end;
-              }
-            } else {
-              item.start = start;
-              item.end = end;
-            }
-          });
-        }
+      if (ownSpan) {
+        const nextStart = isStart ? ganttAddDays(origStart, snapped) : origStart;
+        const nextEnd = isStart ? origEnd : ganttAddDays(origEnd, snapped);
+        setParentSpan(it, nextStart > origEnd ? origEnd : nextStart, nextEnd < origStart ? origStart : nextEnd);
       } else if (isStart) {
         const nextStart = ganttAddDays(origStart, snapped);
         it.start = nextStart > origEnd ? origEnd : nextStart;
@@ -3760,7 +3737,7 @@
       treeEl.addEventListener('pointerdown', (e) => {
         const row = rowElAt(e.target);
         if (!row) return;
-        if (e.target.closest('.chevron, .gantt-row-add')) { e.stopPropagation(); return; }
+        if (e.target.closest('.chevron, .gantt-row-add, .gantt-row-fit')) { e.stopPropagation(); return; }
         const it = itemById(row.dataset.itemId);
         if (it) onSidebarRowPointerDown(e, it);
       });
@@ -3773,6 +3750,9 @@
         } else if (e.target.closest('.gantt-row-add')) {
           e.stopPropagation();
           addSubtask(row.dataset.itemId);
+        } else if (e.target.closest('.gantt-row-fit')) {
+          e.stopPropagation();
+          fitParentToSubtasks(row.dataset.itemId);
         }
       });
       treeEl.addEventListener('dblclick', (e) => {

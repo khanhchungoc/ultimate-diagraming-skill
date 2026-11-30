@@ -450,6 +450,28 @@
       color: var(--text-main);
     }
 
+    /* A parent whose own span is out of step with its subtasks: its name in the danger colour and a chip that fits it to them */
+    .gantt-tree-row.has-span-mismatch .gantt-tree-label { color: var(--danger); }
+    .gantt-row-fit {
+      flex: none;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 22px;
+      height: 22px;
+      padding: 0;
+      border: 1px solid color-mix(in srgb, var(--danger) 45%, transparent);
+      border-radius: var(--radius-sm);
+      background: color-mix(in srgb, var(--danger) 10%, transparent);
+      color: var(--danger);
+      cursor: pointer;
+      transition: background-color var(--dur-micro) var(--curve-out);
+    }
+    .gantt-tree-row:has(.gantt-row-add) .gantt-row-fit { margin-right: var(--space-24); }
+    .gantt-row-fit:hover { background: color-mix(in srgb, var(--danger) 22%, transparent); }
+    .gantt-row-fit:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
+    body:is(.presentation, .present, .exporting) .gantt-row-fit { display: none !important; }
+
     /* --- Resizable vertical splitter --- */
     .gantt-splitter {
       flex: none;
@@ -1026,6 +1048,11 @@
       border: 1px solid var(--sw-line, var(--text-soft));
       box-shadow: none;
       cursor: grab;
+    }
+    /* A summary bar with its own span that is out of step with its subtasks */
+    .gantt-bar.gantt-summary.is-mismatch {
+      border-color: var(--danger);
+      background: color-mix(in srgb, var(--danger) 22%, var(--bg-panel));
     }
     .gantt-bar.gantt-summary:hover,
     .gantt-bar.summary:hover {

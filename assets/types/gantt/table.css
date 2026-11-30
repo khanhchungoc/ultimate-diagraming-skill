@@ -894,6 +894,30 @@ body.gt-dragging {
   cursor: default;
 }
 
+/* A parent whose own span is out of step with its subtasks: the name and the differing date in the danger colour, and a chip that
+   fits it back to them */
+.gt-label-text.is-mismatch,
+.gt-date-val.is-off,
+.gt-rolled.is-off { color: var(--danger); }
+.gt-fit-btn {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  margin-left: var(--space-4);
+  padding: 0;
+  border: 1px solid color-mix(in srgb, var(--danger) 45%, transparent);
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--danger) 10%, transparent);
+  color: var(--danger);
+  cursor: pointer;
+  transition: background-color var(--dur-micro) var(--curve-out);
+}
+.gt-fit-btn:hover { background: color-mix(in srgb, var(--danger) 22%, transparent); }
+.gt-fit-btn:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
+
 /* The End cell of a milestone: a centred badge instead of an empty-looking dash */
 .gt-ms-badge {
   display: inline-block;

@@ -294,6 +294,11 @@
         rowNum,
         start: null,
         end: null,
+        planned: false,
+        startRoll: null,
+        endRoll: null,
+        startDelta: 0,
+        endDelta: 0,
         children: kids
       };
       orderedAll.push(meta);
@@ -312,8 +317,14 @@
       }
 
       if (hasChildren && minStart && maxEnd) {
-        meta.start = minStart;
-        meta.end = maxEnd;
+        const span = ganttParentSpan(it, minStart, maxEnd);   // the engine's rule: the subtasks' span, or the parent's own planned one
+        meta.start = span.start;
+        meta.end = span.end;
+        meta.planned = span.planned;
+        meta.startRoll = span.rollStart;
+        meta.endRoll = span.rollEnd;
+        meta.startDelta = span.startDelta;
+        meta.endDelta = span.endDelta;
       } else {
         const s = ganttFormatDate(it.start);
         const e = ganttFormatDate(it.end);
@@ -2079,15 +2090,35 @@
       api.commit('kind');
     }
 
-    // The calendar with a typed-date box (ISO or a flexible form); a typed first key seeds the box
-    function openStartPicker(anchorEl, it, seedKey) {
+    // A parent gets its own span (it may then be longer or shorter than its subtasks); they are not touched
+    function setParentSpan(it, start, end) {
+      it.planned = true;
+      it.start = start;
+      it.end = end < start ? start : end;
+    }
+
+    // A parent follows its subtasks again: its own span is dropped
+    function fitParentToSubtasks(it) {
+      delete it.planned;
+      delete it.start;
+      delete it.end;
+      api.commit('fit');
+    }
+
+    // The calendar with a typed-date box (ISO or a flexible form); a typed first key seeds the box. `meta` is given for a parent.
+    function openStartPicker(anchorEl, it, seedKey, meta) {
+      const parent = Boolean(meta && meta.hasChildren);
       openDatePicker(anchorEl, {
-        value: it.start || api.getTodayStr(),
-        allowClear: true,
+        value: (parent ? meta.start : it.start) || api.getTodayStr(),
+        allowClear: !parent,
         typeable: true,
         parse: (v) => parseFlexDate(v) || '',
         seedKey,
         onSelect(val) {
+          if (parent) {
+            if (val) { setParentSpan(it, val, meta.end); api.commit('start'); }
+            return;
+          }
           if (!val) {
             delete it.start;
             if (it.kind === 'milestone') delete it.end;
@@ -2104,15 +2135,20 @@
       });
     }
 
-    function openEndPicker(anchorEl, it, seedKey) {
+    function openEndPicker(anchorEl, it, seedKey, meta) {
+      const parent = Boolean(meta && meta.hasChildren);
       openDatePicker(anchorEl, {
-        value: it.end || it.start || api.getTodayStr(),
-        min: it.start || undefined,
-        allowClear: true,
+        value: (parent ? meta.end : (it.end || it.start)) || api.getTodayStr(),
+        min: (parent ? meta.start : it.start) || undefined,
+        allowClear: !parent,
         typeable: true,
         parse: (v) => parseFlexDate(v) || '',
         seedKey,
         onSelect(val) {
+          if (parent) {
+            if (val) { setParentSpan(it, meta.start, val); api.commit('end'); }
+            return;
+          }
           if (!val) {
             delete it.end;
           } else {
@@ -2169,9 +2205,9 @@
       } else if (col === 'type') {
         if (!meta.hasChildren && !seedKey) toggleKind(it, meta);
       } else if (col === 'start') {
-        if (!meta.hasChildren) openStartPicker(cell, it, seedKey);
+        openStartPicker(cell, it, seedKey, meta);
       } else if (col === 'end') {
-        if (!meta.hasChildren && it.kind !== 'milestone') openEndPicker(cell, it, seedKey);
+        if (it.kind !== 'milestone') openEndPicker(cell, it, seedKey, meta);
       } else if (col === 'dur') {
         if (!meta.hasChildren && it.kind !== 'milestone') {
           openDurationEdit(cell, cell.querySelector('.gt-dur-val'), it, meta, seedKey);
@@ -2308,6 +2344,13 @@
 
       if (api.isPresenting()) return;
 
+      // The fit chip on a parent that is out of step with its subtasks
+      if (t.closest('.gt-fit-btn')) {
+        e.stopPropagation();
+        fitParentToSubtasks(it);
+        return;
+      }
+
       // Row number (#) column: Click / Ctrl+Click / Shift+Click / Shift+Ctrl+Click selection
       const tdNum = t.closest('td.gt-col-num');
       if (tdNum) {
@@ -2357,7 +2400,7 @@
     tbody.addEventListener('dblclick', (e) => {
       if (api.isPresenting()) return;
       const t = e.target;
-      if (t.closest('.chevron, .gt-chevron, .gt-row-grip, .gt-inline-input')) return;
+      if (t.closest('.chevron, .gt-chevron, .gt-fit-btn, .gt-row-grip, .gt-inline-input')) return;
       const meta = rowMetaAt(t);
       if (!meta) return;
       const td = t.closest('td[data-gt-cell]');
@@ -2900,9 +2943,18 @@
       }
       indentBox.appendChild(kindDot);
 
-      const lblSpan = el('span', 'gt-label-text', it.label || 'Untitled');
-      lblSpan.title = it.label || 'Untitled';
+      const mismatch = isParentWithKids && meta.planned ? ganttSpanMismatchText(meta.startDelta, meta.endDelta) : '';
+      const lblSpan = el('span', 'gt-label-text' + (mismatch ? ' is-mismatch' : ''), it.label || 'Untitled');
+      lblSpan.title = mismatch ? `${it.label || 'Untitled'}\nOut of step: ${mismatch}` : (it.label || 'Untitled');
       indentBox.appendChild(lblSpan);
+      if (mismatch && !presenting) {
+        const fit = el('button', 'gt-fit-btn');
+        fit.type = 'button';
+        fit.title = `Out of step: ${mismatch}. Click to fit to subtasks`;
+        fit.setAttribute('aria-label', fit.title);
+        fit.appendChild(makeIcon(api, 'fit', { size: 12 }, '↔'));
+        indentBox.appendChild(fit);
+      }
       taskWrap.appendChild(indentBox);
       tdTask.appendChild(taskWrap);
       tr.appendChild(tdTask);
@@ -2930,14 +2982,16 @@
       }
       tr.appendChild(tdType);
 
-      // Rolled-up (parent) values are calculated from the subtasks: bold on a tinted row
-      function calcCell(td, text, tip, parts) {
-        const wrap = el('span', 'gt-calc');
-        const val = el('span', 'gt-calc-val');
-        if (parts) setDateText(val, parts); else val.textContent = text;
-        wrap.appendChild(val);
-        wrap.title = `${tip}\nCalculated from subtasks: change the subtasks instead`;
-        td.appendChild(wrap);
+      // A parent follows its subtasks until it gets its own span (a date typed or dragged); then it may be longer or shorter than
+      // they are, and a date that differs from theirs shows red
+      function parentDateTip(field) {
+        if (!meta.planned) return 'Follows its subtasks. Double-click to give it its own date.';
+        const roll = field === 'start' ? meta.startRoll : meta.endRoll;
+        const delta = field === 'start' ? meta.startDelta : meta.endDelta;
+        const dt = dateParts(roll);
+        return delta
+          ? `Own date, ${Math.abs(delta)} ${Math.abs(delta) === 1 ? 'day' : 'days'} ${delta < 0 ? 'earlier' : 'later'} than its subtasks (${dt ? dt.tip : roll})`
+          : 'Own date, same as its subtasks';
       }
 
       function badgeEl(badge) {
@@ -2948,47 +3002,39 @@
 
       const rel = !isParentWithKids && !isMilestone ? relativeBadge(meta.start, meta.end) : null;
 
-      // Col 3: Start (double-click to type date, or click calendar icon). A milestone's one date lives here.
-      const tdStart = makeCell('start', 3, 'gt-col-start');
-      if (isParentWithKids) {
-        const parts = dateParts(meta.start);
-        calcCell(tdStart, meta.start || '-', parts ? parts.tip : '', parts ? meta.start : null);
-      } else if (presenting) {
-        const v = el('span', it.start ? 'gt-rolled' : 'gt-muted-dash');
-        v.title = setDateText(v, it.start || '');
-        tdStart.appendChild(v);
-      } else {
+      // One editable date cell: a leaf's own date, or a parent's (its effective one, own or followed)
+      function buildDateCell(td, field) {
+        const iso = isParentWithKids ? (field === 'start' ? meta.start : meta.end) : (field === 'start' ? it.start : it.end);
+        const off = isParentWithKids && (field === 'start' ? meta.startDelta : meta.endDelta) !== 0;
+        if (presenting) {
+          const v = el('span', iso ? 'gt-rolled' + (off ? ' is-off' : '') : 'gt-muted-dash');
+          v.title = setDateText(v, iso || '');
+          td.appendChild(v);
+          return;
+        }
         const dateCell = el('div', 'gt-date-cell');
-        const valSpan = el('span', 'gt-date-val' + (it.start ? '' : ' is-empty'));
-        const tip = setDateText(valSpan, it.start || '');
-        valSpan.title = `${tip ? tip + '\n' : ''}${isMilestone ? 'Milestone date. ' : ''}Double-click for the calendar and a typed date`;
+        const valSpan = el('span', 'gt-date-val' + (iso ? '' : ' is-empty') + (off ? ' is-off' : ''));
+        const tip = setDateText(valSpan, iso || '');
+        const hint = isParentWithKids ? parentDateTip(field) : `${isMilestone && field === 'start' ? 'Milestone date. ' : ''}Double-click for the calendar and a typed date`;
+        valSpan.title = `${tip ? tip + '\n' : ''}${hint}`;
         dateCell.appendChild(valSpan);
-        if (rel && rel.field === 'start') dateCell.appendChild(badgeEl(rel));
-        tdStart.appendChild(dateCell);
+        if (rel && rel.field === field) dateCell.appendChild(badgeEl(rel));
+        td.appendChild(dateCell);
       }
+
+      // Col 3: Start (double-click for the calendar and a typed date). A milestone's one date lives here.
+      const tdStart = makeCell('start', 3, 'gt-col-start');
+      buildDateCell(tdStart, 'start');
       tr.appendChild(tdStart);
 
-      // Col 4: End (double-click to type date, or click calendar icon)
+      // Col 4: End
       const tdEnd = makeCell('end', 4, 'gt-col-end');
       if (isMilestone) {
         const msBadge = el('span', 'gt-ms-badge', 'Milestone');
         msBadge.title = 'A milestone is a single date: it is in the Start column';
         tdEnd.appendChild(msBadge);
-      } else if (isParentWithKids) {
-        const parts = dateParts(meta.end);
-        calcCell(tdEnd, meta.end || '-', parts ? parts.tip : '', parts ? meta.end : null);
-      } else if (presenting) {
-        const v = el('span', it.end ? 'gt-rolled' : 'gt-muted-dash');
-        v.title = setDateText(v, it.end || '');
-        tdEnd.appendChild(v);
       } else {
-        const dateCell = el('div', 'gt-date-cell');
-        const valSpan = el('span', 'gt-date-val' + (it.end ? '' : ' is-empty'));
-        const tip = setDateText(valSpan, it.end || '');
-        valSpan.title = `${tip ? tip + '\n' : ''}Double-click for the calendar and a typed date`;
-        dateCell.appendChild(valSpan);
-        if (rel && rel.field === 'end') dateCell.appendChild(badgeEl(rel));
-        tdEnd.appendChild(dateCell);
+        buildDateCell(tdEnd, 'end');
       }
       tr.appendChild(tdEnd);
 
@@ -2998,7 +3044,9 @@
         tdDur.title = 'A milestone has no duration';
       } else if (isParentWithKids) {
         const days = (meta.start && meta.end) ? Math.max(0, ganttDiffDays(meta.start, meta.end) + 1) : 0;
-        calcCell(tdDur, days > 0 ? `${days}d` : '-', days > 0 ? durationTip(meta.start, meta.end) : '', null);
+        const calc = el('span', 'gt-calc', days > 0 ? `${days}d` : '-');
+        calc.title = days > 0 ? `${durationTip(meta.start, meta.end)}\n${meta.planned ? 'Its own span' : 'Follows its subtasks'}` : '';
+        tdDur.appendChild(calc);
       } else {
         const hasDates = Boolean(meta.start && meta.end);
         const days = hasDates ? Math.max(0, ganttDiffDays(meta.start, meta.end) + 1) : 0;
@@ -3051,7 +3099,7 @@
       const it = meta.item;
       return JSON.stringify([presenting, meta.depth, meta.rowNum, meta.hasChildren, meta.start, meta.end, it.kind, it.label,
         it.start, it.end, Boolean(it.collapsed), it.color || '', it.color || it._color ? api.resolveColor(it.color || it._color) : '',
-        depText, noteText, catsKey, dateCtx.baseYear, dateCtx.today]);
+        depText, noteText, catsKey, dateCtx.baseYear, dateCtx.today, meta.planned, meta.startDelta, meta.endDelta]);
     }
 
     // --- Main render() ---
