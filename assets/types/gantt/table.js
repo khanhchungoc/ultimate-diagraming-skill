@@ -108,21 +108,30 @@
     return `${cal} calendar days (weekends included) · ${workingDays(startIso, endIso)} working days (Mon-Fri)`;
   }
 
-  // A short relative badge beside a date, in plain words ('today', 'tomorrow', 'yesterday', 'in 3 days'); the tooltip says which date
-  // it is. Shown for a task starting within two weeks (on its Start), a running one (on its End) and one that ended yesterday.
-  // { field, text, tip, active } or null
+  // A short relative badge beside a date, in plain words: 'Today', 'Tomorrow', 'Yesterday', then 'This Fri' / 'Next Mon' for a date in
+  // this or next calendar week (weeks start on Monday). Anything further out gets none. It shows for a task starting that soon (on
+  // its Start), a running one that ends that soon (on its End) and one that ended yesterday. { field, text, tip, active } or null
   function relativeBadge(startIso, endIso) {
     const today = dateCtx.today;
-    if (!today || !startIso || !endIso) return null;
-    const words = (n) => (n === 0 ? 'today' : n === 1 ? 'tomorrow' : n === -1 ? 'yesterday' : `in ${n} days`);
+    const t = today && ganttParseDate(today);
+    if (!t || !startIso || !endIso) return null;
+    const words = (iso) => {
+      const n = ganttDiffDays(today, iso);
+      if (n === 0) return 'Today';
+      if (n === 1) return 'Tomorrow';
+      if (n === -1) return 'Yesterday';
+      if (n < 0) return '';
+      const weeks = Math.floor(((t.getUTCDay() + 6) % 7 + n) / 7);   // calendar weeks after this one (Monday first)
+      return weeks <= 1 ? `${weeks === 0 ? 'This' : 'Next'} ${DOW_SHORT[ganttParseDate(iso).getUTCDay()]}` : '';
+    };
     if (startIso > today) {
-      const n = ganttDiffDays(today, startIso);
-      return n <= 14 ? { field: 'start', text: words(n), tip: `Starts ${words(n)}` } : null;
+      const text = words(startIso);
+      return text ? { field: 'start', text, tip: `Starts ${dateParts(startIso).tip.split(' · ')[0]}` } : null;
     }
-    const n = ganttDiffDays(today, endIso);
-    if (n >= 0) return { field: 'end', text: words(n), tip: `Ends ${words(n)}`, active: true };
-    if (n === -1) return { field: 'end', text: words(n), tip: `Ended ${words(n)}` };
-    return null;
+    const text = words(endIso);
+    if (!text) return null;
+    const ended = endIso < today;
+    return { field: 'end', text, tip: `${ended ? 'Ended' : 'Ends'} ${dateParts(endIso).tip.split(' · ')[0]}`, active: !ended };
   }
 
   function expandTwoDigitYear(yy) {
