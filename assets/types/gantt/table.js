@@ -81,9 +81,13 @@
       node.textContent = iso || '-';
       return '';
     }
-    node.appendChild(document.createTextNode(parts.day));
-    if (parts.year) node.appendChild(el('span', 'gt-date-year', parts.year));
-    if (parts.weekend) node.appendChild(el('span', 'gt-date-dow', parts.dow));
+    node.appendChild(el('span', 'gt-date-day', parts.day));
+    if (parts.year || parts.weekend) {
+      const tags = el('span', 'gt-date-tags');   // the year and weekday tags sit at the right edge of the cell
+      if (parts.weekend) tags.appendChild(el('span', 'gt-date-dow', parts.dow));
+      if (parts.year) tags.appendChild(el('span', 'gt-date-year', parts.year));
+      node.appendChild(tags);
+    }
     node.setAttribute('data-iso', iso);
     return parts.tip;
   }
@@ -2967,6 +2971,15 @@
         indentBox.appendChild(fit);
       }
       taskWrap.appendChild(indentBox);
+      // A flag at the right end of the Task cell for a task that is happening now (today is between its start and end)
+      if (!isParentWithKids && !isMilestone && meta.start && meta.end && dateCtx.today >= meta.start && dateCtx.today <= meta.end) {
+        const flag = el('span', 'gt-now-flag');
+        flag.title = `Happening now: ${relativeBadge(meta.start, meta.end)?.tip || `ends ${dateParts(meta.end).tip.split(' · ')[0]}`}`;
+        flag.setAttribute('role', 'img');
+        flag.setAttribute('aria-label', 'Happening now');
+        flag.appendChild(makeIcon(api, 'flag', { size: 13 }, '⚑'));
+        taskWrap.appendChild(flag);
+      }
       tdTask.appendChild(taskWrap);
       tr.appendChild(tdTask);
 

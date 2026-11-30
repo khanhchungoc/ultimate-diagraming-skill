@@ -835,10 +835,11 @@ body.gt-dragging {
 }
 
 .gt-date-val {
+  display: flex;
+  align-items: center;
   flex: 1;
   min-width: 0;
   overflow: hidden;
-  text-overflow: ellipsis;
   white-space: nowrap;
   padding: var(--space-2) var(--space-4);
   font-family: var(--font-mono);
@@ -853,8 +854,16 @@ body.gt-dragging {
 }
 
 /* Date parts: the year only when it differs from the chart's base year, and a muted weekday on weekend dates */
+.gt-date-day { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.gt-date-tags {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-4);
+  margin-left: auto;   /* right-aligned: the tags (and the relative badge after them) line up down the column */
+  padding-left: var(--space-4);
+}
+.gt-rolled .gt-date-tags { margin-left: var(--space-8); }
 .gt-date-year {
-  margin-left: var(--space-4);
   padding: 0 var(--space-4);
   border-radius: var(--radius-pill);
   background: var(--primary-wash);
@@ -864,7 +873,6 @@ body.gt-dragging {
   font-weight: var(--weight-semibold);
 }
 .gt-date-dow {
-  margin-left: var(--space-4);
   color: var(--text-muted);
   font-family: var(--font-ui);
   font-size: var(--text-rem-sm);
@@ -878,6 +886,16 @@ body.gt-dragging {
   font-size: var(--t-body-rem-size, 0.875rem);
   font-variant-numeric: tabular-nums;
   padding: 0 var(--space-4);
+}
+
+/* The 'happening now' flag at the right end of the Task cell */
+.gt-now-flag {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  margin-left: var(--space-4);
+  color: var(--success);
+  cursor: default;
 }
 
 /* A calculated (rolled-up) value: bold */
