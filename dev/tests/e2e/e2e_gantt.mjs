@@ -958,6 +958,24 @@ try {
       JSON.stringify(tableInit)
     );
 
+    // Dates read 'Aug 3' (not ISO); the ISO string and weekday are in the tooltip; rollups carry no asterisk; a milestone has a badge
+    const fmt = await cdp.ev(`(() => {
+      const val = document.querySelector('#gantt-sheet tr[data-item-id="res"] td[data-col="start"] .gt-date-val');
+      const iso = val?.getAttribute('data-iso') || '';
+      const roll = document.querySelector('#gantt-sheet tr.is-group td[data-col="dur"] .gt-calc');
+      const dur = document.querySelector('#gantt-sheet tr[data-item-id="res"] td[data-col="dur"] .gt-dur-val');
+      return {
+        iso, text: (val?.firstChild?.textContent || '').trim(), title: val?.title || '',
+        rollText: (roll?.textContent || '').trim(), rollTitle: roll?.title || '', durTitle: dur?.title || '',
+        msBadge: !!document.querySelector('#gantt-sheet td[data-col="end"] .gt-ms-badge'),
+        rawIsoShown: [...document.querySelectorAll('#gantt-sheet .gt-date-val')].some((e) => /^\d{4}-\d{2}-\d{2}$/.test(e.textContent.trim()))
+      };
+    })()`);
+    cdp.check('table: dates show as "Mon D" with the ISO string and weekday in the tooltip',
+      /^[A-Z][a-z]{2} \d{1,2}$/.test(fmt.text) && /^\d{4}-\d{2}-\d{2}$/.test(fmt.iso) && fmt.title.includes(fmt.iso) && /^(Mon|Tue|Wed|Thu|Fri|Sat|Sun),/.test(fmt.title) && !fmt.rawIsoShown, JSON.stringify(fmt));
+    cdp.check('table: rolled-up values have no asterisk and explain they are calculated', fmt.rollText.length > 0 && !fmt.rollText.includes('*') && fmt.rollTitle.includes('Calculated from subtasks'), JSON.stringify(fmt));
+    cdp.check('table: duration tooltip states calendar and working days', fmt.durTitle.includes('calendar days') && fmt.durTitle.includes('working days'), JSON.stringify(fmt));
+
     // Calendar picker in Table Start cell updates date
     const startBefore = await cdp.ev(`document.querySelector('#gantt-sheet tr[data-item-id="res"] td[data-col="start"] .gt-date-val')?.textContent?.trim()`);
     await cdp.clickOn('#gantt-sheet tr[data-item-id="res"] .gt-date-cal-btn[data-field="start"]');

@@ -50,6 +50,79 @@
     return String(n).padStart(2, '0');
   }
 
+  // --- Date display ---
+  // Cells show 'Aug 3'; the year only when it is not the chart's base year (the year of its earliest date): 'Jan 4, 2027'.
+  // A weekend date carries a muted 'Sat' / 'Sun'. The ISO string (YYYY-MM-DD) stays in the tooltip, the inline editor, copy and
+  // the file. `dateCtx` is set at the start of every render: { baseYear, today }.
+  const MONTH_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const DOW_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  const dateCtx = { baseYear: 0, today: '' };
+
+  // A date's display parts, or null when it is not a valid ISO date.
+  function dateParts(iso) {
+    const dt = typeof iso === 'string' ? ganttParseDate(iso) : null;
+    if (!dt) return null;
+    const dow = dt.getUTCDay();
+    const y = dt.getUTCFullYear();
+    return {
+      day: `${MONTH_SHORT[dt.getUTCMonth()]} ${dt.getUTCDate()}`,
+      year: y !== dateCtx.baseYear ? String(y) : '',
+      dow: DOW_SHORT[dow],
+      weekend: dow === 0 || dow === 6,
+      tip: `${DOW_SHORT[dow]}, ${MONTH_SHORT[dt.getUTCMonth()]} ${dt.getUTCDate()}, ${y} · ${iso}`
+    };
+  }
+
+  // Fill `node` with the display form of `iso` (a dash for none). Returns the tooltip text ('' when there is no date).
+  function setDateText(node, iso) {
+    node.textContent = '';
+    const parts = dateParts(iso);
+    if (!parts) {
+      node.textContent = iso || '-';
+      return '';
+    }
+    node.appendChild(document.createTextNode(parts.day));
+    if (parts.year) node.appendChild(el('span', 'gt-date-year', parts.year));
+    if (parts.weekend) node.appendChild(el('span', 'gt-date-dow', parts.dow));
+    node.setAttribute('data-iso', iso);
+    return parts.tip;
+  }
+
+  // Mon-Fri days in the inclusive range (holidays are not known here).
+  function workingDays(startIso, endIso) {
+    const s = ganttParseDate(startIso);
+    const e = ganttParseDate(endIso);
+    if (!s || !e || e < s) return 0;
+    const total = Math.round((e - s) / 86400000) + 1;
+    let n = Math.floor(total / 7) * 5;
+    for (let i = 0; i < total % 7; i++) {
+      const d = (s.getUTCDay() + i) % 7;
+      if (d !== 0 && d !== 6) n++;
+    }
+    return n;
+  }
+
+  // 'N days' tooltip for a range: calendar days (what the Duration column counts) and working days.
+  function durationTip(startIso, endIso) {
+    const cal = Math.max(0, ganttDiffDays(startIso, endIso) + 1);
+    return `${cal} calendar days (weekends included) · ${workingDays(startIso, endIso)} working days (Mon-Fri)`;
+  }
+
+  // A short relative badge for a task that starts soon or is running: { text, tip } or null
+  function relativeBadge(startIso, endIso) {
+    const today = dateCtx.today;
+    if (!today || !startIso || !endIso) return null;
+    if (startIso > today) {
+      const n = ganttDiffDays(today, startIso);
+      return n <= 14 ? { field: 'start', text: `in ${n}d`, tip: `Starts in ${n} ${n === 1 ? 'day' : 'days'}` } : null;
+    }
+    if (endIso >= today) {
+      const n = ganttDiffDays(today, endIso);
+      return { field: 'end', text: n === 0 ? 'ends today' : `ends in ${n}d`, tip: n === 0 ? 'Ends today' : `Ends in ${n} ${n === 1 ? 'day' : 'days'}`, active: true };
+    }
+    return null;
+  }
+
   function expandTwoDigitYear(yy) {
     return yy >= 70 ? 1900 + yy : 2000 + yy;
   }
@@ -347,6 +420,7 @@
       const th = el('th', colDefs[i].cls, colDefs[i].label);
       th.setAttribute('scope', 'col');
       th.setAttribute('data-col', colDefs[i].key);
+      if (colDefs[i].key === 'dur') th.title = 'Calendar days, weekends included. Hover a value for the working days.';
       if (colDefs[i].key === 'num') {
         thNum = th;
         th.title = 'Click to select or deselect all rows';
@@ -2742,10 +2816,13 @@
         // Date
         const tdDate = el('td', 'gt-marker-col-date');
         if (presenting) {
-          tdDate.appendChild(el('span', 'gt-rolled', mk.date || '-'));
+          const v = el('span', 'gt-rolled');
+          v.title = setDateText(v, mk.date || '');
+          tdDate.appendChild(v);
         } else {
           const dateWrap = el('div', 'gt-date-cell');
-          const dateVal = el('span', 'gt-date-val' + (mk.date ? '' : ' is-empty'), mk.date || '-');
+          const dateVal = el('span', 'gt-date-val' + (mk.date ? '' : ' is-empty'));
+          dateVal.title = setDateText(dateVal, mk.date || '');
           const calBtn = el('button', 'gt-date-cal-btn');
           calBtn.type = 'button';
           calBtn.title = 'Pick date';
@@ -2914,25 +2991,50 @@
       }
       tr.appendChild(tdType);
 
-      // Col 3: Start (double-click to type date, or click calendar icon)
+      // Rolled-up (parent) values are calculated from the subtasks: bold, with a lock shown on hover
+      function calcCell(td, text, tip, parts) {
+        const wrap = el('span', 'gt-calc');
+        const val = el('span', 'gt-calc-val');
+        if (parts) setDateText(val, parts); else val.textContent = text;
+        wrap.appendChild(val);
+        const lock = el('span', 'gt-calc-lock');
+        lock.setAttribute('aria-hidden', 'true');
+        lock.appendChild(makeIcon(api, 'lock', { size: 11 }, ''));
+        wrap.appendChild(lock);
+        wrap.title = `${tip}\nCalculated from subtasks: change the subtasks instead`;
+        td.appendChild(wrap);
+      }
+
+      function badgeEl(badge) {
+        const b = el('span', 'gt-rel' + (badge.active ? ' is-active' : ''), badge.text);
+        b.title = badge.tip;
+        return b;
+      }
+
+      const rel = !isParentWithKids && !isMilestone ? relativeBadge(meta.start, meta.end) : null;
+
+      // Col 3: Start (double-click to type date, or click calendar icon). A milestone's one date lives here.
       const tdStart = makeCell('start', 3, 'gt-col-start');
       if (isParentWithKids) {
-        const rolled = el('span', 'gt-rolled', meta.start || '-');
-        rolled.title = 'Auto-calculated from subtasks';
-        tdStart.appendChild(rolled);
+        const parts = dateParts(meta.start);
+        calcCell(tdStart, meta.start || '-', parts ? parts.tip : '', parts ? meta.start : null);
       } else if (presenting) {
-        tdStart.appendChild(el('span', it.start ? 'gt-rolled' : 'gt-muted-dash', it.start || '-'));
+        const v = el('span', it.start ? 'gt-rolled' : 'gt-muted-dash');
+        v.title = setDateText(v, it.start || '');
+        tdStart.appendChild(v);
       } else {
         const dateCell = el('div', 'gt-date-cell');
-        const valSpan = el('span', 'gt-date-val' + (it.start ? '' : ' is-empty'), it.start || '-');
-        valSpan.title = 'Double-click to type date';
+        const valSpan = el('span', 'gt-date-val' + (it.start ? '' : ' is-empty'));
+        const tip = setDateText(valSpan, it.start || '');
+        valSpan.title = `${tip ? tip + '\n' : ''}${isMilestone ? 'Milestone date. ' : ''}Double-click to type date`;
+        dateCell.appendChild(valSpan);
+        if (rel && rel.field === 'start') dateCell.appendChild(badgeEl(rel));
         const calBtn = el('button', 'gt-date-cal-btn');
         calBtn.type = 'button';
         calBtn.setAttribute('data-field', 'start');
         calBtn.title = 'Open calendar';
         calBtn.setAttribute('aria-label', 'Pick start date');
         calBtn.appendChild(makeIcon(api, 'calendar', { size: 13 }, ''));
-        dateCell.appendChild(valSpan);
         dateCell.appendChild(calBtn);
         tdStart.appendChild(dateCell);
       }
@@ -2941,48 +3043,53 @@
       // Col 4: End (double-click to type date, or click calendar icon)
       const tdEnd = makeCell('end', 4, 'gt-col-end');
       if (isMilestone) {
-        tdEnd.appendChild(el('span', 'gt-muted-dash', '-'));
+        const msBadge = el('span', 'gt-ms-badge', 'Milestone');
+        msBadge.title = 'A milestone is a single date: it is in the Start column';
+        tdEnd.appendChild(msBadge);
       } else if (isParentWithKids) {
-        const rolled = el('span', 'gt-rolled', meta.end || '-');
-        rolled.title = 'Auto-calculated from subtasks';
-        tdEnd.appendChild(rolled);
+        const parts = dateParts(meta.end);
+        calcCell(tdEnd, meta.end || '-', parts ? parts.tip : '', parts ? meta.end : null);
       } else if (presenting) {
-        tdEnd.appendChild(el('span', it.end ? 'gt-rolled' : 'gt-muted-dash', it.end || '-'));
+        const v = el('span', it.end ? 'gt-rolled' : 'gt-muted-dash');
+        v.title = setDateText(v, it.end || '');
+        tdEnd.appendChild(v);
       } else {
         const dateCell = el('div', 'gt-date-cell');
-        const valSpan = el('span', 'gt-date-val' + (it.end ? '' : ' is-empty'), it.end || '-');
-        valSpan.title = 'Double-click to type date';
+        const valSpan = el('span', 'gt-date-val' + (it.end ? '' : ' is-empty'));
+        const tip = setDateText(valSpan, it.end || '');
+        valSpan.title = `${tip ? tip + '\n' : ''}Double-click to type date`;
+        dateCell.appendChild(valSpan);
+        if (rel && rel.field === 'end') dateCell.appendChild(badgeEl(rel));
         const calBtn = el('button', 'gt-date-cal-btn');
         calBtn.type = 'button';
         calBtn.setAttribute('data-field', 'end');
         calBtn.title = 'Open calendar';
         calBtn.setAttribute('aria-label', 'Pick end date');
         calBtn.appendChild(makeIcon(api, 'calendar', { size: 13 }, ''));
-        dateCell.appendChild(valSpan);
         dateCell.appendChild(calBtn);
         tdEnd.appendChild(dateCell);
       }
       tr.appendChild(tdEnd);
 
-      // Col 5: Duration (shows '-' for milestones and 0d durations)
+      // Col 5: Duration in calendar days (weekends included); the tooltip adds the working days. Empty for a milestone.
       const tdDur = makeCell('dur', 5, 'gt-col-dur');
       if (isMilestone) {
-        tdDur.appendChild(el('span', 'gt-muted-dash', '-'));
+        tdDur.title = 'A milestone has no duration';
       } else if (isParentWithKids) {
         const days = (meta.start && meta.end) ? Math.max(0, ganttDiffDays(meta.start, meta.end) + 1) : 0;
-        const durText = days > 0 ? `${days}d*` : '-';
-        const rolled = el('span', 'gt-rolled', durText);
-        rolled.title = 'Auto-calculated from subtasks';
-        tdDur.appendChild(rolled);
+        calcCell(tdDur, days > 0 ? `${days}d` : '-', days > 0 ? durationTip(meta.start, meta.end) : '', null);
       } else {
         const hasDates = Boolean(meta.start && meta.end);
         const days = hasDates ? Math.max(0, ganttDiffDays(meta.start, meta.end) + 1) : 0;
         const durStr = days > 0 ? `${days}d` : '-';
+        const tip = days > 0 ? durationTip(meta.start, meta.end) : '';
         if (presenting) {
-          tdDur.appendChild(el('span', days > 0 ? 'gt-rolled' : 'gt-muted-dash', durStr));
+          const v = el('span', days > 0 ? 'gt-rolled' : 'gt-muted-dash', durStr);
+          v.title = tip;
+          tdDur.appendChild(v);
         } else {
           const durSpan = el('span', 'gt-dur-val' + (days > 0 ? '' : ' is-empty'), durStr);
-          durSpan.title = 'Double-click to edit duration (e.g. 14, 14d, 2w)';
+          durSpan.title = `${tip ? tip + '\n' : ''}Double-click to edit duration (e.g. 14, 14d, 2w)`;
           tdDur.appendChild(durSpan);
         }
       }
@@ -3023,7 +3130,7 @@
       const it = meta.item;
       return JSON.stringify([presenting, meta.depth, meta.rowNum, meta.hasChildren, meta.start, meta.end, it.kind, it.label,
         it.start, it.end, Boolean(it.collapsed), it.color || '', it.color || it._color ? api.resolveColor(it.color || it._color) : '',
-        depText, noteText, catsKey]);
+        depText, noteText, catsKey, dateCtx.baseYear, dateCtx.today]);
     }
 
     // --- Main render() ---
@@ -3038,6 +3145,13 @@
       const allItems = api.getAllItems() || [];
       const tree = buildTreeModel(allItems);
       lastTree = tree;
+      dateCtx.today = api.getTodayStr();
+      let earliest = '';
+      for (let i = 0; i < allItems.length; i++) {
+        const st = allItems[i] && allItems[i].start;
+        if (typeof st === 'string' && st.length === 10 && (!earliest || st < earliest)) earliest = st;
+      }
+      dateCtx.baseYear = Number((earliest || dateCtx.today).slice(0, 4));
 
       const selectedIds = api.getSelectedIds() || new Set();
       const cats = getActiveCategories();

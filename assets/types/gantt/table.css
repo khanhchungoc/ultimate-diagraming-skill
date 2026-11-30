@@ -304,6 +304,11 @@
   font-weight: var(--weight-semibold);
 }
 
+/* A summary row: a subtle tint, so it reads as calculated, not editable (hover and selection keep their own colours) */
+.gantt-sheet tbody tr.is-group:not(:hover):not(.is-selected):not(.is-flash) {
+  background: color-mix(in srgb, var(--primary) 4%, var(--bg-panel));
+}
+
 .gantt-sheet tbody tr.is-selected {
   background: var(--primary-wash);
 }
@@ -866,11 +871,49 @@ body.gt-dragging {
               color var(--dur-micro) var(--curve-out);
 }
 
-.gantt-sheet tbody tr:hover .gt-date-cal-btn,
-.gantt-sheet td.is-active-cell .gt-date-cal-btn,
-#gantt-markers-table tbody tr:hover .gt-date-cal-btn,
 .gt-date-cal-btn:focus-visible {
   opacity: 1;
+}
+/* With a pointer the calendar icon appears only on hover or focus of the cell, over its right end (it takes no room, so the date
+   and its badges keep their width); with a finger (no hover) it stays in the row */
+@media (hover: hover) {
+  .gt-date-cell { position: relative; }
+  .gt-date-cal-btn {
+    position: absolute;
+    right: 0;
+    top: 50%;
+    translate: 0 -50%;
+    opacity: 0;
+    background: var(--bg-panel);
+  }
+  .gantt-sheet td:hover .gt-date-cal-btn,
+  .gantt-sheet td:focus-within .gt-date-cal-btn,
+  .gantt-sheet td.is-active-cell .gt-date-cal-btn,
+  #gantt-markers-table td:hover .gt-date-cal-btn,
+  #gantt-markers-table td:focus-within .gt-date-cal-btn {
+    opacity: 1;
+  }
+  .gt-date-cell:has(.gt-date-cal-btn:is(:hover, :focus-visible)) .gt-rel,
+  td:is(:hover, :focus-within, .is-active-cell) .gt-date-cell .gt-rel { visibility: hidden; }
+}
+
+/* Date parts: the year only when it differs from the chart's base year, and a muted weekday on weekend dates */
+.gt-date-year {
+  margin-left: var(--space-4);
+  padding: 0 var(--space-4);
+  border-radius: var(--radius-pill);
+  background: var(--primary-wash);
+  color: var(--primary);
+  font-family: var(--font-ui);
+  font-size: var(--text-rem-sm);
+  font-weight: var(--weight-semibold);
+}
+.gt-date-dow {
+  margin-left: var(--space-4);
+  color: var(--text-muted);
+  font-family: var(--font-ui);
+  font-size: var(--text-rem-sm);
+  font-weight: var(--weight-semibold);
 }
 
 .gt-date-cal-btn:hover {
@@ -888,11 +931,61 @@ body.gt-dragging {
 .gt-rolled {
   display: inline-block;
   color: var(--text-muted);
-  font-style: italic;
   font-family: var(--font-mono);
   font-size: var(--t-body-rem-size, 0.875rem);
   font-variant-numeric: tabular-nums;
   padding: 0 var(--space-4);
+}
+
+/* A calculated (rolled-up) value: bold, with a lock on hover */
+.gt-calc {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-4);
+  padding: 0 var(--space-4);
+  font-family: var(--font-mono);
+  font-size: var(--t-body-rem-size, 0.875rem);
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--weight-semibold);
+  color: var(--text-main);
+  cursor: default;
+}
+.gt-calc-lock {
+  display: inline-flex;
+  color: var(--text-muted);
+  opacity: 0;
+  transition: opacity var(--dur-micro) var(--curve-out);
+}
+.gantt-sheet tbody tr:hover .gt-calc-lock { opacity: 1; }
+@media (hover: none) { .gt-calc-lock { opacity: 0.6; } }
+
+/* The End cell of a milestone: a centred badge instead of an empty-looking dash */
+.gt-ms-badge {
+  display: inline-block;
+  padding: 0 var(--space-8);
+  border-radius: var(--radius-pill);
+  background: var(--bg-hover);
+  color: var(--text-soft);
+  font-size: var(--text-rem-sm);
+  font-weight: var(--weight-semibold);
+  cursor: default;
+}
+.gantt-sheet td[data-col="end"]:has(.gt-ms-badge) { text-align: center; }
+
+/* Relative badge: 'in 3d' for a task about to start, 'ends in 5d' for a running one */
+.gt-rel {
+  flex: none;
+  padding: 0 var(--space-4);
+  border-radius: var(--radius-pill);
+  background: var(--bg-hover);
+  color: var(--text-soft);
+  font-size: var(--text-rem-sm);
+  font-weight: var(--weight-semibold);
+  white-space: nowrap;
+}
+.gt-rel.is-active {
+  background: var(--primary-wash);
+  color: var(--primary);
 }
 
 .gt-muted-dash {

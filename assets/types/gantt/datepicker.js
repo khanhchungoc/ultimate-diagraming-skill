@@ -321,6 +321,7 @@
         btn.setAttribute('data-date', dateStr);
         btn.setAttribute('aria-selected', isSelected ? 'true' : 'false');
         btn.setAttribute('aria-label', WEEKDAY_NAMES[dow] + ', ' + MONTH_NAMES[dt.getUTCMonth()] + ' ' + dt.getUTCDate() + ', ' + dt.getUTCFullYear());
+        btn.title = btn.getAttribute('aria-label');   // hover shows the weekday: 'Friday, September 18, 2026'
         btn.textContent = String(dt.getUTCDate());
 
         if (isOutside) btn.classList.add('is-outside');
