@@ -886,12 +886,16 @@
     }
     .boxes-view .flow-node.type-box .node-label { overflow-wrap: anywhere; min-width: 0; }
     .boxes-view .flow-node.terminal-dot { margin: 0; }
-    .boxes-view .flow-node.type-decision .diamond-poly {
+    .boxes-view .flow-node.type-decision:not(:hover):not(.selected) .diamond-poly {
       fill: color-mix(in srgb, var(--box-tint, transparent) 14%, var(--decision-fill));
       stroke: color-mix(in srgb, var(--box-tint, var(--decision-stroke)) 55%, var(--decision-stroke));
     }
+    .boxes-view .flow-node.type-decision .diamond-poly { vector-effect: non-scaling-stroke; }
     .boxes-view .flow-node.type-decision .node-label {
-      padding: 0 22%;
+      max-width: 66%;
+      padding: 0;
+      word-break: normal;
+      overflow-wrap: break-word;
       line-height: 20px; /* tokens-ok: must equal engine BX.LINE_H so diamonds size to their text */
     }
     body.view-boxes #btn-lanes { display: none !important; }
