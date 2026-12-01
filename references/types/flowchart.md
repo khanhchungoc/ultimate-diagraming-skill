@@ -70,7 +70,7 @@ A toggle on the flowchart toolbar (**Boxes** / **Swimlanes**) shows the same flo
 
 - Write `%% @view boxes` to open a diagram in Boxes view. Default to it when the user asks for a quick "boxes and arrows" picture with no owners or steps in mind. Keep swimlanes when who-does-what matters.
 - Boxes positions are saved separately (`bx`/`by` on each node; top-level `view: "boxes"`), so switching back restores the swimlane layout exactly.
-- Notes, adding steps and subprocess tools need the Swimlanes view.
+- Boxes view is only a layout and shape change: it inherits hover highlights, Vertical/Horizontal direction, notes, ports, action bars, and theme styling.
 
 ## Writing rules
 

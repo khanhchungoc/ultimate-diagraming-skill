@@ -20,6 +20,10 @@
       const crossSize = (n) => (isConnector(n) ? CONN.SIZE : isTB() ? NODE_WIDTH : nodeScreenH(n));
       const flowSize = (n, el) => (isConnector(n) ? CONN.SIZE : isTB() ? DECISION_HEIGHT : ((el && el.offsetWidth) || NODE_WIDTH));
       function nodePos(n) {
+        if (isBoxes() && boxGeo && boxGeo.boxes[n.id]) {
+          const g = boxGeo.boxes[n.id];
+          return { left: g.x + (boxOrigin ? boxOrigin.x : 0), top: g.y + (boxOrigin ? boxOrigin.y : 0) };
+        }
         if (isConnector(n)) return { left: (isTB() ? n.y : n.x) || 0, top: (isTB() ? n.x : n.y) || 0 };
         if (isTB()) return { left: n.y || 0, top: (n.x || 0) + flowInset(n) };
         return { left: n.x || 80, top: n.y || 53 };
@@ -307,10 +311,19 @@
         swimlanesContainer.classList.toggle('boxes-view', isBoxes());
         document.body.classList.toggle('view-boxes', isBoxes());
         updateViewButton();
-        if (isBoxes()) {   // the Boxes view: its own layer, none of the lane machinery below
-          renderBoxes();
+        if (isBoxes()) {   // the Boxes view: same nodes, edges, hover, notes and bars — only the layout and shape change
+          prepareBoxes();
+          lanesRoot.innerHTML = '';
+          laneTracks.clear();
+          renderNodes();
+          renderEdges();
+          renderNotes(true);
+          pinLaneHeaders();
           renderTabs();
           followTab();
+          updateSubButtons();
+          syncLaneBar();
+          syncNodeBar();
           return;
         }
 
@@ -358,18 +371,13 @@
       }
 
       // --- BOXES VIEW ---
-      // The same diagram as plain boxes joined by curved arrows ("view": "boxes", the Boxes toggle): no lanes, no classic
-      // shapes (a decision keeps its diamond), a box sized to its text, tinted by its lane. It has its own light layout and
-      // router (engine.js: layoutBoxes, routeBoxes, boxSize), so it never touches the swimlane positions: switching back
-      // restores them exactly. Boxes keep their own top-left in n.bx / n.by. Here you can drag, rename (double-click) and
-      // delete steps and arrows, Tidy, and flip the direction; adding steps, notes and subprocess steps need the swimlane
-      // view (the toolbar hides them).
+      // The same diagram as plain boxes joined by curved arrows ("view": "boxes", the Boxes toggle): only a layout and
+      // shape change — it renders through the standard .flow-node, #connector-svg, #edge-labels-group, hover highlights,
+      // notes and bars. Its own light layout and router (engine.js: layoutBoxes, routeBoxes, boxSize) keep n.bx / n.by
+      // separate from the swimlane x / y, so switching back restores the swimlane positions exactly.
       const isBoxes = () => chartData.view === 'boxes';
-      const boxesRoot = document.getElementById('boxes-root');
-      const BOX_NS = 'http://www.w3.org/2000/svg';
       let boxGeo = null;   // the last routeBoxes result
-      let boxParts = null; // { svg, edges: { id: { line, hit, label } }, nodes: { id: el } }
-      let boxOrigin = null, boxKeepOrigin = false;   // where the boxes' world sits on the page (see renderBoxes)
+      let boxOrigin = null, boxKeepOrigin = false;   // where the boxes' world sits on the page (see prepareBoxes)
 
       // A box takes its lane's colour; a diagram with one lane (or hidden lanes) is neutral
       function boxTint(node) {
@@ -383,33 +391,18 @@
         return sw ? sw.hex : c;
       }
 
-      function buildBoxNode(n, g) {
-        const el = document.createElement('div');
-        el.className = 'box-node' + (n.type === 'decision' ? ' box-dec' : '') + (boxDot(n) ? ' box-dot' : '') + (selectedNodeIds.has(n.id) ? ' selected' : '');
-        el.dataset.nodeId = n.id;
-        el.style.cssText = `left:${g.x}px;top:${g.y}px;width:${g.w}px;height:${g.h}px`;
-        const tint = boxTint(n);
-        if (tint) el.style.setProperty('--box-tint', tint);
-        if (n.type === 'decision') {
-          const svg = document.createElementNS(BOX_NS, 'svg');
-          svg.setAttribute('class', 'box-diamond');
-          svg.setAttribute('viewBox', `0 0 ${g.w} ${g.h}`);
-          svg.setAttribute('preserveAspectRatio', 'none');
-          const poly = document.createElementNS(BOX_NS, 'polygon');
-          poly.setAttribute('points', `${g.w / 2},1 ${g.w - 1},${g.h / 2} ${g.w / 2},${g.h - 1} 1,${g.h / 2}`);
-          svg.appendChild(poly);
-          el.appendChild(svg);
-        }
-        if (!boxDot(n)) {
-          const label = document.createElement('div');
-          label.className = 'box-label';
-          label.textContent = n.label || '';
-          el.appendChild(label);
-        }
-        return el;
+      const shiftBoxPath = (d, ox, oy) => d.replace(/(-?\d+(?:\.\d+)?)\s+(-?\d+(?:\.\d+)?)/g,
+        (_, x, y) => `${+(+x + ox).toFixed(1)} ${+(+y + oy).toFixed(1)}`);
+
+      function boxRoutePoints(d) {
+        const nums = d.match(/-?\d+(?:\.\d+)?/g);
+        if (!nums || nums.length < 4) return null;
+        const pts = [];
+        for (let i = 0; i + 1 < nums.length; i += 2) pts.push([+nums[i], +nums[i + 1]]);
+        return pts;
       }
 
-      function renderBoxes() {
+      function prepareBoxes() {
         const steps = chartData.nodes.filter(n => !isConnector(n));
         if (steps.some(n => !Number.isFinite(n.bx) || !Number.isFinite(n.by))) layoutBoxes(chartData);
         boxGeo = routeBoxes(chartData);
@@ -422,176 +415,7 @@
         boxKeepOrigin = false;
         swimlanesContainer.style.minWidth = `${Math.ceil(b.x1 + ox + M)}px`;
         swimlanesContainer.style.minHeight = `${Math.ceil(b.y1 + oy + M)}px`;
-        boxesRoot.textContent = '';
-        const world = document.createElement('div');
-        world.className = 'boxes-world';
-        world.style.transform = `translate(${ox}px, ${oy}px)`;
-        boxesRoot.appendChild(world);
-        const svg = document.createElementNS(BOX_NS, 'svg');
-        svg.setAttribute('class', 'boxes-svg');
-        svg.innerHTML = '<defs>'
-          + ['', '-sel'].map(k => `<marker id="box-arrow${k}" markerWidth="11" markerHeight="12" refX="8.5" refY="6" orient="auto" markerUnits="userSpaceOnUse"><polyline points="2 1.5, 8.5 6, 2 10.5" class="box-arrow-head${k}"/></marker>`).join('')
-          + '</defs>';
-        world.appendChild(svg);
-        boxParts = { svg, world, edges: {}, nodes: {} };
-        chartData.edges.forEach(e => {
-          const rt = boxGeo.routes[e.id];
-          if (!rt) return;
-          const g = document.createElementNS(BOX_NS, 'g');
-          g.setAttribute('class', 'box-edge' + (e.id === selectedEdgeId ? ' selected' : ''));
-          g.dataset.edgeId = e.id;
-          const line = document.createElementNS(BOX_NS, 'path');
-          line.setAttribute('class', 'box-edge-line');
-          const hit = document.createElementNS(BOX_NS, 'path');
-          hit.setAttribute('class', 'box-edge-hit');
-          g.append(line, hit);
-          svg.appendChild(g);
-          let label = null;
-          if ((e.label || '').trim()) {
-            label = document.createElement('div');
-            label.className = 'box-edge-label' + (e.id === selectedEdgeId ? ' selected' : '');
-            label.dataset.edgeId = e.id;
-            label.textContent = e.label;
-            world.appendChild(label);
-          }
-          boxParts.edges[e.id] = { line, hit, label };
-        });
-        steps.forEach(n => {
-          const g = boxGeo.boxes[n.id];
-          if (!g) return;
-          const el = buildBoxNode(n, g);
-          world.appendChild(el);
-          boxParts.nodes[n.id] = el;
-        });
-        placeBoxEdges();
       }
-
-      // Paths and labels from boxGeo (also called on every drag frame, with the geometry of the moved boxes)
-      function placeBoxEdges() {
-        Object.keys(boxParts.edges).forEach(id => {
-          const rt = boxGeo.routes[id], p = boxParts.edges[id];
-          if (!rt) return;
-          p.line.setAttribute('d', rt.d);
-          p.hit.setAttribute('d', rt.d);
-          if (p.label) { p.label.style.left = `${rt.lx}px`; p.label.style.top = `${rt.ly}px`; }
-        });
-      }
-
-      function markBoxSelection() {
-        if (!boxParts) return;
-        Object.keys(boxParts.nodes).forEach(id => boxParts.nodes[id].classList.toggle('selected', selectedNodeIds.has(id)));
-        Object.keys(boxParts.edges).forEach(id => {
-          const p = boxParts.edges[id], on = id === selectedEdgeId;
-          p.line.parentNode.classList.toggle('selected', on);
-          if (p.label) p.label.classList.toggle('selected', on);
-        });
-        if (typeof queueDeleteRefresh === 'function') queueDeleteRefresh();
-      }
-
-      // Drag: the grabbed box (or every selected one) follows the pointer; arrows are re-routed each frame
-      let boxDrag = null;
-      boxesRoot.addEventListener('pointerdown', (e) => {
-        if (isPresenting() || e.button !== 0 || e.target.isContentEditable) return;
-        const hit = e.target.closest('.box-edge-hit, .box-edge-label');
-        if (hit) {
-          e.preventDefault();
-          const id = (hit.closest('[data-edge-id]') || {}).dataset && hit.closest('[data-edge-id]').dataset.edgeId;
-          selectedEdgeId = id;
-          selectedNodeId = null;
-          selectedNodeIds.clear();
-          markBoxSelection();
-          return;
-        }
-        const el = e.target.closest('.box-node');
-        const node = el && nodeById(el.dataset.nodeId);
-        if (!node) return;
-        e.preventDefault();
-        selectedEdgeId = null;
-        if (e.ctrlKey || e.metaKey) {
-          if (selectedNodeIds.has(node.id)) selectedNodeIds.delete(node.id); else selectedNodeIds.add(node.id);
-          selectedNodeId = selectedNodeIds.has(node.id) ? node.id : ([...selectedNodeIds].pop() || null);
-          markBoxSelection();
-          return;
-        }
-        if (!selectedNodeIds.has(node.id)) selectedNodeIds = new Set([node.id]);
-        selectedNodeId = node.id;
-        markBoxSelection();
-        boxDrag = { x: e.clientX, y: e.clientY, moved: false, frame: 0,
-          items: [...selectedNodeIds].map(nodeById).filter(Boolean).map(n => ({ n, bx: n.bx, by: n.by })) };
-        window.addEventListener('pointermove', onBoxDragMove);
-        window.addEventListener('pointerup', onBoxDragEnd, { once: true });
-        window.addEventListener('pointercancel', onBoxDragEnd, { once: true });
-      });
-      function onBoxDragMove(e) {
-        if (!boxDrag) return;
-        const dx = (e.clientX - boxDrag.x) / scale, dy = (e.clientY - boxDrag.y) / scale;
-        if (!boxDrag.moved && Math.hypot(dx, dy) < 4 / scale) return;
-        boxDrag.moved = true;
-        boxDrag.items.forEach(it => { it.n.bx = Math.round(it.bx + dx); it.n.by = Math.round(it.by + dy); });
-        if (boxDrag.frame) return;
-        boxDrag.frame = requestAnimationFrame(() => {
-          if (!boxDrag) return;
-          boxDrag.frame = 0;
-          boxGeo = routeBoxes(chartData);
-          boxDrag.items.forEach(it => {
-            const el = boxParts.nodes[it.n.id], g = boxGeo.boxes[it.n.id];
-            if (el && g) { el.style.left = `${g.x}px`; el.style.top = `${g.y}px`; }
-            if (el) el.classList.add('is-dragging');
-          });
-          placeBoxEdges();
-        });
-      }
-      function onBoxDragEnd() {
-        window.removeEventListener('pointermove', onBoxDragMove);
-        const d = boxDrag;
-        boxDrag = null;
-        if (!d) return;
-        if (d.frame) cancelAnimationFrame(d.frame);
-        if (!d.moved) return;
-        boxKeepOrigin = true;
-        render();   // sizes the page to wherever the boxes ended up
-        updateStatus(true);
-      }
-
-      // Double-click a box to rename it; the layout is re-run, since the box changes size with its text
-      boxesRoot.addEventListener('dblclick', (e) => {
-        if (isPresenting()) return;
-        const label = e.target.closest('.box-label'), el = label && label.closest('.box-node'), node = el && nodeById(el.dataset.nodeId);
-        if (!node) return;
-        e.stopPropagation();
-        el.classList.add('is-editing');
-        label.contentEditable = 'true';
-        label.focus();
-        const range = document.createRange();
-        range.selectNodeContents(label);
-        const sel = window.getSelection();
-        sel.removeAllRanges();
-        sel.addRange(range);
-      });
-      boxesRoot.addEventListener('blur', (e) => {
-        const label = e.target, el = label.classList && label.classList.contains('box-label') ? label.closest('.box-node') : null, node = el && nodeById(el.dataset.nodeId);
-        if (!node || label.contentEditable !== 'true') return;
-        label.contentEditable = 'false';
-        el.classList.remove('is-editing');
-        const text = label.textContent.trim();
-        if (text === (node.label || '')) return;
-        node.label = text;
-        syncChildName(node);
-        relayout();
-      }, true);
-      boxesRoot.addEventListener('keydown', (e) => {
-        const label = e.target;
-        if (!label.classList || !label.classList.contains('box-label')) return;
-        if (e.key === 'Enter') { e.preventDefault(); label.blur(); }
-        else if (e.key === 'Escape') {
-          e.preventDefault();
-          e.stopPropagation();
-          const node = nodeById(label.closest('.box-node').dataset.nodeId);
-          label.textContent = (node && node.label) || '';
-          label.blur();
-        }
-        e.stopPropagation();
-      });
 
       // The toolbar toggle: Boxes <-> Swimlanes. Boxes keep their own positions, so neither view disturbs the other.
       const btnView = document.getElementById('btn-view');
@@ -614,9 +438,11 @@
       }
       if (btnView) btnView.addEventListener('click', () => {
         selectedEdgeId = null;
-        if (isBoxes()) { delete chartData.view; ensureSwimlanePositions(); } else chartData.view = 'boxes';
-        render();
-        updateStatus(true);
+        withMotion(() => {
+          if (isBoxes()) { delete chartData.view; ensureSwimlanePositions(); } else chartData.view = 'boxes';
+          render();
+          updateStatus(true);
+        }, { duration: BIG_MS });
         fitView();
       });
 
@@ -1535,7 +1361,9 @@
       // through one listener per layer (NODE EVENTS), so nothing is attached per element on a render.
       const nodeEls = new Map();        // node id -> its .flow-node element
       const nodeState = new WeakMap();  // element -> { shape, badge, sub, fit }: what the last render built into it
-      const nodeShape = (node) => (isConnector(node) ? 'connector' : `${node.type}${isDot(node) ? ':dot' : ''}`);
+      const nodeShape = (node) => (isConnector(node) ? 'connector'
+        : isBoxes() ? (node.type === 'decision' ? 'decision' : `box${boxDot(node) ? ':dot' : ''}`)
+        : `${node.type}${isDot(node) ? ':dot' : ''}`);
 
       function buildNodeEl(node) {
         const nodeEl = document.createElement('div');
@@ -1543,7 +1371,7 @@
         nodeEl.dataset.nodeId = node.id;
         nodeEl.dataset.item = '';   // shared hover / selected / dim look (components/item-states.css)
         // Shaped nodes (decision, subprocess, document, ...): an SVG outline drawn inside the box
-        const outline = shapeOutlineSvg(node.type);
+        const outline = (!isBoxes() || node.type === 'decision') ? shapeOutlineSvg(node.type) : '';
         if (outline) nodeEl.insertAdjacentHTML('afterbegin', outline);
         // Text content, double-click to edit (NODE EVENTS)
         const label = document.createElement('div');
@@ -1563,10 +1391,25 @@
 
       // Brings a step's element up to date. Returns its label when the label needs fitting (new text, shape or font).
       function updateNodeEl(nodeEl, node, st, fontKey) {
+        const boxes = isBoxes();
         const sub = node.type === 'subprocess' && hasChild(node.id);
-        nodeEl.className = `flow-node type-${node.type}` + (isDot(node) ? ' terminal-dot' : '')
+        const clsType = boxes ? (node.type === 'decision' ? 'decision' : 'box') : node.type;
+        const dot = boxes ? boxDot(node) : isDot(node);
+        nodeEl.className = `flow-node type-${clsType}` + (dot ? ' terminal-dot' : '')
           + (selectedNodeIds.has(node.id) ? ' selected' : '') + (sub ? ' has-child' : '');
         placeNodeEl(nodeEl, node);
+        if (boxes && boxGeo && boxGeo.boxes[node.id]) {
+          const g = boxGeo.boxes[node.id];
+          nodeEl.style.width = `${g.w}px`;
+          nodeEl.style.height = `${g.h}px`;
+          const tint = boxTint(node);
+          if (tint) nodeEl.style.setProperty('--box-tint', tint);
+          else nodeEl.style.removeProperty('--box-tint');
+        } else {
+          nodeEl.style.width = '';
+          nodeEl.style.height = '';
+          nodeEl.style.removeProperty('--box-tint');
+        }
         nodeEl.style.transformOrigin = '';   // left by an entrance morph; a fresh element has none
         const label = nodeEl.querySelector('.node-label');
         const text = node.label || '';
@@ -1577,7 +1420,7 @@
         if (st.badge) nodeEl.appendChild(st.badge);
         st.sub = sub ? buildSubLink(node) : null;
         if (st.sub) nodeEl.appendChild(st.sub);
-        const fit = `${fontKey}|${isTB()}|${sub}|${label.textContent}`;
+        const fit = `${fontKey}|${boxes}|${isTB()}|${sub}|${label.textContent}`;
         if (st.fit === fit) return null;
         st.fit = fit;
         return label;
@@ -1586,10 +1429,12 @@
       function renderNodes() {
         // The font the labels were fitted with: a theme switch or the web font arriving fits them again
         const fontKey = `${document.fonts ? document.fonts.status : ''}|${document.documentElement.dataset.theme || ''}|${getComputedStyle(swimlanesContainer).font}`;
+        const boxes = isBoxes();
         const seen = new Set(), fit = [];
         chartData.nodes.forEach(node => {
-          const laneTrack = laneTracks.get(node.laneId);
-          if (!laneTrack) return;
+          if (boxes && isConnector(node)) return;
+          const parent = boxes ? lanesRoot : laneTracks.get(node.laneId);
+          if (!parent) return;
           const shape = nodeShape(node);
           let el = nodeEls.get(node.id), st = el && nodeState.get(el);
           if (el && st.shape !== shape) { el.remove(); el = null; }
@@ -1604,7 +1449,7 @@
             const label = updateNodeEl(el, node, st, fontKey);
             if (label) fit.push(label);
           }
-          laneTrack.appendChild(el);   // lanes are rebuilt each render: this also keeps the order of chartData.nodes
+          parent.appendChild(el);   // lanes are rebuilt each render: this also keeps the order of chartData.nodes
           seen.add(node.id);
         });
         nodeEls.forEach((el, id) => { if (!seen.has(id)) { el.remove(); nodeEls.delete(id); } });
@@ -1776,7 +1621,7 @@
       let lastEdgeBarId = null;
       const edgeEls = new Map();   // edge id -> { path, hit, label, text }: this render's elements of each arrow
       function renderEdges() {
-        if (isBoxes()) { markBoxSelection(); return; }
+        const boxes = isBoxes();
         const oldBars = [...document.querySelectorAll('.edge-bar')];
         const barChanged = !draggingNode && selectedEdgeId !== lastEdgeBarId;
         oldBars.forEach(b => { if (barChanged) motion.hideBar(b); else b.remove(); });   // another arrow: the old bar closes, then the new one opens
@@ -1785,7 +1630,17 @@
         edgeEls.clear();
         labelFont = null;
 
-        const routes = computeAllEdgeRoutes();
+        let routes;
+        if (boxes) {
+          const ox = boxOrigin ? boxOrigin.x : 0, oy = boxOrigin ? boxOrigin.y : 0;
+          routes = {};
+          Object.keys(boxGeo.routes).forEach(id => {
+            const rt = boxGeo.routes[id], d = shiftBoxPath(rt.d, ox, oy);
+            routes[id] = { path: d, midX: rt.lx + ox, midY: rt.ly + oy, points: boxRoutePoints(d) };
+          });
+        } else {
+          routes = computeAllEdgeRoutes();
+        }
         lastRoutes = routes;
 
         // An arrow that hops over another is drawn after (above) the ones it hops, so the arc reads as passing over
@@ -1806,7 +1661,7 @@
           if (!pathD || !pathD.path) return;
 
           const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-          path.setAttribute('d', trimArrowEnd(pathD.path, pathD.points, nodeById(edge.to)));
+          path.setAttribute('d', boxes ? pathD.path : trimArrowEnd(pathD.path, pathD.points, nodeById(edge.to)));
           path.setAttribute('class', edge.id === selectedEdgeId ? 'edge-line selected' : 'edge-line');
           path.dataset.edgeId = edge.id;
           path.dataset.from = edge.from;   // ends, so a test can find an arrow by its steps (saved ids may differ)
@@ -1914,6 +1769,21 @@
       // the model, and redraws just those. Every other arrow keeps its path until the drop, whose render routes all.
       let dragBoxes = null;   // the boxes the last drag frame routed against (null: routeGeom's)
       function rerouteDragFrame() {
+        if (isBoxes()) {
+          boxGeo = routeBoxes(chartData);
+          const ox = boxOrigin ? boxOrigin.x : 0, oy = boxOrigin ? boxOrigin.y : 0;
+          chartData.edges.forEach(edge => {
+            const rt = boxGeo.routes[edge.id], els = edgeEls.get(edge.id);
+            if (!rt || !els) return;
+            const d = shiftBoxPath(rt.d, ox, oy);
+            lastRoutes[edge.id] = { path: d, midX: rt.lx + ox, midY: rt.ly + oy, points: boxRoutePoints(d) };
+            els.path.setAttribute('d', d);
+            els.hit.setAttribute('d', d);
+            if (els.label) { els.label.style.left = `${rt.lx + ox}px`; els.label.style.top = `${rt.ly + oy}px`; }
+          });
+          positionNotes();
+          return;
+        }
         if (!routeGeom || !draggingNode) { renderEdges(); return; }
         const ids = draggedIds();
         const geom = dragRouteGeom(ids);
@@ -2134,6 +2004,7 @@
           const el = nodeElOf(n.id), p = nodePos(n);
           return {
             node: n, el, x: n.x || 0, gy: laneTopOf(n.laneId) + (n.y || 0), lane: laneIndexOf(n),
+            bx: n.bx || 0, by: n.by || 0,
             baseLeft: el ? (parseFloat(el.style.left) || p.left) : p.left,
             baseTop: el ? (parseFloat(el.style.top) || p.top) : p.top,
             laneId: n.laneId
@@ -2173,6 +2044,23 @@
         dragMoved = true;
         const sdx = (e.clientX - dragStartX) / scale;
         const sdy = (e.clientY - dragStartY) / scale;
+        if (isBoxes()) {
+          const ox = boxOrigin ? boxOrigin.x : 0, oy = boxOrigin ? boxOrigin.y : 0;
+          const moveBox = (item) => {
+            item.node.bx = Math.round(item.bx + sdx);
+            item.node.by = Math.round(item.by + sdy);
+            if (item.el) {
+              item.el.style.translate = `${item.node.bx + ox - item.baseLeft}px ${item.node.by + oy - item.baseTop}px`;
+              item.el.style.scale = '1.02';
+              item.el.classList.add('is-dragging');
+            }
+          };
+          moveBox(dragOrigin);
+          if (dragGroup) dragGroup.forEach(moveBox);
+          positionNotes();
+          if (!dragEdgeFrame) dragEdgeFrame = requestAnimationFrame(() => { dragEdgeFrame = 0; rerouteDragFrame(); });
+          return;
+        }
         const [dx, dy] = isTB() ? [sdy, sdx] : [sdx, sdy];   // along / across the flow
 
         const nodeEl = document.getElementById(`node-${draggingNode.id}`);
@@ -2395,7 +2283,11 @@
           const clearDrag = (n) => { const el = nodeElOf(n.id); if (el) { el.classList.remove('is-dragging'); placeNodeEl(el, n); } };
           clearDrag(node);
           if (group) group.forEach(g => clearDrag(g.node));
-          if (dragMoved && isConnector(node)) {
+          if (dragMoved && isBoxes()) {
+            boxKeepOrigin = true;
+            render();
+            updateStatus(true);
+          } else if (dragMoved && isConnector(node)) {
             // A circle dropped on a step moves that end of the pair there; dropped anywhere else it goes back
             const stepId = stepUnder(e.clientX, e.clientY, node.id);
             markConnectorTarget(null);
@@ -2730,7 +2622,6 @@
       // Show the selection: the outline on each selected step, and the count on the dock's Delete ("Delete 3").
       // With several selected, .multi-select hides the connect ports so a drag always moves the selection.
       function markSelectedNodes() {
-        if (isBoxes()) { markBoxSelection(); return; }
         const many = selectedNodeIds.size > 1;
         document.querySelectorAll('.flow-node[data-node-id]').forEach(el => el.classList.toggle('selected', isNodeSelected(el.dataset.nodeId)));
         swimlanesContainer.classList.toggle('multi-select', many);
@@ -2744,7 +2635,6 @@
       // node, or under it when there is no room above in the window (placeNodeBar, also run when the view moves).
       let lastNodeBarKey = null;   // which selection the bar was last drawn for: a redraw of the same one makes no entrance
       function syncNodeBar() {
-        if (isBoxes()) return;
         const el = selectedNodeId && selectedNodeIds.has(selectedNodeId) && !isPresenting() ? nodeElOf(selectedNodeId) : null;
         const key = el ? `${selectedNodeId}:${selectedNodeIds.size}` : null;
         const same = key !== null && key === lastNodeBarKey;
@@ -2913,7 +2803,7 @@
           pruneConnectors();   // deleting either stub of a split arrow deletes the whole arrow
           selectedEdgeId = null;
           updateStatus(true);
-          if (chartData.nodes.length !== before || isBoxes()) render(); else renderEdges();
+          if (chartData.nodes.length !== before) render(); else renderEdges();
         }, { ghostExit: true, ghosts: true, duration: 180, skipFreeNotes: true });
       }
 
@@ -4993,7 +4883,7 @@
         render: () => withMotion(render, { ghostExit: true, ghosts: true }),
         tidy: () => withMotion(() => { layoutDiagram(chartData); render(); updateStatus(true); }, { duration: BIG_MS, skipFreeNotes: true }),
         eachTab,
-        isBackground: (el) => (isPresenting() && !!el.closest('.flow-node:not(.type-connector), .box-node')) || (isBoxes() && !el.closest('.box-node, .box-edge-hit, .box-edge-label') && !!el.closest('#boxes-root')) || el.id === 'swimlanes-container' || el.classList.contains('lane-track') || el.classList.contains('lane-gutter'),
+        isBackground: (el) => (isPresenting() && !!el.closest('.flow-node:not(.type-connector)')) || el.id === 'swimlanes-container' || el.id === 'lanes-root' || el.classList.contains('lane-track') || el.classList.contains('lane-gutter'),
         clearSelection() {
           const hadNodes = selectedNodeIds.size > 0;
           const hadEdge = !!selectedEdgeId;
@@ -5016,7 +4906,7 @@
         // first call of a box, so a toggle box always toggles against the selection it started from.
         selectInRect(r, mode, start) {
           if (start) boxBase = [...selectedNodeIds];
-          const hit = [...document.querySelectorAll('.flow-node[data-node-id], .box-node[data-node-id]')].filter(el => {
+          const hit = [...document.querySelectorAll('.flow-node[data-node-id]')].filter(el => {
             const b = el.getBoundingClientRect();
             return b.left < r.right && b.right > r.left && b.top < r.bottom && b.bottom > r.top;
           }).map(el => el.dataset.nodeId);
