@@ -30,7 +30,7 @@ let code = 0;
 try {
   const J = JSON.stringify;
   // Columns is a popover of three radios: open it, pick one
-  const detail = async (mode) => { await t.clickOn('#btn-columns'); await t.clickOn(`#columns-pop [data-detail="${mode}"]`); await sleep(150); };
+  const detail = async (mode) => { await t.clickOn(`#columns-pop [data-detail="${mode}"]`); await t.leaveDisplay(); await sleep(150); };
   const openAddPop = async () => {
     if (await t.ev(`document.getElementById('btn-add').getAttribute('aria-expanded') !== 'true'`)) {
       await t.clickOn('#btn-add');
@@ -965,10 +965,11 @@ sys.stdout.write(format_json(out))`;
   const cl0 = await layoutOf();
   await detail('names');
   const cl1 = await layoutOf();
-  t.check('Columns (to key columns, then names) moves no table', J(cl1) === J(cl0) && (await text('#btn-columns .btn-count')) === 'Names');
+  t.check('Columns (to key columns, then names) moves no table', J(cl1) === J(cl0) && (await t.ev(`document.querySelector('#columns-pop [data-detail="names"]').getAttribute('aria-checked')`)) === 'true');
   await t.clickOn('#btn-types');
   t.check('Types moves no table', J(await layoutOf()) === J(cl0));
   await t.clickOn('#btn-types');
+  await t.leaveDisplay();
   // Hand-place address just under customer while both are only headers, then grow them back to all columns
   const ca = await t.ev(`(() => { const r = (id) => { const b = document.querySelector('.erd-entity[data-node-id="' + id + '"]').getBoundingClientRect(); return { l: b.left, t: b.top, b: b.bottom }; }; return { c: r('customer'), a: r('address') }; })()`);
   const hdA = await t.at(head('address'));
@@ -979,10 +980,10 @@ sys.stdout.write(format_json(out))`;
   const cl3 = await layoutOf();
   const post = await overlapping();
   const moved = Object.keys(cl2).filter((k) => J(cl2[k]) !== J(cl3[k]));
-  t.check('Columns back to all columns (tables grow) leaves no two tables overlapping', preOverlap.length === 0 && post.length === 0 && (await text('#btn-columns .btn-count')) === 'All', `${J(preOverlap)} ${J(post)}`);
+  t.check('Columns back to all columns (tables grow) leaves no two tables overlapping', preOverlap.length === 0 && post.length === 0 && (await t.ev(`document.querySelector('#columns-pop [data-detail="all"]').getAttribute('aria-checked')`)) === 'true', `${J(preOverlap)} ${J(post)}`);
   t.check('and moves only the tables that would otherwise overlap', moved.length >= 1 && moved.length <= 3 && cl2.customer && J(cl2.customer) === J(cl3.customer), J(moved));
   await undo();
-  t.check('that is one undo step', J(await layoutOf()) === J(cl2) && (await text('#btn-columns .btn-count')) === 'Names');
+  t.check('that is one undo step', J(await layoutOf()) === J(cl2) && (await t.ev(`document.querySelector('#columns-pop [data-detail="names"]').getAttribute('aria-checked')`)) === 'true');
 
   }
 
