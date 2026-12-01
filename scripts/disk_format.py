@@ -26,7 +26,7 @@ from tokens import load_tokens
 
 SUPPORTED_TYPES = ("flowchart", "sequence", "erd", "usecase", "c4", "gantt")  # add a type here when its engine and reference exist
 
-FLOWCHART_KEYS = ("diagramType", "schemaVersion", "title", "direction", "swimlanes", "showNotes",
+FLOWCHART_KEYS = ("diagramType", "schemaVersion", "title", "direction", "swimlanes", "view", "showNotes",
                   "lanes", "nodes", "edges", "notes", "children", "layout")
 CHILD_KEYS = ("name", "laneOrder", "laneHeights", "nodes", "edges", "notes")  # a child flow (subprocess tab) of a flowchart
 SEQUENCE_KEYS = ("diagramType", "schemaVersion", "title", "numbered", "showDetails", "rails",
@@ -55,7 +55,7 @@ GANTT_KEYS = ("diagramType", "schemaVersion", "title", "zoom", "showNotes", "sho
               "holidays", "markers", "items", "dependencies", "notes")
 GANTT_SCHEMA_VERSION = 1
 GANTT_ZOOMS = ("day", "week", "2week", "month", "quarter", "year")
-NODE_LAYOUT = ("x", "y")
+NODE_LAYOUT = ("x", "y", "bx", "by")
 LANE_LAYOUT = ("height", "color")
 GENERATED_ID = re.compile(r"^(n|c|e|lane|t|m)_\d{12,}(_\d+)?$")  # editor ids: <prefix>_<Date.now()>[_k]
 SLUG_MAX = 30

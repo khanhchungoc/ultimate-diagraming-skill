@@ -4,9 +4,9 @@
 //   toMermaid(data, opts)  -> string                      opts.palette: 8 hex colours for the slots c1..c8 (adds classDef lines);
 //                                                         opts.stock: write for stock Mermaid (a lane repeated in a sub_ block gets its own id)
 
-const MMD_FLOW_KNOWN_DIRECTIVES = ['type', 'icon', 'color', 'showNotes', 'laneOrder', 'schemaVersion', 'swimlanes'];
+const MMD_FLOW_KNOWN_DIRECTIVES = ['type', 'icon', 'color', 'showNotes', 'laneOrder', 'schemaVersion', 'swimlanes', 'view'];
 const MMD_FLOW_FLAGS = ['isStart', 'isEnd'];
-const MMD_FLOW_LAYOUT_KEYS = ['x', 'y', 'height', 'width', 'w', 'h', 'fw', 'fh'];
+const MMD_FLOW_LAYOUT_KEYS = ['x', 'y', 'bx', 'by', 'height', 'width', 'w', 'h', 'fw', 'fh'];
 const MMD_FLOW_MAX_DEPTH = 4;   // flow levels, 1 is the main flow (mirrors MAX_FLOW_DEPTH in scripts/subprocess_flow.py)
 const MMD_FLOW_ENGINE_CONN = /^c_[a-z]+_(?:in|out)(?:_\d+)?$/;
 
@@ -73,7 +73,7 @@ function fromMermaidAst(ast) {
   const infoOnce = (kind, msg) => { if (!seen.has(kind)) { seen.add(kind); infos.push(msg); } };
 
   // Directives: known keys first, then item extras (`%% @key id[,id] value` where an id is a node or lane)
-  const dir = { showNotes: false, laneOrder: null, schemaVersion: null, swimlanes: null, icons: {}, colors: {}, extras: [] };
+  const dir = { showNotes: false, laneOrder: null, schemaVersion: null, swimlanes: null, view: null, icons: {}, colors: {}, extras: [] };
   const sgById = new Map(ast.subgraphs.map((s) => [s.id, s]));
   const nodeIds = new Set(ast.nodes.filter((n) => !sgById.has(n.id)).map((n) => n.id));
   ast.directives.forEach((d) => {
@@ -83,6 +83,7 @@ function fromMermaidAst(ast) {
     else if (d.key === 'laneOrder') dir.laneOrder = d.args;
     else if (d.key === 'schemaVersion') dir.schemaVersion = Number(d.args);
     else if (d.key === 'swimlanes') dir.swimlanes = d.args !== 'false';
+    else if (d.key === 'view') dir.view = d.args.trim() === 'boxes' ? 'boxes' : null;   // `%% @view boxes`: open as plain boxes
     else if (d.key === 'color') first.split(',').forEach((id) => { dir.colors[id] = rest; });   // a lane colour that is not a palette slot
     else if (d.key === 'type') { /* the use case switch; nothing to do here */ } else if (d.key === 'icon') first.split(',').forEach((id) => { dir.icons[id] = rest; });
     else if (first && first.split(',').every((id) => nodeIds.has(id) || sgById.has(id))) dir.extras.push({ key: d.key, ids: first.split(','), value: rest });
@@ -230,6 +231,7 @@ function fromMermaidAst(ast) {
   if (ast.title) data.title = ast.title;
   if (ast.dir) data.direction = ast.dir;
   if (!swimlanes) data.swimlanes = false;
+  if (dir.view) data.view = dir.view;
   if (dir.showNotes) data.showNotes = true;
   if (dir.laneOrder) data.laneOrder = dir.laneOrder;
   data.lanes = lanes;
@@ -297,6 +299,7 @@ function toMermaid(data, opts) {
   if (data.showNotes) dirs.push('%% @showNotes');
   if (data.laneOrder) dirs.push('%% @laneOrder ' + data.laneOrder);
   if (data.swimlanes === false && lanes.length) dirs.push('%% @swimlanes false');
+  if (data.view === 'boxes') dirs.push('%% @view boxes');
   lanes.forEach((l) => { if (l.color != null && !/^[1-8]$/.test(String(l.color))) dirs.push(`%% @color ${sid('l', l.id)} ${l.color}`); });
   lanes.forEach((l) => { if (l.icon) dirs.push(`%% @icon ${sid('l', l.id)} ${l.icon}`); });
   const extras = (o, id) => Object.keys(o).forEach((k) => {

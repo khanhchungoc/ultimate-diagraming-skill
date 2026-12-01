@@ -1090,6 +1090,13 @@
       // Entry point shared by every diagram type: lay out `data` in place (no DOM access).
       // Called by the page's Auto-Tidy button and by scripts/run_engine.mjs.
       function layoutDiagram(data) {
+        if (data.view === 'boxes') {
+          // The Boxes view has its own light layout (milliseconds, where the swimlane one takes seconds on a big flow). A diagram
+          // that has never had swimlane positions also gets them, so the Boxes toggle can switch back; the page lays those out
+          // when the toggle is used, for a diagram that already has them.
+          layoutBoxes(data);
+          if ((data.nodes || []).every(n => Number.isFinite(n.x) && Number.isFinite(n.y))) return;
+        }
         useDirection(data);
         if (data.swimlanes === false) normalizeSwimlanes(data);
         const lanes = data.lanes || [], nodes = data.nodes || [], edges = data.edges || [];
@@ -1450,4 +1457,302 @@
         }
         const ids = new Set(data.lanes.map(l => l.id));
         (data.nodes || []).forEach(n => { if (!ids.has(n.laneId)) n.laneId = data.lanes[0].id; });
+      }
+
+      // --- BOXES VIEW ---
+      // The same flowchart drawn as plain boxes joined by curved arrows ("view": "boxes"; the Boxes toggle). No lanes, no
+      // classic shapes (a decision keeps its diamond), no connectors. It has its own light layout and router, both pure
+      // (no DOM) and both working in flow terms: `a` runs along the flow, `c` across it (LR: a = x, c = y; TB: a = y, c = x).
+      //   layoutBoxes(data)  ranks the steps (longest path, loop-backs ignored), orders each rank (barycentre sweeps), and
+      //                      writes each step's top-left to n.bx / n.by. Arrows that skip ranks reserve a lane (a dummy).
+      //   routeBoxes(data)   reads n.bx / n.by (so it also routes after a drag): { boxes, routes, bounds }.
+      //   boxSize(n)         the size a step is drawn at, estimated from its text (the page draws exactly this).
+      const BX = { CHAR_W: 7.6, LINE_H: 20, WRAP: 24, WRAP_DEC: 14, PAD_X: 20, PAD_Y: 12, MIN_W: 72, MIN_H: 40, DOT: 24,
+        GAP_A: 72, GAP_C: 32, GAP_D: 10, DUMMY: 16, LABEL_CHAR: 6.8, LABEL_PAD: 16, CLEAR: 10,
+        ARC_BASE: 24, ARC_STEP: 14, MARGIN: 40, STRAIGHT_EDGE: 10 };
+      const boxDot = (n) => (n.type === 'start' || n.type === 'end') && !String(n.label || '').trim();
+      const up4 = (v) => Math.ceil(v / 4) * 4;
+      // The lines a step's label is drawn in (a diamond holds less text per line)
+      function boxLines(n) {
+        const wrap = n.type === 'decision' ? BX.WRAP_DEC : BX.WRAP, lines = [];
+        let cur = '';
+        String(n.label || '').trim().split(/\s+/).filter(Boolean).forEach(w => {
+          if (cur && (cur + ' ' + w).length > wrap) { lines.push(cur); cur = w; } else cur = cur ? cur + ' ' + w : w;
+        });
+        if (cur) lines.push(cur);
+        return lines.length ? lines : [''];
+      }
+      function boxSize(n) {
+        if (boxDot(n)) return { w: BX.DOT, h: BX.DOT };
+        const lines = boxLines(n), tw = Math.max(...lines.map(l => l.length)) * BX.CHAR_W;
+        if (n.type === 'decision') return { w: up4(Math.max(120, tw * 1.7 + 36)), h: up4(Math.max(76, lines.length * BX.LINE_H * 1.7 + 34)) };
+        return { w: up4(Math.max(BX.MIN_W, tw + 2 * BX.PAD_X)), h: up4(Math.max(BX.MIN_H, lines.length * BX.LINE_H + 2 * BX.PAD_Y)) };
+      }
+      // The steps and arrows the view draws: connector circles are folded into plain arrows
+      function boxSteps(data) {
+        const c = collapseConnectors(data.nodes || [], data.edges || []);
+        const steps = c.steps.filter(n => !isConnector(n));
+        const ids = new Set(steps.map(n => n.id));
+        return { steps, edges: c.edges.filter(e => ids.has(e.from) && ids.has(e.to)) };
+      }
+      // Longest-path ranks; an arrow that closes a cycle (or is marked "feedback") is a loop-back and takes no part
+      function boxRanks(steps, edges) {
+        const out = {}, rank = {}, indeg = {}, state = {}, back = new Set();
+        steps.forEach(n => { out[n.id] = []; rank[n.id] = 0; indeg[n.id] = 0; });
+        edges.forEach(e => { if (e.from !== e.to) { out[e.from].push(e); indeg[e.to]++; } });
+        const visit = (id) => {
+          state[id] = 1;
+          out[id].forEach(e => {
+            if (e.feedback) { back.add(e.id); return; }
+            if (state[e.to] === 1) back.add(e.id); else if (!state[e.to]) visit(e.to);
+          });
+          state[id] = 2;
+        };
+        steps.filter(n => !indeg[n.id]).concat(steps).forEach(n => { if (!state[n.id]) visit(n.id); });
+        const fwd = edges.filter(e => e.from !== e.to && !back.has(e.id));
+        const ind = {}, outF = {};
+        steps.forEach(n => { ind[n.id] = 0; outF[n.id] = []; });
+        fwd.forEach(e => { ind[e.to]++; outF[e.from].push(e); });
+        const queue = steps.filter(n => !ind[n.id]).map(n => n.id);
+        for (let k = 0; k < queue.length; k++) {
+          outF[queue[k]].forEach(e => {
+            rank[e.to] = Math.max(rank[e.to], rank[queue[k]] + 1);
+            if (!--ind[e.to]) queue.push(e.to);
+          });
+        }
+        return { rank, back, fwd };
+      }
+
+      function layoutBoxes(data) {
+        const { steps, edges } = boxSteps(data);
+        if (!steps.length) return;
+        const tb = data.direction === 'TB';
+        const { rank, back, fwd } = boxRanks(steps, edges);
+        const items = {}, layers = [], up = {}, down = {};
+        const put = (it) => { items[it.id] = it; (layers[it.r] = layers[it.r] || []).push(it); up[it.id] = []; down[it.id] = []; };
+        steps.forEach(n => { const s = boxSize(n); put({ id: n.id, r: rank[n.id], la: tb ? s.h : s.w, lc: tb ? s.w : s.h }); });
+        const link = (u, l) => { down[u].push(l); up[l].push(u); };
+        fwd.forEach(e => {
+          let prev = e.from;
+          for (let r = rank[e.from] + 1; r < rank[e.to]; r++) {
+            const id = `~${e.id}~${r}`;
+            put({ id, r, la: 0, lc: BX.DUMMY, dummy: true });
+            link(prev, id);
+            prev = id;
+          }
+          link(prev, e.to);
+        });
+        // Order each rank: a few barycentre sweeps
+        const pos = {};
+        const reindex = (L) => L.forEach((it, i) => { pos[it.id] = i; });
+        layers.forEach(reindex);
+        const sweep = (downward) => {
+          const rs = layers.map((_, i) => i);
+          (downward ? rs.slice(1) : rs.slice(0, -1).reverse()).forEach(r => {
+            const L = layers[r], nb = downward ? up : down;
+            const bary = {};
+            L.forEach(it => { const ns = nb[it.id]; bary[it.id] = ns.length ? ns.reduce((s, id) => s + pos[id], 0) / ns.length : pos[it.id]; });
+            L.sort((x, y) => (bary[x.id] - bary[y.id]) || (pos[x.id] - pos[y.id]));
+            reindex(L);
+          });
+        };
+        for (let k = 0; k < 2; k++) { sweep(true); sweep(false); }
+        // Across: stack each rank centred on 0, then pull every box towards its neighbours without overlap
+        const cc = {};
+        const sep = (x, y) => (x.lc + y.lc) / 2 + (x.dummy || y.dummy ? BX.GAP_D : BX.GAP_C);
+        layers.forEach(L => {
+          let c = 0;
+          L.forEach((it, i) => { if (i) c += sep(L[i - 1], it); cc[it.id] = c; });
+          L.forEach(it => { cc[it.id] -= c / 2; });
+        });
+        const settle = (downward) => {
+          const rs = layers.map((_, i) => i);
+          (downward ? rs.slice(1) : rs.slice(0, -1).reverse()).forEach(r => {
+            const L = layers[r], nb = downward ? up : down;
+            const want = L.map(it => { const ns = nb[it.id]; return ns.length ? ns.reduce((s, id) => s + cc[id], 0) / ns.length : cc[it.id]; });
+            const f = [], b = [];
+            L.forEach((it, i) => { f[i] = i ? Math.max(want[i], f[i - 1] + sep(L[i - 1], it)) : want[i]; });
+            for (let i = L.length - 1; i >= 0; i--) b[i] = i < L.length - 1 ? Math.min(want[i], b[i + 1] - sep(L[i], L[i + 1])) : want[i];
+            L.forEach((it, i) => { cc[it.id] = (f[i] + b[i]) / 2; });
+          });
+        };
+        for (let k = 0; k < 3; k++) { settle(true); settle(false); }
+        // Along: each rank as deep as its biggest box, with room after it for the labels of the arrows that leave it
+        const labelAlong = (e) => (tb ? 22 : String(e.label || '').length * BX.LABEL_CHAR + BX.LABEL_PAD);
+        const maxLa = layers.map(L => Math.max(0, ...L.map(it => it.la)));
+        const gap = layers.map((L, r) => Math.max(BX.GAP_A, ...fwd.filter(e => rank[e.from] === r && e.label).map(e => labelAlong(e) + 36)));
+        const aAt = [];
+        let a = 0;
+        layers.forEach((L, r) => { aAt[r] = a; a += maxLa[r] + gap[r]; });
+        const minC = Math.min(...steps.map(n => cc[n.id] - items[n.id].lc / 2));
+        steps.forEach(n => {
+          const it = items[n.id];
+          const a0 = aAt[it.r] + (maxLa[it.r] - it.la) / 2 + BX.MARGIN, c0 = cc[n.id] - it.lc / 2 - minC + BX.MARGIN;
+          n.bx = Math.round(tb ? c0 : a0);
+          n.by = Math.round(tb ? a0 : c0);
+        });
+      }
+
+      // Arrows: a forward arrow leaves the far side of its box and enters the near side of the next (an S-curve, or a
+      // straight line when the two boxes line up); a loop-back arcs over the top (left in TB); boxes side by side across the
+      // flow join on their facing sides. Arrows sharing a box side fan out along it, so no two start or end at one point.
+      function routeBoxes(data) {
+        const { steps, edges } = boxSteps(data);
+        const tb = data.direction === 'TB';
+        const box = {}, boxes = {};
+        steps.forEach(n => {
+          const s = boxSize(n), x = typeof n.bx === 'number' ? n.bx : 0, y = typeof n.by === 'number' ? n.by : 0;
+          const o = tb ? { aS: y, la: s.h, cS: x, lc: s.w } : { aS: x, la: s.w, cS: y, lc: s.h };
+          o.aE = o.aS + o.la; o.cE = o.cS + o.lc; o.ca = o.aS + o.la / 2; o.cc = o.cS + o.lc / 2; o.dec = n.type === 'decision'; o.id = n.id;
+          box[n.id] = o;
+          boxes[n.id] = { x, y, w: s.w, h: s.h };
+        });
+        const rec = {}, ports = {};
+        const live = edges.filter(e => box[e.from] && box[e.to]);
+        live.forEach(e => {
+          const A = box[e.from], B = box[e.to];
+          let kind, sa, sb;
+          if (A === B) { kind = 'back'; sa = sb = 'lo'; }
+          else if (B.aS - A.aE >= 8) { kind = 'fwd'; sa = 'after'; sb = 'before'; }
+          else if (A.aS - B.aE >= 8) { kind = 'back'; sa = sb = 'lo'; }
+          else { kind = 'cross'; if (B.cc >= A.cc) { sa = 'hi'; sb = 'lo'; } else { sa = 'lo'; sb = 'hi'; } }
+          rec[e.id] = { e, A, B, kind, sa, sb, wps: [] };
+          (ports[`${A.id}|${sa}`] = ports[`${A.id}|${sa}`] || []).push({ id: e.id, end: 'from', other: B });
+          (ports[`${B.id}|${sb}`] = ports[`${B.id}|${sb}`] || []).push({ id: e.id, end: 'to', other: A });
+        });
+        // Slot of each arrow end on its side: t in [-1, 1] along the side; one arrow sits in the middle
+        Object.keys(ports).forEach(k => {
+          const side = k.split('|')[1], list = ports[k];
+          if (side === 'after' || side === 'before') list.sort((p, q) => p.other.cc - q.other.cc);
+          else list.sort((p, q) => q.other.ca - p.other.ca);
+          list.forEach((p, i) => { rec[p.id][p.end === 'from' ? 'ta' : 'tb'] = list.length === 1 ? 0 : ((i + 1) / (list.length + 1)) * 2 - 1; rec[p.id][p.end === 'from' ? 'na' : 'nb'] = list.length; });
+        });
+        const lim = (o) => (o.dec ? 0.5 : 0.8);
+        // A diamond's side is its slanted edge: an arrow offset from the middle meets it nearer the centre
+        const portAt = (o, side, t) => {
+          t *= lim(o);
+          const ac = Math.abs(t);
+          if (side === 'after') return [o.aE - (o.dec ? (o.la / 2) * ac : 0), o.cc + t * o.lc / 2];
+          if (side === 'before') return [o.aS + (o.dec ? (o.la / 2) * ac : 0), o.cc + t * o.lc / 2];
+          if (side === 'lo') return [o.ca + t * o.la / 2, o.cS + (o.dec ? (o.lc / 2) * ac : 0)];
+          return [o.ca + t * o.la / 2, o.cE - (o.dec ? (o.lc / 2) * ac : 0)];
+        };
+        const portAtC = (o, side, c) => {   // after / before side at an absolute cross position
+          const tt = Math.min(1, Math.abs(c - o.cc) / (o.lc / 2));
+          const inset = o.dec ? (o.la / 2) * tt : 0;
+          return [side === 'after' ? o.aE - inset : o.aS + inset, c];
+        };
+        const cubic = (p0, c1, c2, p1, t) => {
+          const u = 1 - t;
+          return [0, 1].map(i => u * u * u * p0[i] + 3 * u * u * t * c1[i] + 3 * u * t * t * c2[i] + t * t * t * p1[i]);
+        };
+        const sCurve = (p, q) => { const m = (p[0] + q[0]) / 2; return [p, [m, p[1]], [m, q[1]], q]; };
+        const sample = (knots, n = 24) => {
+          const pts = [];
+          for (let i = 0; i + 1 < knots.length; i++) { const s = sCurve(knots[i], knots[i + 1]); for (let k = 0; k <= n; k++) pts.push(cubic(s[0], s[1], s[2], s[3], k / n)); }
+          return pts;
+        };
+        const hitBox = (pts, o) => pts.some(p => p[0] > o.aS - BX.CLEAR && p[0] < o.aE + BX.CLEAR && p[1] > o.cS - BX.CLEAR && p[1] < o.cE + BX.CLEAR);
+        const all = Object.values(box);
+        const reqs = [];
+        live.forEach(e => {
+          const r = rec[e.id];
+          if (r.kind === 'back') return;
+          r.p0 = portAt(r.A, r.sa, r.ta); r.p1 = portAt(r.B, r.sb, r.tb);
+          if (r.kind !== 'fwd') return;
+          const between = all.filter(o => o !== r.A && o !== r.B && o.ca > r.p0[0] && o.ca < r.p1[0]);   // ranks are centred on their middle
+          // Both ends alone on their side and the boxes overlap across the flow: one straight line
+          if (r.na === 1 && r.nb === 1) {
+            const span = (o) => (o.dec ? [o.cc - 3, o.cc + 3] : [o.cS + BX.STRAIGHT_EDGE, o.cE - BX.STRAIGHT_EDGE]);
+            const lo = Math.max(span(r.A)[0], span(r.B)[0]), hi = Math.min(span(r.A)[1], span(r.B)[1]);
+            if (lo <= hi) {
+              const c = Math.min(hi, Math.max(lo, (r.A.cc + r.B.cc) / 2));
+              const line = [[r.A.aE, c], [r.B.aS, c]];
+              const lp = []; for (let k = 0; k <= 30; k++) lp.push([line[0][0] + (line[1][0] - line[0][0]) * k / 30, c]);
+              if (!between.some(o => hitBox(lp, o))) { r.p0 = portAtC(r.A, 'after', c); r.p1 = portAtC(r.B, 'before', c); r.straight = true; return; }
+            }
+          }
+          const pts = sample([r.p0, r.p1]);
+          const hits = between.filter(o => hitBox(pts, o));
+          if (!hits.length) return;
+          // Skipping boxes: pass every rank in between through its free gap nearest the direct line (the gap the layout reserved)
+          const buckets = {};
+          between.forEach(o => { (buckets[Math.round(o.ca / 8)] = buckets[Math.round(o.ca / 8)] || []).push(o); });
+          Object.keys(buckets).forEach(bk => {
+            const rep = buckets[bk][0];
+            const layer = all.filter(o => Math.abs(o.ca - rep.ca) <= 8).sort((p, q) => p.cS - q.cS);
+            const aIn = Math.min(...layer.map(o => o.aS)) - 6, aOut = Math.max(...layer.map(o => o.aE)) + 6, aMid = (aIn + aOut) / 2;
+            const ref = r.p0[1] + (r.p1[1] - r.p0[1]) * ((aMid - r.p0[0]) / ((r.p1[0] - r.p0[0]) || 1));
+            const gaps = [{ lo: -Infinity, hi: layer[0].cS }];
+            for (let i = 0; i + 1 < layer.length; i++) if (layer[i + 1].cS - layer[i].cE >= 2 * BX.CLEAR + 4) gaps.push({ lo: layer[i].cE, hi: layer[i + 1].cS });
+            gaps.push({ lo: layer[layer.length - 1].cE, hi: Infinity });
+            let best = null, bestD = Infinity;
+            gaps.forEach((g, gi) => {
+              const d = ref < g.lo ? g.lo - ref : ref > g.hi ? ref - g.hi : 0;
+              const dd = d * 1000 + Math.abs(ref - (isFinite(g.lo + g.hi) ? (g.lo + g.hi) / 2 : isFinite(g.lo) ? g.lo : g.hi));
+              if (dd < bestD) { bestD = dd; best = { g, gi }; }
+            });
+            reqs.push({ r, key: `${bk}|${best.gi}`, g: best.g, aIn, aOut, ref });
+          });
+        });
+        // Arrows through the same gap share it, spaced out in the order they come
+        const groups = {};
+        reqs.forEach(q => { (groups[q.key] = groups[q.key] || []).push(q); });
+        Object.values(groups).forEach(list => {
+          list.sort((p, q) => p.ref - q.ref);
+          list.forEach((q, i) => {
+            const g = q.g, m = list.length;
+            const c = isFinite(g.lo) && isFinite(g.hi) ? g.lo + ((i + 1) / (m + 1)) * (g.hi - g.lo)
+              : !isFinite(g.lo) ? g.hi - 24 - 14 * (m - 1 - i) : g.lo + 24 + 14 * i;
+            q.r.wps.push([q.aIn, c], [q.aOut, c]);   // level across the whole rank, so the arrow clears every box in it
+          });
+        });
+        // Loop-backs: arcs over the top, wider ones higher
+        const backs = live.filter(e => rec[e.id].kind === 'back')
+          .sort((p, q) => (Math.abs(rec[q.id].A.ca - rec[q.id].B.ca) - Math.abs(rec[p.id].A.ca - rec[p.id].B.ca)) * -1);
+        backs.forEach((e, idx) => {
+          const r = rec[e.id];
+          r.p0 = portAt(r.A, 'lo', r.ta); r.p1 = portAt(r.B, 'lo', r.tb);
+          const a0 = Math.min(r.A.aS, r.B.aS), a1 = Math.max(r.A.aE, r.B.aE);
+          const top = Math.min(...all.filter(o => o.aE > a0 && o.aS < a1).map(o => o.cS));
+          const L = top - BX.ARC_BASE - BX.ARC_STEP * idx;
+          r.k = Math.max(30, ((r.p0[1] + r.p1[1]) / 2 - L) / 0.75);
+        });
+        // Paths
+        const S = tb ? (p) => [p[1], p[0]] : (p) => p;
+        const f1 = (v) => Math.round(v * 10) / 10;
+        const fmt = (p) => { const s = S(p); return `${f1(s[0])} ${f1(s[1])}`; };
+        const routes = {};
+        let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+        const grow = (x, y) => { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); };
+        Object.values(boxes).forEach(b => { grow(b.x, b.y); grow(b.x + b.w, b.y + b.h); });
+        live.forEach(e => {
+          const r = rec[e.id];
+          let segs;   // cubic segments, in flow terms
+          if (r.kind === 'back') segs = [[r.p0, [r.p0[0], r.p0[1] - r.k], [r.p1[0], r.p1[1] - r.k], r.p1]];
+          else if (r.kind === 'cross') { const m = (r.p0[1] + r.p1[1]) / 2; segs = [[r.p0, [r.p0[0], m], [r.p1[0], m], r.p1]]; }
+          else {
+            const knots = [r.p0, ...r.wps.sort((p, q) => p[0] - q[0]), r.p1];
+            segs = []; for (let i = 0; i + 1 < knots.length; i++) segs.push(sCurve(knots[i], knots[i + 1]));
+          }
+          let d = `M ${fmt(segs[0][0])}`;
+          segs.forEach(s => {
+            if (r.straight || (s[0][1] === s[3][1] && s[1][1] === s[0][1])) d += ` L ${fmt(s[3])}`;
+            else d += ` C ${fmt(s[1])} ${fmt(s[2])} ${fmt(s[3])}`;
+          });
+          // The label sits on the arrow just past its source (past the middle for a loop-back or a side join)
+          const first = segs[0];
+          let at = cubic(first[0], first[1], first[2], first[3], 0.5);
+          if (r.kind === 'fwd' && e.label) {
+            const half = (tb ? 22 : String(e.label).length * BX.LABEL_CHAR + BX.LABEL_PAD) / 2;
+            const want = Math.min(r.p0[0] + Math.max(44, half + 22), (first[0][0] + first[3][0]) / 2);
+            let bd = Infinity;
+            for (let k = 0; k <= 40; k++) { const p = cubic(first[0], first[1], first[2], first[3], k / 40); if (Math.abs(p[0] - want) < bd) { bd = Math.abs(p[0] - want); at = p; } }
+          }
+          const lp = S(at);
+          segs.forEach(s => { for (let k = 0; k <= 16; k++) { const p = S(cubic(s[0], s[1], s[2], s[3], k / 16)); grow(p[0], p[1]); } });
+          routes[e.id] = { d, lx: f1(lp[0]), ly: f1(lp[1]), kind: r.kind };
+        });
+        if (x0 === Infinity) { x0 = y0 = 0; x1 = y1 = 0; }
+        return { boxes, routes, bounds: { x0, y0, x1, y1 } };
       }

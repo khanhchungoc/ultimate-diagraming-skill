@@ -64,6 +64,14 @@ Conventions beyond standard Mermaid:
 - **Text**: write `;` as `#59;` and `#` as `#35;` inside labels and notes.
 - Never write positions; `style`, `classDef` and `click` lines are ignored.
 
+## Boxes view
+
+A toggle on the flowchart toolbar (**Boxes** / **Swimlanes**) shows the same flow as plain boxes joined by arrows, with no lane bands. Boxes are sized to their text and tinted by their lane colour, decisions stay diamonds, arrows are straight when boxes line up and curved otherwise, and loop-backs arc over the top.
+
+- Write `%% @view boxes` to open a diagram in Boxes view. Default to it when the user asks for a quick "boxes and arrows" picture with no owners or steps in mind. Keep swimlanes when who-does-what matters.
+- Boxes positions are saved separately (`bx`/`by` on each node; top-level `view: "boxes"`), so switching back restores the swimlane layout exactly.
+- Notes, adding steps and subprocess tools need the Swimlanes view.
+
 ## Writing rules
 
 1. **Labels name the step; notes explain it.** The label is what a reader scans to follow the flow, so it carries only the step. Everything that explains the step goes in a note (rule 9).
