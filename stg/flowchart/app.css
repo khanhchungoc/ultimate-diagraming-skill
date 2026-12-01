@@ -608,6 +608,7 @@ transition:background var(--ease)}.sub-open:hover{background:var(--primary-wash)
 width:var(--hit-min);height:var(--hit-min)}.btn-sub[hidden]{display:none}.boxes-view #lanes-root{position:relative;min-width:100%;min-height:100%}.boxes-view :is(#lane-drop-line,#insert-hint){display:none}
 .boxes-view .flow-node.type-box{background:color-mix(in srgb,var(--box-tint, transparent) 14%,var(--node-bg));--ring: color-mix(in srgb, var(--box-tint, var(--node-border)) 55%, var(--node-border));
 padding:0 var(--space-12);line-height:20px}.boxes-view .flow-node.type-box .node-label{overflow-wrap:anywhere;min-width:0}.boxes-view .flow-node.terminal-dot{margin:0}
-.boxes-view .flow-node.type-decision .diamond-poly{fill:color-mix(in srgb,var(--box-tint, transparent) 14%,var(--decision-fill));stroke:color-mix(in srgb,var(--box-tint, var(--decision-stroke)) 55%,var(--decision-stroke))}
-.boxes-view .flow-node.type-decision .node-label{padding:0 22%;line-height:20px}body.view-boxes #btn-lanes{display:none!important}
+.boxes-view .flow-node.type-decision:not(:hover):not(.selected) .diamond-poly{fill:color-mix(in srgb,var(--box-tint, transparent) 14%,var(--decision-fill));stroke:color-mix(in srgb,var(--box-tint, var(--decision-stroke)) 55%,var(--decision-stroke))}
+.boxes-view .flow-node.type-decision .diamond-poly{vector-effect:non-scaling-stroke}.boxes-view .flow-node.type-decision .node-label{max-width:66%;padding:0;word-break:normal;
+overflow-wrap:break-word;line-height:20px}body.view-boxes #btn-lanes{display:none!important}
 @media (prefers-reduced-motion: no-preference) { @view-transition { navigation: auto; } }
