@@ -1,12 +1,12 @@
 // Flowchart Boxes view: the toggle, plain boxes (diamond for a decision, text-sized), curved arrows that never share an end,
 // hover highlights, drag, rename, delete, Tidy-by-direction, undo, save, and that switching back restores swimlane positions.
-//   node dev/tests/e2e/e2e_boxes.mjs --browser <chrome> --page <loan.html> --boxes <loan-boxes.html>
-// --page: the loan-application fixture (swimlane view); --boxes: the same with "view": "boxes".
+//   node dev/tests/e2e/e2e_boxes.mjs --browser <chrome> --page <loan.html> --boxes <loan-boxes.html> --single <one-lane.html>
+// --page: the loan-application fixture (swimlane view); --boxes: the same with "view": "boxes"; --single: a diagram with no "view" and fewer than two lanes.
 // Driven with real mouse and keyboard input (see cdp.mjs). Exit codes: 0 all passed, 1 setup error, 2 a check failed.
 import { argOf, launch, sleep } from './cdp.mjs';
 
-const browser = argOf('browser'), page = argOf('page'), boxes = argOf('boxes');
-if (!browser || !page || !boxes) { console.error('usage: --browser <chrome> --page <html> --boxes <html>'); process.exit(1); }
+const browser = argOf('browser'), page = argOf('page'), boxes = argOf('boxes'), single = argOf('single');
+if (!browser || !page || !boxes || !single) { console.error('usage: --browser <chrome> --page <html> --boxes <html> --single <html>'); process.exit(1); }
 const t = await launch(browser).catch((e) => { console.error('[ERROR]', e.message); process.exit(1); });
 let code = 0;
 try {
@@ -133,6 +133,14 @@ try {
   await sleep(200);
   const restored = await rects('.flow-node');
   t.check('dragging in Boxes leaves every swimlane position exactly as it was', J(restored) === J(lanePos), J([lanePos, restored]).slice(0, 300));
+  // A diagram with no "view" and fewer than two lanes opens in Boxes; one with two or more opens in Swimlanes
+  await t.open(single);
+  t.check('no view and no lane: opens in Boxes', (await label('#btn-view .btn-label')) === 'Swimlanes' && (await visible('.boxes-view')) === true && (await count('.flow-node')) > 0);
+  await t.clickOn('#btn-view');
+  await sleep(200);
+  t.check('the toggle still reaches Swimlanes from the default', (await label('#btn-view .btn-label')) === 'Boxes' && (await visible('.boxes-view')) === false);
+  await t.open(page);
+  t.check('no view and several lanes: opens in Swimlanes', (await label('#btn-view .btn-label')) === 'Boxes' && (await visible('.boxes-view')) === false);
   t.check('no page errors', t.errors.length === 0, t.errors.join(' | '));
   void swim;
   code = t.finish();

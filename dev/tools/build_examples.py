@@ -20,12 +20,17 @@ from __future__ import annotations
 import argparse
 import html
 import json
+import os
 import shlex
 import shutil
 import subprocess
 import sys
 import tempfile
 from pathlib import Path
+
+# The signed-off pages are built with the Python minifier. With esbuild in node_modules (after `npm ci`, as CI does),
+# scripts/strip_bundle.py would minify differently and every page would look stale, so pin the choice here.
+os.environ["UD_NO_ESBUILD"] = "1"
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts"))

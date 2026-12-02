@@ -68,8 +68,8 @@ Conventions beyond standard Mermaid:
 
 A toggle on the flowchart toolbar (**Boxes** / **Swimlanes**) shows the same flow as plain boxes joined by arrows, with no lane bands. Boxes are sized to their text and tinted by their lane colour, decisions stay diamonds, arrows are straight when boxes line up and curved otherwise, and loop-backs arc over the top.
 
-- Write `%% @view boxes` to open a diagram in Boxes view. Default to it when the user asks for a quick "boxes and arrows" picture with no owners or steps in mind. Keep swimlanes when who-does-what matters.
-- Boxes positions are saved separately (`bx`/`by` on each node; top-level `view: "boxes"`), so switching back restores the swimlane layout exactly.
+- A diagram with no lanes or one lane opens in Boxes view by default (there is no who-does-what to show); two or more lanes open in Swimlanes. Write `%% @view boxes` or `%% @view swimlanes` to choose the other one. Keep swimlanes when who-does-what matters.
+- Boxes positions are saved separately (`bx`/`by` on each node), so switching back restores the swimlane layout exactly. The top-level `view` (`"boxes"` or `"swimlanes"`) is only saved when it differs from what the lane count implies.
 - Boxes view is only a layout and shape change: it inherits hover highlights, Vertical/Horizontal direction, notes, ports, action bars, and theme styling.
 
 ## Writing rules
