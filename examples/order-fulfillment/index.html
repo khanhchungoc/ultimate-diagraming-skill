@@ -10668,8 +10668,9 @@ if (nodes.every(m => m === n || m.laneId !== n.laneId || Math.abs(newX - m.x) >=
 });
 }
 }
+const flowView = (data) => data.view || ((data.lanes || []).length < 2 ? 'boxes' : 'swimlanes');
 function layoutDiagram(data) {
-if (data.view === 'boxes') {
+if (flowView(data) === 'boxes') {
 layoutBoxes(data);
 if ((data.nodes || []).every(n => Number.isFinite(n.x) && Number.isFinite(n.y))) return;
 }
@@ -11630,7 +11631,7 @@ if (d.key === 'showNotes') dir.showNotes = d.args !== 'false';
 else if (d.key === 'laneOrder') dir.laneOrder = d.args;
 else if (d.key === 'schemaVersion') dir.schemaVersion = Number(d.args);
 else if (d.key === 'swimlanes') dir.swimlanes = d.args !== 'false';
-else if (d.key === 'view') dir.view = d.args.trim() === 'boxes' ? 'boxes' : null;
+else if (d.key === 'view') dir.view = ['boxes', 'swimlanes'].includes(d.args.trim()) ? d.args.trim() : null;
 else if (d.key === 'color') first.split(',').forEach((id) => { dir.colors[id] = rest; });
 else if (d.key === 'type') {   } else if (d.key === 'icon') first.split(',').forEach((id) => { dir.icons[id] = rest; });
 else if (first && first.split(',').every((id) => nodeIds.has(id) || sgById.has(id))) dir.extras.push({ key: d.key, ids: first.split(','), value: rest });
@@ -11822,7 +11823,7 @@ const dirs = [];
 if (data.showNotes) dirs.push('%% @showNotes');
 if (data.laneOrder) dirs.push('%% @laneOrder ' + data.laneOrder);
 if (data.swimlanes === false && lanes.length) dirs.push('%% @swimlanes false');
-if (data.view === 'boxes') dirs.push('%% @view boxes');
+if (data.view) dirs.push('%% @view ' + data.view);
 lanes.forEach((l) => { if (l.color != null && !/^[1-8]$/.test(String(l.color))) dirs.push(`%% @color ${sid('l', l.id)} ${l.color}`); });
 lanes.forEach((l) => { if (l.icon) dirs.push(`%% @icon ${sid('l', l.id)} ${l.icon}`); });
 const extras = (o, id) => Object.keys(o).forEach((k) => {
@@ -12245,7 +12246,7 @@ updateSubButtons();
 syncLaneBar();
 syncNodeBar();
 }
-const isBoxes = () => chartData.view === 'boxes';
+const isBoxes = () => flowView(chartData) === 'boxes';
 let boxGeo = null;
 let boxOrigin = null, boxKeepOrigin = false;
 function boxTint(node) {
@@ -12299,7 +12300,8 @@ layoutOtherFlows();
 if (btnView) btnView.addEventListener('click', () => {
 selectedEdgeId = null;
 withMotion(() => {
-if (isBoxes()) { delete chartData.view; ensureSwimlanePositions(); } else chartData.view = 'boxes';
+chartData.view = isBoxes() ? 'swimlanes' : 'boxes';
+if (!isBoxes()) ensureSwimlanePositions();
 render();
 updateStatus(true);
 }, { duration: BIG_MS });
@@ -15627,6 +15629,7 @@ const d = fullOf(withoutOuterExtra(data));
 delete d.layout;
 slotColors(d, 'lanes');
 const lanes = d.lanes || [], nodes = d.nodes || [], kids = d.children || {};
+if (d.view === flowView({ lanes })) delete d.view;
 flowSort(nodes, lanes.map(l => l.id));
 Object.values(kids).forEach(c => flowSort(c.nodes || [], c.laneOrder || []));
 renameGeneratedIds(d);
@@ -15650,6 +15653,7 @@ return orderedKeys(d, DISK_KEYS);
 }
 function fromDisk(data) {
 const d = JSON.parse(JSON.stringify(data));
+if (!d.view) d.view = flowView(d);
 const layout = d.layout || {};
 delete d.layout;
 [...(d.lanes || []), ...(d.nodes || []), ...Object.values(d.children || {}).flatMap(c => c.nodes || [])].forEach(o => Object.assign(o, layout[o.id] || {}));
