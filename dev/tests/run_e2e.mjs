@@ -85,7 +85,8 @@ const FIXTURES = {
   fc_loan_art:      { src: 'dev/tests/fixtures/flowchart/loan-application.json', target: 'artifact' },
   fc_loan_scrambled:{ derivedFrom: 'fc_loan', build: scrambleFlowchart },
   fc_boxes:         { src: 'dev/tests/fixtures/flowchart/loan-application.json', patchJson: (d) => ({ ...d, view: 'boxes' }) },
-  fc_nolanes:       { src: 'dev/tests/fixtures/flowchart/no-swimlanes.json' },
+  fc_nolanes:       { src: 'dev/tests/fixtures/flowchart/no-swimlanes.json', patchJson: (d) => ({ ...d, view: 'swimlanes' }) },   // the lane-hiding checks need the swimlane view
+  fc_nolanes_default: { src: 'dev/tests/fixtures/flowchart/no-swimlanes.json' },   // no "view": a diagram with fewer than two lanes opens in Boxes
   fc_default:       { src: 'assets/types/flowchart/default.json' },
   fc_default_tb:    { src: 'assets/types/flowchart/default.json', patchJson: (d) => ({ ...d, direction: 'TB' }) },
   fc_shapes:        { src: 'dev/tests/fixtures/flowchart/classic-shapes.json' },
@@ -172,7 +173,7 @@ const TESTS = [
     args: (f) => ['--page', f.fc_default, '--tb', f.fc_default_tb] },
   { id: 'erd_copy',        file: 'e2e_erd_copy.mjs',        types: ['erd'],                     weight: 20,  fixtures: ['erd_example', 'erd_large', 'erd_example_art'],
     args: (f) => ['--page', f.erd_example, '--large', f.erd_large, '--artifact', f.erd_example_art] },
-  { id: 'boxes',           file: 'e2e_boxes.mjs',           types: ['flowchart'],               weight: 40,  fixtures: ['fc_loan', 'fc_boxes'], args: (f) => ['--page', f.fc_loan, '--boxes', f.fc_boxes] },
+  { id: 'boxes',           file: 'e2e_boxes.mjs',           types: ['flowchart'],               weight: 40,  fixtures: ['fc_loan', 'fc_boxes', 'fc_nolanes_default'], args: (f) => ['--page', f.fc_loan, '--boxes', f.fc_boxes, '--single', f.fc_nolanes_default] },
   { id: 'shapes',          file: 'e2e_shapes.mjs',          types: ['flowchart'],               weight: 20,  fixtures: ['fc_shapes'], args: (f) => ['--page', f.fc_shapes] },
   { id: 'c4_export',       file: 'e2e_c4_export.mjs',       types: ['c4'],                      weight: 20,  fixtures: [], args: () => [] },
   { id: 'c4_packs',        file: 'e2e_c4_packs.mjs',        types: ['c4'],                      weight: 20,  fixtures: [], args: () => [] },

@@ -1087,10 +1087,14 @@
         }
       }
 
+      // The view a flowchart opens in: its own "view" when it has one, else plain Boxes for a diagram with no lanes or one
+      // lane (there is no who-does-what to show), else Swimlanes. Only a view that differs from this default is stored.
+      const flowView = (data) => data.view || ((data.lanes || []).length < 2 ? 'boxes' : 'swimlanes');
+
       // Entry point shared by every diagram type: lay out `data` in place (no DOM access).
       // Called by the page's Auto-Tidy button and by scripts/run_engine.mjs.
       function layoutDiagram(data) {
-        if (data.view === 'boxes') {
+        if (flowView(data) === 'boxes') {
           // The Boxes view has its own light layout (milliseconds, where the swimlane one takes seconds on a big flow). A diagram
           // that has never had swimlane positions also gets them, so the Boxes toggle can switch back; the page lays those out
           // when the toggle is used, for a diagram that already has them.
