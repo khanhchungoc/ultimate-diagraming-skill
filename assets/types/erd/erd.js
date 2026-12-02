@@ -863,14 +863,7 @@
       // --- DOCK: Columns, Types, Notes ---
       function updateButtons() {
         const detail = erdDetail();
-        const modeLabel = { all: 'All', keys: 'Keys', names: 'Names' }[detail];
-        if (erdBtnColumns) {
-          const mode = erdBtnColumns.querySelector('.btn-count');
-          if (mode) mode.textContent = modeLabel;
-          erdBtnColumns.title = `Columns: ${{ all: 'all', keys: 'key columns only', names: 'table names only' }[detail]}`;
-          erdBtnColumns.setAttribute('aria-label', `Columns: ${modeLabel}`);
-          document.querySelectorAll('#columns-pop [data-detail]').forEach((t) => t.setAttribute('aria-checked', String(t.dataset.detail === detail)));
-        }
+        document.querySelectorAll('#columns-pop [data-detail]').forEach((t) => t.setAttribute('aria-checked', String(t.dataset.detail === detail)));
         if (erdBtnTypes) {
           const on = chartData.showTypes !== false;
           erdBtnTypes.setAttribute('aria-checked', String(on));

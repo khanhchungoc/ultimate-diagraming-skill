@@ -35,7 +35,7 @@ Describe a process, and your AI agent hands back a single HTML file. Open it in 
 
 | Type | Shows | Status |
 |---|---|---|
-| **Flowchart** | Process steps and decisions in swimlanes | ✅ |
+| **Flowchart** | Process steps and decisions in swimlanes, with a one-click plain Boxes view | ✅ |
 | **Sequence** | Who talks to whom, over time | ✅ |
 | **ERD** | Database tables, keys and relationships | ✅ |
 | **Use case** | Actors, goals and system boundaries | ✅ |
