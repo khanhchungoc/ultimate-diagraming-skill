@@ -371,11 +371,11 @@
       }
 
       // --- BOXES VIEW ---
-      // The same diagram as plain boxes joined by curved arrows ("view": "boxes", the Boxes toggle): only a layout and
+      // The same diagram as plain boxes joined by curved arrows ("view": "boxes" | "swimlanes", the Boxes toggle; a diagram with fewer than two lanes opens in Boxes): only a layout and
       // shape change — it renders through the standard .flow-node, #connector-svg, #edge-labels-group, hover highlights,
       // notes and bars. Its own light layout and router (engine.js: layoutBoxes, routeBoxes, boxSize) keep n.bx / n.by
       // separate from the swimlane x / y, so switching back restores the swimlane positions exactly.
-      const isBoxes = () => chartData.view === 'boxes';
+      const isBoxes = () => flowView(chartData) === 'boxes';
       let boxGeo = null;   // the last routeBoxes result
       let boxOrigin = null, boxKeepOrigin = false;   // where the boxes' world sits on the page (see prepareBoxes)
 
@@ -439,7 +439,8 @@
       if (btnView) btnView.addEventListener('click', () => {
         selectedEdgeId = null;
         withMotion(() => {
-          if (isBoxes()) { delete chartData.view; ensureSwimlanePositions(); } else chartData.view = 'boxes';
+          chartData.view = isBoxes() ? 'swimlanes' : 'boxes';
+          if (!isBoxes()) ensureSwimlanePositions();
           render();
           updateStatus(true);
         }, { duration: BIG_MS });
@@ -4354,6 +4355,7 @@
         delete d.layout;
         slotColors(d, 'lanes');
         const lanes = d.lanes || [], nodes = d.nodes || [], kids = d.children || {};
+        if (d.view === flowView({ lanes })) delete d.view;   // the view the lane count already implies needs no key (a saved page equals the generated one)
         // Flow order: x runs along the flow in both directions (the engine has ranked the steps already)
         flowSort(nodes, lanes.map(l => l.id));
         Object.values(kids).forEach(c => flowSort(c.nodes || [], c.laneOrder || []));
@@ -4381,6 +4383,7 @@
 
       function fromDisk(data) {
         const d = JSON.parse(JSON.stringify(data));
+        if (!d.view) d.view = flowView(d);   // a file that never chose a view opens in Boxes when it has fewer than two lanes; the choice then holds while lanes are added or removed
         const layout = d.layout || {};
         delete d.layout;
         [...(d.lanes || []), ...(d.nodes || []), ...Object.values(d.children || {}).flatMap(c => c.nodes || [])].forEach(o => Object.assign(o, layout[o.id] || {}));

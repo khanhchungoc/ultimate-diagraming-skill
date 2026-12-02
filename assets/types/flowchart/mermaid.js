@@ -83,7 +83,7 @@ function fromMermaidAst(ast) {
     else if (d.key === 'laneOrder') dir.laneOrder = d.args;
     else if (d.key === 'schemaVersion') dir.schemaVersion = Number(d.args);
     else if (d.key === 'swimlanes') dir.swimlanes = d.args !== 'false';
-    else if (d.key === 'view') dir.view = d.args.trim() === 'boxes' ? 'boxes' : null;   // `%% @view boxes`: open as plain boxes
+    else if (d.key === 'view') dir.view = ['boxes', 'swimlanes'].includes(d.args.trim()) ? d.args.trim() : null;   // `%% @view boxes|swimlanes`: open in that view
     else if (d.key === 'color') first.split(',').forEach((id) => { dir.colors[id] = rest; });   // a lane colour that is not a palette slot
     else if (d.key === 'type') { /* the use case switch; nothing to do here */ } else if (d.key === 'icon') first.split(',').forEach((id) => { dir.icons[id] = rest; });
     else if (first && first.split(',').every((id) => nodeIds.has(id) || sgById.has(id))) dir.extras.push({ key: d.key, ids: first.split(','), value: rest });
@@ -299,7 +299,7 @@ function toMermaid(data, opts) {
   if (data.showNotes) dirs.push('%% @showNotes');
   if (data.laneOrder) dirs.push('%% @laneOrder ' + data.laneOrder);
   if (data.swimlanes === false && lanes.length) dirs.push('%% @swimlanes false');
-  if (data.view === 'boxes') dirs.push('%% @view boxes');
+  if (data.view) dirs.push('%% @view ' + data.view);
   lanes.forEach((l) => { if (l.color != null && !/^[1-8]$/.test(String(l.color))) dirs.push(`%% @color ${sid('l', l.id)} ${l.color}`); });
   lanes.forEach((l) => { if (l.icon) dirs.push(`%% @icon ${sid('l', l.id)} ${l.icon}`); });
   const extras = (o, id) => Object.keys(o).forEach((k) => {
