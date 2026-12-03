@@ -718,7 +718,10 @@ sys.stdout.write(f.format_json(out))`;
       (await t.ev(`document.querySelectorAll(${JSON.stringify(sel)}).length`)) === n0 && !(await t.ev(`!!document.querySelector('[contenteditable="true"]')`))
       && !/unsaved/i.test(await t.ev(`document.getElementById('save-status').textContent`)) && t.errors.length === 0, t.errors.join(' | '));
   }
-  t.check('?present: no ports, no dock, no search of editing', (await count('.port')) === 0 && !(await t.ev(`getComputedStyle(document.querySelector('.toolbar-center')).display !== 'none'`)) && (await count('.note-add')) === 0);
+  t.check('?present: no ports, no editing controls, no search, Display options stays',
+    (await count('.port')) === 0
+    && (await t.ev(`[...document.querySelectorAll('.toolbar-center > *')].filter(e => e.getClientRects().length).map(e => e.id).join(',')`)) === 'display-wrap'
+    && (await count('.note-add')) === 0);
   await t.clickOn(item('clerk'));
   t.check('?present: a click on an actor still lights what it can reach, with no action bar', (await dimmed()).includes('browse') && !(await dimmed()).includes('pick') && !(await present('.uc-actionbar')));
   await t.clickOn(item('pick'), { count: 2 });
