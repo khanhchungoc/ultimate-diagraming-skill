@@ -1143,18 +1143,48 @@ try {
 
     // -- the Notes switch: hide and show, as a morph (ghost must not stretch vertically across a group frame)
     const preMaxCardH = await t.ev(`Math.max(...[...document.querySelectorAll('.note[data-note-id]')].map((c) => c.getBoundingClientRect().height))`);
+    await t.ev(`(() => {
+      window.__noteMorphProbe = { active: 0, maxGhostH: 0 };
+      const sample = () => {
+        const gs = [...document.querySelectorAll('#motion-ghost-layer .note')].map((g) => g.getBoundingClientRect().height);
+        const active = ${WAAPI} + ${GHOSTS};
+        if (active > window.__noteMorphProbe.active) window.__noteMorphProbe.active = active;
+        if (gs.length) window.__noteMorphProbe.maxGhostH = Math.max(window.__noteMorphProbe.maxGhostH, ...gs);
+      };
+      const layer = document.getElementById('motion-ghost-layer') || document.body;
+      window.__noteMorphObs = new MutationObserver(sample);
+      window.__noteMorphObs.observe(layer, { childList: true, subtree: true });
+      window.__noteMorphRaf = () => { sample(); if (window.__noteMorphObs) requestAnimationFrame(window.__noteMorphRaf); };
+      requestAnimationFrame(window.__noteMorphRaf);
+    })()`);
     await t.clickOn('#btn-notes');
     const midOffInfo = await t.ev(`(() => {
       const gs = [...document.querySelectorAll('#motion-ghost-layer .note')].map((g) => g.getBoundingClientRect().height);
-      return { active: ${WAAPI} + ${GHOSTS}, maxGhostH: gs.length ? Math.max(...gs) : 0 };
+      const active = Math.max(window.__noteMorphProbe.active, ${WAAPI} + ${GHOSTS});
+      const maxGhostH = Math.max(window.__noteMorphProbe.maxGhostH, gs.length ? Math.max(...gs) : 0);
+      if (window.__noteMorphObs) { window.__noteMorphObs.disconnect(); window.__noteMorphObs = null; }
+      return { active, maxGhostH };
     })()`);
     const midOff = midOffInfo.active;
     await sleep(500); await t.settle(1500);
     t.check('hiding folds the cards (an animation or a ghost runs, without stretching across a frame), then nothing is left running',
       midOff > 0 && midOffInfo.maxGhostH <= preMaxCardH * 1.25 && (await t.ev(WAAPI)) === 0 && (await t.ev(GHOSTS)) === 0, J({ midOffInfo, preMaxCardH }));
     t.check('the Notes switch hides every card (aria-checked false, the count stays)', (await count('.note[data-note-id]')) === 0 && (await sw()).on === 'false' && (await sw()).count === '2' && !(await saved()).showNotes);
+    await t.ev(`(() => {
+      window.__noteShowPeak = 0;
+      const tick = () => {
+        window.__noteShowPeak = Math.max(window.__noteShowPeak, ${WAAPI});
+        if (window.__noteShowRun) requestAnimationFrame(tick);
+      };
+      window.__noteShowRun = true;
+      requestAnimationFrame(tick);
+    })()`);
     await t.clickOn('#btn-notes');
-    const midOn = await t.ev(WAAPI);
+    const midOn = await t.ev(`(() => {
+      const peak = Math.max(window.__noteShowPeak, ${WAAPI});
+      window.__noteShowRun = false;
+      return peak;
+    })()`);
     await sleep(500); await t.settle(1500);
     t.check('the switch shows them again, growing out of their targets (animation runs), nothing left running', (await ids()) === 'n1,n2' && midOn > 0 && (await t.ev(WAAPI)) === 0 && (await saved()).showNotes === true, `${midOn}`);
     await undo();
@@ -1332,7 +1362,7 @@ print('SAME' if a == b else 'DIFF\\n' + '\\n'.join(difflib.unified_diff(a.splitl
 
     // -- present: read only
     await freshPage(notedPage, '?present');
-    t.check('?present shows the cards from the file, no Notes switch on the dock', (await count('.note[data-note-id]')) === 2 && !(await t.ev(`(() => { const b = document.getElementById('btn-notes'); const r = b.getBoundingClientRect(); return r.width > 0 && getComputedStyle(b).display !== 'none'; })()`)));
+    t.check('?present shows the cards from the file and keeps Notes switch inside Display options', (await count('.note[data-note-id]')) === 2 && (await t.ev(`(() => { const b = document.getElementById('btn-notes'); return !!b && !!b.closest('#display-wrap') && getComputedStyle(document.getElementById('display-wrap')).display !== 'none'; })()`)));
     const pp = await t.at('.note[data-note-id="n1"] .note-text');
     await t.click(pp.x, pp.y, { count: 2 });
     await sleep(250);
