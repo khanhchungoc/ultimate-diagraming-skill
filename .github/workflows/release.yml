@@ -119,6 +119,24 @@ jobs:
       - name: Publish to npm
         if: steps.v.outputs.skip != 'true'
         run: npm publish --provenance --access public
+      - name: Notify ultimate-spec-workspace to sync
+        if: steps.v.outputs.skip != 'true'
+        env:
+          DISPATCH_TOKEN: ${{ secrets.SPEC_WORKSPACE_DISPATCH_TOKEN }}
+          VERSION: ${{ steps.v.outputs.version }}
+        run: |
+          if [ -z "$DISPATCH_TOKEN" ]; then
+            echo "SPEC_WORKSPACE_DISPATCH_TOKEN secret not set; skipping instant dispatch (6-hour cron fallback will pick up v${VERSION})."
+            exit 0
+          fi
+          # Wait briefly so the new npm version is visible to npm install before the downstream sync starts.
+          sleep 15
+          curl -fsSL -X POST \
+            -H "Accept: application/vnd.github+json" \
+            -H "Authorization: Bearer ${DISPATCH_TOKEN}" \
+            -H "X-GitHub-Api-Version: 2022-11-28" \
+            "https://api.github.com/repos/khanhchungoc/ultimate-spec-workspace/dispatches" \
+            -d "{\"event_type\":\"ultimate-diagram-release\",\"client_payload\":{\"version\":\"${VERSION}\"}}"
       - name: Sync release commit back to stg
         if: steps.v.outputs.skip != 'true'
         run: |
