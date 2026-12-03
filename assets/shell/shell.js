@@ -1875,8 +1875,9 @@
         if (canAnim) motion.cancelAll();
         if (on && canAnim) {
           if (hdr) motion.ghostExit(hdr, { duration: 220, easing: 'curve-inout', transform: 'translateY(calc(-100% - 20px))', opacity: 1, skipChild: (el) => el.id === 'btn-present' });
-          if (dockCenter) motion.ghostExit(dockCenter, { duration: 220, easing: 'curve-inout', transform: 'translateY(calc(100% + 24px))', opacity: 1 });
+          if (dockCenter && !dockCenter.querySelector('#display-wrap')) motion.ghostExit(dockCenter, { duration: 220, easing: 'curve-inout', transform: 'translateY(calc(100% + 24px))', opacity: 1 });
         }
+        const dockRect = canAnim && dockCenter && dockCenter.querySelector('#display-wrap') ? dockCenter.getBoundingClientRect() : null;
         if (on) {
           plugin.cancelInteraction(); plugin.clearSelection();
           setHelpOpen(false, false);
@@ -1896,10 +1897,11 @@
         } else if (plugin.render && chartData) plugin.render();   // a plugin draws its editing handles at render
         if (canAnim) {
           if (presentRect) motion.ghostMorph(presentRect, btnPresent, 220, 'curve-inout');
+          if (dockRect && dockCenter && getComputedStyle(dockCenter).display !== 'none') motion.morphRect(dockRect, dockCenter, { duration: 220, easing: 'curve-inout' });
           if (!on) {
             const eas = motion.curve('curve-inout');
             if (hdr) hdr.querySelectorAll('.toolbar-left, .toolbar-right > :not(#btn-present)').forEach((el) => motion.anim(el, [{ transform: 'translateY(-64px)' }, { transform: 'none' }], { duration: 220, easing: eas }));
-            if (dockCenter) motion.anim(dockCenter, [{ transform: 'translateY(calc(100% + 24px))' }, { transform: 'none' }], { duration: 220, easing: eas });
+            if (dockCenter && !dockRect) motion.anim(dockCenter, [{ transform: 'translateY(calc(100% + 24px))' }, { transform: 'none' }], { duration: 220, easing: eas });
           }
           fitView(true);
         }

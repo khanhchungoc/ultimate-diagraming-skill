@@ -2143,6 +2143,7 @@
     .gantt-root[data-mode="table"] #gantt-table-view {
       display: flex;
     }
+    body.presentation[data-gantt-mode="table"] .toolbar-center,
     body[data-gantt-mode="table"] .toolbar-zoom,
     body[data-gantt-mode="table"] #display-wrap,
     body[data-gantt-mode="table"] #btn-today,
