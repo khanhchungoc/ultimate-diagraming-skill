@@ -710,7 +710,25 @@ try {
   // 10. ?present hides editing chrome
   await t.section('present-saved', async () => {
   await t.open(laid, '?present');
-  t.check('?present hides Save and toolbar', await t.ev(`document.body.classList.contains('presentation') && getComputedStyle(document.getElementById('btn-save')).display === 'none' && getComputedStyle(document.querySelector('.toolbar-center')).display === 'none'`));
+  const presCheck = await t.ev(`(() => {
+    const presBg = getComputedStyle(document.getElementById('btn-present')).backgroundColor;
+    const fit = document.getElementById('btn-zoom-reset');
+    const disp = document.getElementById('btn-display');
+    const alpha = (c) => { const m = c.match(/rgba?\\([^)]+\\)/); if (!m) return 1; const parts = c.replace(/^rgba?\\(|\\)$/g, '').split(/[,/]/).map(s => s.trim()); return parts.length === 4 ? parseFloat(parts[3]) : 1; };
+    return {
+      isPres: document.body.classList.contains('presentation'),
+      saveHidden: getComputedStyle(document.getElementById('btn-save')).display === 'none',
+      addHidden: document.getElementById('btn-add-shape').getBoundingClientRect().width === 0,
+      dispW: disp ? Math.round(disp.getBoundingClientRect().width) : 0,
+      fitText: fit ? fit.textContent.trim() : '',
+      fitSvg: fit ? !!fit.querySelector('svg') : false,
+      presBg,
+      presAlpha: alpha(presBg),
+    };
+  })()`);
+  t.check('?present hides Save and editing controls, keeps Display options, and uses opaque Present button + text Fit label',
+    presCheck.isPres && presCheck.saveHidden && presCheck.addHidden && presCheck.dispW > 0 && presCheck.fitText === 'Fit' && !presCheck.fitSvg && presCheck.presAlpha === 1,
+    JSON.stringify(presCheck));
   t.check('?present starts with the Present button pressed', await t.ev(`document.getElementById('btn-present').getAttribute('aria-pressed') === 'true'`));
 
   // 10a. Top floating corner pills: full-bleed viewport, labeled Present and Save, icon-only tools, progressive tablet/phone compaction
@@ -794,8 +812,23 @@ try {
   const gotToast = await t.ev(`/Esc or the Present button/.test((document.querySelector('.toast') || {}).textContent || '')`);
   t.check('Present button turns presentation on in place, aria-pressed follows, a hint toast shows',
     await t.ev(isPres) && await t.ev(prsd) === 'true' && gotToast && chromeBefore > 4, `chromeBefore=${chromeBefore}`);
-  t.check('in presentation only Present and the zoom dock (Fit button) are visible',
-    await t.ev(`JSON.stringify(${visChrome}.filter(c => c !== 'toolbar-zoom'))`) === JSON.stringify(['btn-present', 'btn-zoom-reset']) && await t.ev(`getComputedStyle(document.getElementById('btn-present')).display !== 'none' && document.getElementById('btn-present').getBoundingClientRect().top < 56`));
+  t.check('in presentation only Present, Display options, and the zoom dock (Fit button) are visible',
+    await t.ev(`JSON.stringify(${visChrome}.filter(c => c !== 'toolbar-zoom' && c !== 'toolbar-center'))`) === JSON.stringify(['btn-present', 'btn-zoom-reset'])
+    && await t.ev(`[...document.querySelectorAll('.toolbar-center > *')].filter(e => e.getClientRects().length).map(e => e.id).join(',')`) === 'display-wrap'
+    && await t.ev(`getComputedStyle(document.getElementById('btn-present')).display !== 'none' && document.getElementById('btn-present').getBoundingClientRect().top < 56`));
+  await t.send('Emulation.setDeviceMetricsOverride', { width: 480, height: 800, deviceScaleFactor: 1, mobile: false });
+  await sleep(60);
+  t.check('narrow screen in presentation keeps Display options centered at the bottom beside Fit',
+    await t.ev(`(() => {
+      const tc = document.querySelector('.toolbar-center').getBoundingClientRect();
+      const tz = document.querySelector('.toolbar-zoom').getBoundingClientRect();
+      const fit = document.getElementById('btn-zoom-reset');
+      return tc.width > 0 && Math.abs((tc.left + tc.right) / 2 - window.innerWidth / 2) <= 2
+        && Math.abs(tc.bottom - tz.bottom) <= 4 && tc.left >= tz.right
+        && fit.textContent.trim() === 'Fit';
+    })()`));
+  await t.send('Emulation.clearDeviceMetricsOverride');
+  await sleep(40);
   const nodeX = `Math.round(document.querySelector('.flow-node').getBoundingClientRect().left)`;
   const nodeCount2 = await t.ev(`document.querySelectorAll('.flow-node').length`);
   const posBefore = await t.ev(positions), x0 = await t.ev(nodeX);

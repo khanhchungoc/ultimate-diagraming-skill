@@ -388,8 +388,7 @@
     .uc-help-line svg .h { fill: var(--bg-panel); stroke: var(--text-soft); stroke-width: var(--ring-md); }
 
 
-    /* Presentation mode (?present): read-only, no editing chrome */
-    body.presentation .toolbar-center,
+    /* Presentation mode (?present): read-only, no editing chrome. Display options stay visible in .toolbar-center. */
     body.presentation .toolbar-left,
     body.presentation .menu-wrap,
     body.presentation #btn-help,
@@ -403,13 +402,28 @@
     body.presentation #btn-theme,
     body.presentation #search-bar,
     body.presentation #help-drawer { display: none !important; }
-    /* The top pills collapse to nothing; only the Present button stays, pinned to the top-right corner. */
+    body.presentation .toolbar-center > :not(#display-wrap):not([data-level]) { display: none !important; }
+    body.presentation .toolbar-center:not(:has(> #display-wrap)) { display: none !important; }
+    /* The top pills collapse to nothing; only the Present button stays, pinned to the top-right corner with a solid surface. */
     body.presentation header { height: 0; top: calc(16px + env(safe-area-inset-top, 0px)); right: calc(20px + env(safe-area-inset-right, 0px)); left: auto; justify-content: flex-end; }
     body.presentation .toolbar-right { min-height: 0; padding: 0; border: 0; box-shadow: none; background: none; backdrop-filter: none; -webkit-backdrop-filter: none; }
-    body.presentation #btn-present { position: fixed; top: calc(16px + env(safe-area-inset-top, 0px)); right: calc(20px + env(safe-area-inset-right, 0px)); z-index: 101; box-shadow: var(--shadow-md); }
+    body.presentation #btn-present {
+      position: fixed;
+      top: calc(16px + env(safe-area-inset-top, 0px));
+      right: calc(20px + env(safe-area-inset-right, 0px));
+      z-index: 101;
+      background: var(--bg-panel);
+      border-color: var(--border-color);
+      box-shadow: var(--shadow-md);
+    }
+    body.presentation #btn-present:hover,
+    body.presentation #btn-present:focus-visible {
+      background: var(--bg-hover);
+      border-color: var(--border-dark);
+    }
     /* Capture mode (?capture, used for screenshots): diagram only, edge to edge */
     body.capture header,
-    body.capture .toolbar-zoom { display: none; }
+    body.capture .dock-area { display: none !important; }
 
     /* Tablet portrait and narrow screens: tuck secondary tools into More (...) so the title and Save stay readable */
     @media (max-width: 900px) {

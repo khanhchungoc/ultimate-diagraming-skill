@@ -214,9 +214,9 @@
     }
     .c4-input:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
 
-    /* ?present: the shell hides the whole dock; the Level and Steps controls stay, nothing else of it does; ?capture hides the dock completely */
+    /* ?present: the shell keeps #display-wrap in .toolbar-center; C4 also keeps the Level control */
     body.presentation:not(.capture) .dock-area .toolbar-center { display: flex !important; }
-    body.presentation:not(.capture) .dock-area .toolbar-center > :not([data-level]):not([data-steps]) { display: none !important; }
+    body.presentation:not(.capture) .dock-area .toolbar-center > :not([data-level]):not(#display-wrap) { display: none !important; }
 
     /* Notes: the shared card, leader and badge live in components/note.css; here only C4-specific tag positioning */
     #c4-notes .note { cursor: default; }

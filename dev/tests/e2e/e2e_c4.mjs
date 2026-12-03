@@ -1376,7 +1376,10 @@ print('SAME' if a == b else 'DIFF\\n' + '\\n'.join(difflib.unified_diff(a.splitl
     await t.click(p.x, p.y, { count: 2 });
     await sleep(200);
     t.check('?present: double-click does not rename', (await editing()) === null);
-    t.check('?present: the Level control is on screen', await (async () => (await t.ev(`(() => { const b = document.getElementById('btn-level'); const r = b.getBoundingClientRect(); return r.width > 0 && getComputedStyle(b).visibility !== 'hidden' && !!document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)?.closest('#btn-level'); })()`)))(), 'the Level picker is hidden (the shell hides .toolbar-center in present mode)');
+    t.check('?present: the Level and Display controls are on screen', await (async () => (await t.ev(`(() => {
+      const ok = (id) => { const b = document.getElementById(id); if (!b) return false; const r = b.getBoundingClientRect(); return r.width > 0 && getComputedStyle(b).visibility !== 'hidden' && !!document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)?.closest('#' + id); };
+      return ok('btn-level') && ok('btn-display');
+    })()`)))(), 'the Level or Display picker is hidden in present mode');
     await pickLevel(1);
     t.check('?present: Level 1 collapses the group', (await count(A.tile)) === 1);
     await pickLevel(2);
