@@ -995,7 +995,8 @@ sys.stdout.write(format_json(out))`;
     await sleep(80);
     return t.ev(`[...document.querySelectorAll('.port:not(.port-end)')].some((p) => { const c = getComputedStyle(p); return c.display !== 'none' && c.pointerEvents !== 'none'; })`);
   })();
-  t.check('?present: no ports, handles, + chips or dock', !portHover && (await t.ev(`getComputedStyle(document.querySelector('.toolbar-center')).display`)) === 'none'
+  t.check('?present: no ports, handles, + chips or editing controls; Display options stays', !portHover
+    && (await t.ev(`[...document.querySelectorAll('.toolbar-center > *')].filter(e => e.getClientRects().length).map(e => e.id).join(',')`)) === 'display-wrap'
     && (await count('.note-add')) === 0);
   await t.clickOn(head('order'), { count: 2 });
   t.check('?present: a double-click edits nothing', (await editing()) === null && (await count('.erd-actionbar')) === 0 && (await count('.port-end')) === 0);

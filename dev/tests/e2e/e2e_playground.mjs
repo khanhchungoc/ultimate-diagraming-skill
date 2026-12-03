@@ -76,7 +76,7 @@ const flowchartStarterNodes = JSON.parse(readFileSync(join(root, 'dev', 'playgro
 // c4 and gantt are in the menu alongside the four types checked in the loop below
 const menuIds = [...ids, 'c4', 'gantt'];
 // The first Mermaid line that is not front matter or a %% comment
-const headLine = (text) => text.replace(/^---[\s\S]*?\n---\n/, '').split('\n').find((l) => l.trim() && !l.startsWith('%%')) || '';
+const headLine = (text) => text.replace(/\r\n/g, '\n').replace(/^---[\s\S]*?\n---\n/, '').split('\n').find((l) => l.trim() && !l.startsWith('%%')) || '';
 
 const dlDir = mkdtempSync(join(tmpdir(), 'pg_dl_'));
 let t;

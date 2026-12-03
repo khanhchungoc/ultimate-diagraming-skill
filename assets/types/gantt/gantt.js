@@ -1990,6 +1990,7 @@
       return;
     }
     const isInView = nextMode === 'in-view';
+    if (isInView && inViewHintEl) inViewHintEl.hidden = true;
     const oldRects = (opts.animate !== false && motion.enabled())
       ? captureLayoutRects({ captureExits: isInView })
       : null;
