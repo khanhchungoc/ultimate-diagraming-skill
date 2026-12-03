@@ -974,14 +974,22 @@ try {
       tl.scrollTop = 0;
       tl.scrollLeft = 200;
     })()`);
-    await sleep(noAnim ? 30 : 80);
+    await cdp.waitFor(`(() => {
+      const tl = document.getElementById('gantt-timeline'), tr = tl?.getBoundingClientRect();
+      return !!tr && [...document.querySelectorAll('#gantt-offscreen .gantt-offscreen-pill:not(.is-dep)')].some((p) => {
+        const r = p.getBoundingClientRect();
+        return r.left < tr.right && r.right > tr.left && r.top < tr.bottom && r.bottom > tr.top;
+      });
+    })()`, { timeout: 2000 });
     const pillBefore = await cdp.ev(`(() => {
-      const pill = document.querySelector('#gantt-offscreen .gantt-offscreen-pill');
-      return { count: document.querySelectorAll('#gantt-offscreen .gantt-offscreen-pill').length, hasPill: !!pill, scrollLeft: document.getElementById('gantt-timeline').scrollLeft };
+      const tl = document.getElementById('gantt-timeline'), tr = tl?.getBoundingClientRect();
+      const pills = [...document.querySelectorAll('#gantt-offscreen .gantt-offscreen-pill:not(.is-dep)')];
+      const pill = pills.find((p) => { const r = p.getBoundingClientRect(); return r.left < tr.right && r.right > tr.left && r.top < tr.bottom && r.bottom > tr.top; });
+      return { count: pills.length, id: pill?.dataset.itemId || '', hasPill: !!pill, scrollLeft: tl.scrollLeft };
     })()`);
     cdp.check('big-plan: off-screen jump pills render for bars outside viewport', pillBefore.count > 0, JSON.stringify(pillBefore));
     if (pillBefore.hasPill) {
-      await cdp.clickOn('#gantt-offscreen .gantt-offscreen-pill');
+      await cdp.clickOn(`#gantt-offscreen .gantt-offscreen-pill[data-item-id="${pillBefore.id}"]`);
       await sleep(noAnim ? 40 : 120);
       const pillAfterLeft = await cdp.ev(`document.getElementById('gantt-timeline').scrollLeft`);
       cdp.check('big-plan: clicking off-screen jump pill scrolls timeline horizontally', pillAfterLeft !== pillBefore.scrollLeft, `${pillBefore.scrollLeft}->${pillAfterLeft}`);
