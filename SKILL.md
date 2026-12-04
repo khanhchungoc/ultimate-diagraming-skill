@@ -102,6 +102,7 @@ Use when the user saved edits in the browser, or asks to change a diagram that a
 
 Only when creating or updating a diagram linked with or alongside another HTML page, claude.ai Artifact, or `.md` file:
 - **HTML page or Artifact** (present mode by default): read [references/embedding.md](references/embedding.md).
+- **Host app (sandboxed iframe, Save through the parent)**: [references/host-contract.md](references/host-contract.md).
 - **Markdown (`.md`) file**: after creating or updating the diagram, ask once whether to embed it as a **static PNG image** or a **Mermaid block**:
   - **Static PNG** (recommended for `usecase`, `c4`, or to preserve exact layout, swimlanes, icons, and styling): run `python "<skill-dir>/scripts/render_screenshot.py" --input <target.html> --output <target.png> --no-report` and insert `![<title>](<relative-path-to-png>)` into the `.md` file. Works in VS Code, Kiro, Cursor, Antigravity, and GitHub.
   - **Mermaid block** (standard `flowchart`, `sequenceDiagram`, `erDiagram`, `gantt` only — not `usecase` or `c4`): run `python "<skill-dir>/scripts/layout_engine.py" --extract <target.html>` and insert a ` ```mermaid ` fenced block into the `.md` file.
