@@ -935,6 +935,13 @@
       let storedName = '';   // the file a stored handle from an earlier visit points at (Save writes there once allowed)
       let downloadToldOnce = false;
       let hasUnsavedChanges = false;
+      // Host contract v1 (references/host-contract.md): a host app that embeds this page in a sandboxed iframe says hello.
+      // null: a plain page; 'html' | 'mermaid': hosted, Save and dirty state go through postMessage.
+      let hostMode = null;
+      let hostSource = '';        // html mode: the file text on disk, the base of every hosted Save
+      let hostPending = null;     // the Save the host has not answered yet: { snapshot, html }
+      let hostSaveTimer = 0;
+      let hostLastDirty = null;
 
       // Undo / redo history: JSON snapshots of chartData, taken at each committed edit
       const HISTORY_LIMIT = 100;
@@ -1948,6 +1955,11 @@
         }
         if (artifactMode === 'publish' && !unsaved) {
           setStatusBadgeText("Saved to artifact", "badge badge-status saved");
+          return;
+        }
+        if (hostMode) {
+          hostPostDirty(unsaved);
+          setStatusBadgeText(unsaved ? "Unsaved changes" : everSaved ? "Saved" : "Ready", unsaved ? "badge badge-status unsaved" : everSaved ? "badge badge-status saved" : "badge badge-status", '');
           return;
         }
         // Name the file Save writes to: the one chosen this visit, else the one remembered from an earlier visit
@@ -4563,6 +4575,7 @@
       }
 
       async function saveToFile() {
+        if (hostSaveMode()) return hostedSave();
         const downloadDirect = async () => {
           try {
             await deliverFile(exportFileName('html'), new Blob([await buildExportHtmlFile()], { type: 'text/html' }));
@@ -4624,6 +4637,111 @@
       }
 
       btnSave.addEventListener('click', saveToFile);
+
+      // --- HOST CONTRACT v1 (public API, references/host-contract.md) ---
+      // Messages are accepted from the parent frame only. A hello starts hosted mode; the page then never touches files.
+      const hostPost = (msg) => { try { window.parent.postMessage(msg, '*'); } catch (_) {} };
+      function hostPostDirty(dirty) {
+        if (hostLastDirty === dirty) return;
+        hostLastDirty = dirty;
+        hostPost({ type: 'diagram-dirty', dirty });
+      }
+      // The old `sb-mermaid-host` meta (no hello) keeps its one-release behaviour: Mermaid out, marked clean at once.
+      const legacyMermaidHost = () => !hostMode && window.parent !== window && !!document.querySelector('meta[name="sb-mermaid-host"]');
+      const hostSaveMode = () => hostMode || (legacyMermaidHost() && typeof plugin.toMermaid === 'function' ? 'legacy' : null);
+      const mermaidText = () => plugin.toMermaid(mermaidData(), { palette: SWATCHES.map((w) => w.hex), stock: true });
+
+      function hostMarkSaved(snapshot) {
+        savedJson = snapshot;
+        everSaved = true;
+        updateStatus(false);
+        motion.pulseEl(btnSave.querySelector('svg'));
+        if (JSON.stringify(chartData) !== snapshot) updateStatus(true);   // edited while the host was writing
+      }
+
+      function hostedSave() {
+        const mode = hostSaveMode();
+        let msg;
+        try {
+          if (mode === 'html') {
+            if (!hostSource) throw new Error('the host sent no file text');
+            msg = { type: 'save-html-diagram', html: buildSavedHtml(hostSource) };   // the file text, never the live page
+          } else {
+            if (typeof plugin.toMermaid !== 'function') throw new Error('this diagram type has no Mermaid export');
+            msg = { type: 'save-mermaid-diagram', mermaid: mermaidText() };
+          }
+        } catch (err) { showToast('Save failed: ' + (err && err.message || err)); return; }
+        const snapshot = JSON.stringify(chartData);
+        window.parent.postMessage(msg, '*');
+        if (mode === 'legacy') { hostMarkSaved(snapshot); return; }
+        hostPending = { snapshot, html: msg.html };
+        clearTimeout(hostSaveTimer);
+        hostSaveTimer = setTimeout(() => { hostSaveTimer = 0; showToast('Save did not complete'); }, 15000);
+      }
+
+      // The item under a point (CSS px in this frame), found through the type's own searchItems() list: { id: 'kind:itemId', text, el }.
+      // The element stack first (what the pointer would hit); then the boxes, for frames that let clicks through (a use-case system boundary).
+      function hostItemAt(x, y) {
+        if (!plugin || typeof plugin.searchItems !== 'function') return null;
+        const items = plugin.searchItems().filter((it) => it.el);
+        const area = (it) => { const r = it.el.getBoundingClientRect(); return r.width * r.height; };
+        const smallest = (list) => list.reduce((a, b) => (area(b) < area(a) ? b : a));
+        let found = null;
+        for (const hit of document.elementsFromPoint(x, y)) {
+          const list = items.filter((it) => it.el.contains(hit));
+          if (list.length) { found = smallest(list); break; }
+        }
+        if (!found) {
+          const list = items.filter((it) => { const r = it.el.getBoundingClientRect(); return r.width > 0 && x >= r.left && x <= r.right && y >= r.top && y <= r.bottom; });
+          if (list.length) found = smallest(list);
+        }
+        if (!found) return null;
+        const i = found.id.indexOf(':');
+        return { kind: found.id.slice(0, i), itemId: found.id.slice(i + 1), label: String(found.text).replace(/\s+/g, ' ').trim() };
+      }
+
+      if (window.parent !== window) {
+        window.addEventListener('message', (event) => {
+          const msg = event && event.data;
+          if (event.source !== window.parent || !msg || typeof msg !== 'object') return;
+          const type = msg.type;
+          if (type === 'diagram-host-hello') {
+            if (claudeHost || playground || (msg.mode !== 'html' && msg.mode !== 'mermaid')) return;
+            hostMode = msg.mode;
+            hostSource = hostMode === 'html' && typeof msg.source === 'string' ? msg.source : '';
+            hostPost({ type: 'diagram-host-ready', version: 1, mode: hostMode });
+            hostLastDirty = null;
+            setStatusBadge(hasUnsavedChanges);
+          } else if (type === 'export-png' || type === 'set-theme') {
+            if (!hostMode && !legacyMermaidHost()) return;
+            if (type === 'export-png') {
+              const btn = document.querySelector('[data-export="png"]');
+              if (btn) btn.click();
+            } else if (msg.theme === 'light' || msg.theme === 'dark') {
+              applyTheme(msg.theme, false, false);
+            }
+          } else if (!hostMode) {
+            return;
+          } else if (type === 'diagram-save-request') {
+            saveToFile();
+          } else if (type === 'save-confirmed') {
+            if (!hostPending) return;
+            const { snapshot, html } = hostPending;
+            hostPending = null;
+            clearTimeout(hostSaveTimer);
+            if (html) hostSource = html;   // buildSavedHtml already put this data into #diagram-data
+            hostMarkSaved(snapshot);
+          } else if (type === 'save-failed') {
+            hostPending = null;
+            clearTimeout(hostSaveTimer);
+            showToast(typeof msg.message === 'string' && msg.message ? msg.message : 'Save failed');
+          } else if (type === 'diagram-pick-at') {
+            let item = null;
+            try { item = hostItemAt(Number(msg.x), Number(msg.y)); } catch (_) { item = null; }
+            hostPost({ type: 'diagram-item-picked', id: msg.id, item });
+          }
+        });
+      }
       // A file opened from disk that was saved before: show which file Save writes to
       if (!claudeHost && location.protocol === 'file:' && canPickSaveFile()) {
         readStoredHandle().then((h) => {
