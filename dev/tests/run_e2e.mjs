@@ -185,6 +185,7 @@ const TESTS = [
   { id: 'search:sequence', file: 'e2e_search.mjs',          types: ['sequence', 'shell'],       weight: 15,  fixtures: ['seq_checkout'], args: (f) => ['--page', f.seq_checkout, '--type', 'sequence'] },
   { id: 'search:erd',      file: 'e2e_search.mjs',          types: ['erd', 'shell'],            weight: 15,  fixtures: ['erd_example'], args: (f) => ['--page', f.erd_example, '--type', 'erd'] },
   { id: 'search:usecase',  file: 'e2e_search.mjs',          types: ['usecase', 'shell'],        weight: 15,  fixtures: ['uc_example'], args: (f) => ['--page', f.uc_example, '--type', 'usecase'] },
+  { id: 'host',            file: 'e2e_host.mjs',            types: ['cross', 'shell'],          weight: 20,  fixtures: ['fc_loan'], args: (f) => ['--page', f.fc_loan] },
   { id: 'playground',      file: 'e2e_playground.mjs',      types: ['cross', 'shell'],          weight: 30,  fixtures: [], args: () => [] },
 ];
 
