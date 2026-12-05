@@ -1397,7 +1397,7 @@
         const clsType = boxes ? (node.type === 'decision' ? 'decision' : 'box') : node.type;
         const dot = boxes ? boxDot(node) : isDot(node);
         nodeEl.className = `flow-node type-${clsType}` + (dot ? ' terminal-dot' : '')
-          + (selectedNodeIds.has(node.id) ? ' selected' : '') + (sub ? ' has-child' : '');
+          + (selectedNodeIds.has(node.id) ? ' selected' : '') + (sub ? ' has-child' : '') + (node.spec && Object.keys(node.spec).length ? ' has-spec' : '');
         placeNodeEl(nodeEl, node);
         if (boxes && boxGeo && boxGeo.boxes[node.id]) {
           const g = boxGeo.boxes[node.id];
@@ -2598,9 +2598,33 @@
         }, () => deleteLane(laneId));
       }
 
-      function selectNode(nodeId) {
+      const inspector = document.getElementById('flow-node-inspector');
+      const inspectorTitle = document.getElementById('flow-inspector-title');
+      const inspectorContent = document.getElementById('flow-inspector-content');
+      const inspectorClose = document.getElementById('flow-inspector-close');
+      const inspectorItems = (value) => Array.isArray(value) ? value : value == null || value === '' ? [] : [value];
+      const inspectorText = (value) => value && typeof value === 'object' ? (value.text || value.name || JSON.stringify(value)) : String(value ?? '');
+      const inspectorList = (value) => { const items = inspectorItems(value).filter(Boolean); return items.length ? `<ul class="flow-inspector-list">${items.map(x => `<li>${escapeHtml(inspectorText(x))}</li>`).join('')}</ul>` : '<span class="flow-inspector-empty">Not specified</span>'; };
+      function renderNodeInspector(node) {
+        if (!inspector || !node || isPresenting()) return;
+        const spec = node.spec || {};
+         const lane = chartData.lanes.find(l => l.id === node.laneId);
+         const incoming = chartData.edges.filter(e => e.to === node.id).map(e => e.label || nodeById(e.from)?.label || e.from);
+         const outgoing = chartData.edges.filter(e => e.from === node.id).map(e => e.label || nodeById(e.to)?.label || e.to);
+         const section = (title, body) => `<section class="flow-inspector-section"><h3>${title}</h3>${body}</section>`;
+         inspectorTitle.textContent = node.label || node.id;
+         const field = (name, value) => `<div class="flow-inspector-field"><dt>${name}</dt><dd>${value || 'Not specified'}</dd></div>`;
+         inspectorContent.innerHTML = section('Summary', `<dl class="flow-inspector-grid">${field('Type', node.type)}${field('Status', spec.status || node.status || node.state)}${field('Owner', spec.owner || node.owner)}${field('Lane', lane?.name || node.laneId)}</dl>`)
+           + section('Decision matrix', inspectorList(node.decisionMatrix || node.decision_matrix)) + section('Business rules', inspectorList(node.businessRules || node.business_rules || node.rules)) + section('Preconditions', inspectorList(node.preconditions)) + section('Postconditions', inspectorList(node.postconditions)) + section('Dependencies', inspectorList(node.dependencies || [...incoming, ...outgoing])) + section('Assumptions', inspectorList(node.assumptions)) + section('RAID', inspectorList(node.raid || node.raidItems)) + section('Questions and flags', inspectorList(node.questions || node.flags));
+         inspector.hidden = false; inspector.setAttribute('aria-hidden', 'false');
+       }
+       function closeNodeInspector() { if (inspector) { inspector.hidden = true; inspector.setAttribute('aria-hidden', 'true'); } }
+       inspectorClose?.addEventListener('click', closeNodeInspector);
+
+       function selectNode(nodeId) {
         const hadEdge = !!selectedEdgeId;
         selectedNodeId = nodeId;
+         renderNodeInspector(nodeById(nodeId));
         selectedNodeIds = new Set(nodeId ? [nodeId] : []);
         selectedEdgeId = null;
         selectedNoteId = null;

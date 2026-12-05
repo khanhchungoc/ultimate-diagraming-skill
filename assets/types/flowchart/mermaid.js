@@ -200,6 +200,10 @@ function fromMermaidAst(ast) {
     const target = nodes.find((n) => n.id === id) || lanes.find((l) => l.id === laneIdOf(id));
     if (target && !(x.key in target)) target[x.key] = x.value;
   }));
+  (ast.metadata || []).forEach((m) => {
+    const target = nodes.find((n) => n.id === m.id);
+    if (target && m.spec && typeof m.spec === 'object' && !Array.isArray(m.spec)) target.spec = m.spec;
+  });
 
   const edges = flow.map((e, i) => {
     const o = { id: 'e' + (i + 1), from: e.from, to: e.to, label: e.label };
@@ -394,6 +398,12 @@ function toMermaid(data, opts) {
   block(main);
   tail(main);
   main.kids.forEach((k) => { block(k); tail(k); });
+
+  // Metadata is comment-only so stock Mermaid ignores it. Use emitted IDs, which remain stable across import.
+  nodes.forEach((n) => {
+    if (!n.spec || typeof n.spec !== 'object' || Array.isArray(n.spec) || !Object.keys(n.spec).length) return;
+    out.push(`%% @node-spec ${sid('n', n.id)}`, '%% ' + JSON.stringify(n.spec));
+  });
 
   const slots = new Set();
   lanes.forEach((l) => {

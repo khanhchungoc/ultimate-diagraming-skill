@@ -1,3 +1,24 @@
+    .flow-node-inspector {
+      position: fixed; z-index: 120; top: 76px; right: 20px; bottom: 20px; width: min(380px, calc(100vw - 40px));
+      display: flex; flex-direction: column; overflow: hidden; background: var(--bg-panel); color: var(--text-main);
+      border: 1px solid var(--border-dark); border-radius: var(--radius-4xl); box-shadow: var(--shadow-lg);
+      transform: translateX(18px); opacity: 0; pointer-events: none; transition: transform var(--dur-base) var(--curve-spring-settle), opacity var(--dur-micro) var(--curve-inout);
+    }
+    .flow-node-inspector:not([hidden]) { transform: none; opacity: 1; pointer-events: auto; }
+    .flow-inspector-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-12); padding: var(--space-16) var(--space-20); border-bottom: 1px solid var(--border-dark); }
+    .flow-inspector-kicker { color: var(--text-soft); font-size: var(--text-sm); font-weight: var(--weight-semibold); text-transform: uppercase; letter-spacing: .08em; }
+    .flow-inspector-head h2 { margin: var(--space-4) 0 0; font-size: var(--text-xl); line-height: var(--t-title-leading); }
+    .flow-inspector-content { overflow: auto; padding: var(--space-12) var(--space-20) var(--space-20); }
+    .flow-inspector-section { padding: var(--space-12) 0; border-bottom: 1px solid var(--border-light); }
+    .flow-inspector-section:last-child { border-bottom: 0; }
+    .flow-inspector-section h3 { margin: 0 0 var(--space-8); font-size: var(--text-md); }
+    .flow-inspector-grid { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-8) var(--space-16); }
+    .flow-inspector-field dt { color: var(--text-soft); font-size: var(--text-sm); }
+    .flow-inspector-field dd { margin: 2px 0 0; font-size: var(--text-md); overflow-wrap: anywhere; }
+    .flow-inspector-list { margin: 0; padding-left: var(--space-20); color: var(--text-main); }
+    .flow-inspector-empty { color: var(--text-soft); font-style: italic; }
+    body.presentation .flow-node-inspector { display: none !important; }
+
     /* Swimlanes Container */
     #swimlanes-container {
       position: relative;

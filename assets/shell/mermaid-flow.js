@@ -143,7 +143,7 @@ function mmdSplitStatements(line) {
 }
 
 function mmdParseFlow(text) {
-  const ast = { title: null, dir: null, dirRaw: null, directives: [], nodes: [], edges: [], subgraphs: [], ignored: [] };
+  const ast = { title: null, dir: null, dirRaw: null, directives: [], metadata: [], nodes: [], edges: [], subgraphs: [], ignored: [] };
   const nodeById = new Map(), sgById = new Map(), sgOf = new Map(), classOps = [];
   const stack = [];
   const lines = String(text == null ? '' : text).replace(/\r\n?/g, '\n').split('\n');
@@ -345,8 +345,11 @@ function mmdParseFlow(text) {
     if (inAcc) { if (raw.includes('}')) inAcc = false; continue; }
     if (!raw) continue;
     if (raw.startsWith('%%')) {
-      const m = /^%%\s*@(\w+)\s*(.*)$/.exec(raw);
-      if (m) ast.directives.push({ key: m[1], args: m[2].trim(), line: ln });
+      const m = /^%%\s*@([\w-]+)\s*(.*)$/.exec(raw);
+      if (m && m[1] === 'node-spec') {
+        const json = (lines[li + 1] || '').trim().replace(/^%%\s?/, '');
+        if (json) { try { ast.metadata.push({ id: m[2].trim(), spec: JSON.parse(json), line: ln }); li++; } catch (_) {} }
+      } else if (m) ast.directives.push({ key: m[1], args: m[2].trim(), line: ln });
       continue;
     }
     if (/^accDescr\s*\{/.test(raw) && !raw.includes('}')) { inAcc = true; ast.ignored.push({ line: ln, text: raw }); continue; }
