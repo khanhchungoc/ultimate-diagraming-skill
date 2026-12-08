@@ -3504,7 +3504,14 @@ background: color-mix(in srgb, var(--box-tint, transparent) 14%, var(--node-bg))
 padding: 0 var(--space-12);
 line-height: 20px;
 }
-.boxes-view .flow-node.type-box .node-label { overflow-wrap: anywhere; min-width: 0; }
+.boxes-view .flow-node.type-box .node-label {
+display: block;
+-webkit-line-clamp: unset;
+line-clamp: unset;
+overflow-wrap: anywhere;
+min-width: 0;
+}
+.boxes-view .flow-node:is(.type-box, .type-decision) .node-label:not([contenteditable="true"]) { max-height: 100%; }
 .boxes-view .flow-node.terminal-dot { margin: 0; }
 .boxes-view .flow-node.type-decision:not(:hover):not(.selected) .diamond-poly {
 fill: color-mix(in srgb, var(--box-tint, transparent) 14%, var(--decision-fill));
@@ -3512,6 +3519,9 @@ stroke: color-mix(in srgb, var(--box-tint, var(--decision-stroke)) 55%, var(--de
 }
 .boxes-view .flow-node.type-decision .diamond-poly { vector-effect: non-scaling-stroke; }
 .boxes-view .flow-node.type-decision .node-label {
+display: block;
+-webkit-line-clamp: unset;
+line-clamp: unset;
 max-width: 66%;
 padding: 0;
 word-break: normal;
@@ -13429,11 +13439,12 @@ return;
 }
 label.contentEditable = 'false';
 if ((node.label || '') !== label.textContent.trim()) {
-const wasDot = isDot(node);
+const wasDot = isBoxes() ? boxDot(node) : isDot(node);
 node.label = label.textContent.trim();
 syncChildName(node);
+if (isBoxes()) layoutBoxes(chartData);
 updateStatus(true);
-if (wasDot !== isDot(node)) withMotion(render, { duration: 180, skipFreeNotes: true });
+if (isBoxes() || wasDot !== isDot(node)) withMotion(render, { duration: 180, skipFreeNotes: true });
 else fitNodeLabel(label, node.type);
 }
 }, true);
