@@ -88,6 +88,33 @@ try {
   await undo();
   t.check('Ctrl+Z restores the old name', (await label(`${sel} .node-label`)) === old);
 
+  // Multi-line label in Boxes view is not clamped to 2 lines and keeps its normal font size
+  const longText = 'VIEW-01: Pending Start of Cover • Cover details & excess visible • Contact updates allowed';
+  const curPt = await t.at(sel);
+  await t.click(curPt.x, curPt.y, { count: 2 });
+  await t.type(longText);
+  await t.press('Enter');
+  await sleep(120);
+  const longInfo = await t.ev(`(() => {
+    const l = document.querySelector(${J(sel + ' .node-label')});
+    const cs = getComputedStyle(l);
+    return {
+      text: l.textContent,
+      sh: l.scrollHeight, ch: l.clientHeight,
+      sw: l.scrollWidth, cw: l.clientWidth,
+      fs: parseFloat(cs.fontSize),
+      rectH: l.getBoundingClientRect().height,
+      offsetH: l.offsetHeight,
+      boxH: l.parentElement.offsetHeight,
+      clamp: cs.webkitLineClamp,
+      disp: cs.display
+    };
+  })()`);
+  t.check('long label in Boxes view renders all lines without clamping or shrinking font',
+    longInfo.sh <= longInfo.ch + 2 && longInfo.sw <= longInfo.cw + 2 && longInfo.fs >= 13 && longInfo.offsetH > 60,
+    J(longInfo));
+  await undo();
+
   // 4. Select and delete a box; its arrows go with it
   const last = await t.ev(`[...document.querySelectorAll('.flow-node')].pop().dataset.nodeId`);
   await t.clickOn(`.flow-node[data-node-id="${last}"]`);

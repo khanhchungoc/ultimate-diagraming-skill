@@ -1501,11 +1501,12 @@
         }
         label.contentEditable = 'false';
         if ((node.label || '') !== label.textContent.trim()) {
-          const wasDot = isDot(node);
+          const wasDot = isBoxes() ? boxDot(node) : isDot(node);
           node.label = label.textContent.trim();
           syncChildName(node);
+          if (isBoxes()) layoutBoxes(chartData);
           updateStatus(true);
-          if (wasDot !== isDot(node)) withMotion(render, { duration: 180, skipFreeNotes: true });
+          if (isBoxes() || wasDot !== isDot(node)) withMotion(render, { duration: 180, skipFreeNotes: true });
           else fitNodeLabel(label, node.type);
         }
       }, true);

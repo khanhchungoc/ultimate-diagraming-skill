@@ -884,7 +884,14 @@
       padding: 0 var(--space-12);
       line-height: 20px; /* tokens-ok: must equal engine BX.LINE_H so boxes size to their text */
     }
-    .boxes-view .flow-node.type-box .node-label { overflow-wrap: anywhere; min-width: 0; }
+    .boxes-view .flow-node.type-box .node-label {
+      display: block;
+      -webkit-line-clamp: unset;
+      line-clamp: unset;
+      overflow-wrap: anywhere;
+      min-width: 0;
+    }
+    .boxes-view .flow-node:is(.type-box, .type-decision) .node-label:not([contenteditable="true"]) { max-height: 100%; }
     .boxes-view .flow-node.terminal-dot { margin: 0; }
     .boxes-view .flow-node.type-decision:not(:hover):not(.selected) .diamond-poly {
       fill: color-mix(in srgb, var(--box-tint, transparent) 14%, var(--decision-fill));
@@ -892,6 +899,9 @@
     }
     .boxes-view .flow-node.type-decision .diamond-poly { vector-effect: non-scaling-stroke; }
     .boxes-view .flow-node.type-decision .node-label {
+      display: block;
+      -webkit-line-clamp: unset;
+      line-clamp: unset;
       max-width: 66%;
       padding: 0;
       word-break: normal;
