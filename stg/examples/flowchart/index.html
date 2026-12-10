@@ -10490,10 +10490,12 @@ const a = listed[i], b = listed[j];
 if (a.from === b.from || a.from === b.to || a.to === b.from || a.to === b.to) continue;
 if (polyCross(poly[a.id], poly[b.id], pBoxes[a.id], pBoxes[b.id])) crossings += 1;
 }
-let bends = 0, length = 0;
+let bends = 0, extraBends = 0, length = 0;
 Object.keys(poly).forEach(id => {
 const pts = poly[id];
-bends += Math.max(0, pts.length - 2);
+const eb = Math.max(0, pts.length - 2);
+bends += eb;
+if (eb > 1) extraBends += eb - 1;
 for (let i = 0; i < pts.length - 1; i++) {
 length += Math.abs(pts[i + 1][0] - pts[i][0]) + Math.abs(pts[i + 1][1] - pts[i][1]);
 }
@@ -10502,7 +10504,10 @@ const maxX = Math.max(...nodes.map(n => n.x));
 const defects = overlaps + penetrations + overflows;
 const columns = pyRound((maxX - LE.START_X) / LE.COL_WIDTH) + 1;
 const CROSSING_WEIGHT = 4;
-const weighted = crossings * CROSSING_WEIGHT * LE.COL_WIDTH + pyRound(maxX - LE.START_X);
+const EXTRA_BEND_WEIGHT = 1;
+const weighted = crossings * CROSSING_WEIGHT * LE.COL_WIDTH
++ extraBends * EXTRA_BEND_WEIGHT * LE.COL_WIDTH
++ pyRound(maxX - LE.START_X);
 return {
 key: [defects, weighted, crossings, bends, pyRound(length)],
 defects,
@@ -10549,10 +10554,11 @@ const v = nodeMap[c.to];
 if (!v || v.type !== 'decision') return false;
 const lv = laneIdx[v.laneId];
 const outs = forwardEdges.filter(e => e.from === c.to && nodeMap[e.to]);
-const sameLane = outs.some(e => laneIdx[nodeMap[e.to].laneId] === lv);
+const sameLaneCount = outs.filter(e => laneIdx[nodeMap[e.to].laneId] === lv).length;
+if (sameLaneCount >= 2) return true;
 const towardU = outs.some(e => e.to !== c.from
 && (c.side === 'down' ? laneIdx[nodeMap[e.to].laneId] < lv : laneIdx[nodeMap[e.to].laneId] > lv));
-return sameLane && towardU;
+return sameLaneCount > 0 && towardU;
 };
 const forkBlocked = (c) => {
 const u = nodeMap[c.from], v = nodeMap[c.to];
@@ -10710,11 +10716,26 @@ if (keyLess(res.key, best.key)) { best = res; bestCfg = trial; }
 {
 const blocked = cands.filter(c => bestCfg.get(c.k) === 'zero' && (loopBlocked(c) || exitBlocked(c) || forkBlocked(c)));
 if (blocked.length) {
+let unstackedAll = false;
 for (const mode of ['tight', null]) {
 const trial = new Map(bestCfg);
 blocked.forEach(c => { if (mode) trial.set(c.k, mode); else trial.delete(c.k); });
 const res = evaluate(trial);
-if (res.defects <= best.defects && res.crossings <= best.crossings) { best = res; bestCfg = trial; break; }
+if (res.defects <= best.defects && res.crossings <= best.crossings) {
+best = res; bestCfg = trial; unstackedAll = true; break;
+}
+}
+if (!unstackedAll && blocked.length > 1) {
+blocked.forEach(c => {
+for (const mode of ['tight', null]) {
+const trial = new Map(bestCfg);
+if (mode) trial.set(c.k, mode); else trial.delete(c.k);
+const res = evaluate(trial);
+if (res.defects <= best.defects && res.crossings <= best.crossings) {
+best = res; bestCfg = trial; break;
+}
+}
+});
 }
 }
 const joinTight = cands.filter(c => (bestCfg.get(c.k) === 'zero' || bestCfg.get(c.k) === 'tight') && joinBlocked(c));
@@ -10758,6 +10779,54 @@ floor[id] = target;
 curBest = s;
 }
 });
+let curRanks = Object.assign({}, best.ranks);
+placeNodes(curRanks, finalXs, best.zero, best.tight);
+const adjFwd = {};
+nodes.forEach(n => { adjFwd[n.id] = []; });
+forwardEdges.forEach(e => { if (adjFwd[e.from]) adjFwd[e.from].push(e.to); });
+const ranksFromFloor = (rFloor) => {
+const indeg = {}, rk = {};
+nodes.forEach(n => { indeg[n.id] = 0; rk[n.id] = rFloor[n.id] || 0; });
+forwardEdges.forEach(e => { indeg[e.to] = (indeg[e.to] || 0) + 1; });
+const q = nodes.filter(n => indeg[n.id] === 0).map(n => n.id);
+const seen = new Set();
+while (q.length) {
+const cur = q.shift();
+seen.add(cur);
+(adjFwd[cur] || []).forEach(nxt => {
+const step = best.zero.has(KEY(cur, nxt)) ? 0 : 1;
+rk[nxt] = Math.max(rk[nxt], rk[cur] + step);
+indeg[nxt] -= 1;
+if (indeg[nxt] <= 0 && !seen.has(nxt)) q.push(nxt);
+});
+}
+return rk;
+};
+const rankFloor = {};
+forwardEdges.forEach(e => {
+const u = nodeMap[e.from], v = nodeMap[e.to];
+if (!u || !v || u.laneId !== v.laneId || finalXs[v.id] <= finalXs[u.id] + MIN_SPAN) return;
+const blockers = nodes.filter(b => b.id !== u.id && b.id !== v.id && b.laneId === u.laneId
+&& Math.abs(b.y - u.y) < 10 && finalXs[b.id] > finalXs[u.id] + 1 && finalXs[b.id] < finalXs[v.id] - 1);
+blockers.forEach(b => {
+const nextCols = nodes.map(m => finalXs[m.id]).filter(x => x > finalXs[v.id] + LE.MIN_GAP);
+const targetX = nextCols.length ? Math.min(...nextCols) : (finalXs[v.id] + LE.COL_WIDTH);
+const trialFloor = Object.assign({}, floor, { [b.id]: Math.max(floor[b.id] || 0, targetX) });
+const trialRankFloor = Object.assign({}, rankFloor, { [b.id]: Math.max(rankFloor[b.id] || 0, curRanks[v.id] + 1) });
+const trialRanks = ranksFromFloor(trialRankFloor);
+const trialXs = xPositions(best.zero, best.tight, trialFloor);
+placeNodes(trialRanks, trialXs, best.zero, best.tight);
+const s = score();
+if (s.defects <= curBest.defects && s.crossings <= curBest.crossings && s.key[1] < curBest.key[1]) {
+finalXs = trialXs;
+curRanks = trialRanks;
+Object.assign(floor, trialFloor);
+Object.assign(rankFloor, trialRankFloor);
+curBest = s;
+}
+});
+});
+best.ranks = curRanks;
 }
 {
 const SNAP = LE.NODE_W / 2;
