@@ -6,7 +6,7 @@
   'use strict';
 
   const NS = 'http://www.w3.org/2000/svg';
-  const ZOOM_ORDER = ['day', 'week', '2week', 'month', 'quarter', 'year'];
+  const ZOOM_ORDER = ['day', 'week', '2week', 'month', 'quarter', '6month', 'year'];
   const MONTH_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   const MONTH_LONG = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
   const WEEKDAY_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -71,7 +71,7 @@
   const modeSwitchEl = document.getElementById('gantt-mode-switch');
   const tableViewEl = document.getElementById('gantt-table-view');
 
-  const EXTEND_DAYS = { day: 90, week: 180, '2week': 180, month: 180, quarter: 365, year: 365 };
+  const EXTEND_DAYS = { day: 90, week: 180, '2week': 180, month: 180, quarter: 365, '6month': 365, year: 365 };
   const VIEW_LABELS = {
     active: 'Active & Upcoming',
     'in-view': 'In View',
@@ -795,6 +795,23 @@
           gridLines.push({ x: left, major: q === 0 });
         }
       }
+    } else if (zoomKey === '6month') {
+      for (let y = startDt.getUTCFullYear(); y <= endDt.getUTCFullYear(); y++) {
+        for (let h = 0; h < 2; h++) {
+          const hStart = new Date(Date.UTC(y, h * 6, 1));
+          const hEnd = new Date(Date.UTC(y, h * 6 + 6, 0));
+          if (hEnd < startDt || hStart > endDt) continue;
+          const cStart = hStart < startDt ? startDt : hStart;
+          const cEnd = hEnd > endDt ? endDt : hEnd;
+          const left = ganttDiffDays(range.start, ganttFormatDate(cStart)) * pxPerDay;
+          const days = ganttDiffDays(ganttFormatDate(cStart), ganttFormatDate(cEnd)) + 1;
+          addTick(headerTop, left, days * pxPerDay, `H${h + 1} ${y}`, 'gantt-tick-top');
+        }
+      }
+      forEachMonth(({ m, left, width }) => {
+        addTick(headerBottom, left, width, MONTH_SHORT[m], 'gantt-tick-bot');
+        gridLines.push({ x: left, major: m === 0 || m === 6 });
+      });
     } else {
       // year
       forEachYear(({ y, left, width }) => {
@@ -1095,7 +1112,9 @@
   function patchBarGeometry(el, it, todayStr) {
     const b = it._bar;
     const timeState = getTimeState(it, todayStr);
-    const geomKey = `${b.x}|${b.y}|${b.w}|${b.h}|${it._start}|${it._end}|${timeState}|${it.label}|${it._planned ? 1 : 0}|${it._startDelta}|${it._endDelta}`;
+    const cmp = it._compact;
+    const cmpSig = cmp ? `${cmp.children.length}:${cmp.overlaps.length}:${cmp.gaps.length}` : '';
+    const geomKey = `${b.x}|${b.y}|${b.w}|${b.h}|${it._start}|${it._end}|${timeState}|${it.label}|${it._planned ? 1 : 0}|${it._startDelta}|${it._endDelta}|${cmpSig}`;
     if (el._geomKey === geomKey) return;
     el._geomKey = geomKey;
     const isMs = el.classList.contains('gantt-milestone');
@@ -1108,7 +1127,123 @@
     el.classList.toggle('is-planned', Boolean(it._planned));
     el.classList.toggle('is-mismatch', Boolean(mismatch));
     const planNote = !it._planned ? '' : mismatch ? `\nOut of step: ${mismatch}. Fit to subtasks in the action bar.` : '\nOwn span (matches its subtasks)';
-    setTip(el, (isMs ? `${it.label || it.id} · ${formatShortDate(it._start)}` : formatBarTip(it)) + planNote);
+    let compactNote = '';
+    if (cmp && cmp.children.length) {
+      const parts = [`${cmp.children.length} ${cmp.children.length === 1 ? 'child' : 'children'}`];
+      if (cmp.overlaps.length) parts.push(`${cmp.overlaps.length} ${cmp.overlaps.length === 1 ? 'overlap' : 'overlaps'}`);
+      if (cmp.gaps.length) {
+        const gapDays = cmp.gaps.reduce((sum, g) => sum + g.days, 0);
+        parts.push(`${gapDays}d gap`);
+      }
+      compactNote = `\nCollapsed: ${parts.join(' · ')}`;
+    }
+    setTip(el, (isMs ? `${it.label || it.id} · ${formatShortDate(it._start)}` : formatBarTip(it)) + planNote + compactNote);
+  }
+
+  // Render full-height inline child bars, overlap hatch zones, gap zones, and child milestones inside a collapsed parent bar.
+  function patchCompactChildren(el, it) {
+    const cmp = it._compact;
+    if (!cmp || !cmp.children.length) {
+      el.classList.remove('is-collapsed-compact');
+      const existing = el.querySelector(':scope > .gantt-compact-track');
+      if (existing) existing.remove();
+      el._compactKey = '';
+      return;
+    }
+    el.classList.add('is-collapsed-compact');
+    const cColors = cmp.children.map((c) => {
+      const ci = itemById(c.id);
+      return effectiveColor(ci || c) || effectiveColor(it);
+    });
+    const key = [
+      it._bar ? it._bar.w : 0,
+      cmp.children.map((c, idx) => `${c.id}:${c.kind}:${c.x}:${c.w}:${c.label}:${cColors[idx]}`).join(';'),
+      cmp.overlaps.map((o) => `${o.x}:${o.w}:${o.count}`).join(';'),
+      cmp.gaps.map((g) => `${g.x}:${g.w}`).join(';')
+    ].join('|');
+    if (el._compactKey === key) return;
+    el._compactKey = key;
+
+    let track = el.querySelector(':scope > .gantt-compact-track');
+    if (!track) {
+      track = htmlEl('div', 'gantt-compact-track');
+      el.insertBefore(track, el.firstChild);
+    }
+    track.textContent = '';
+
+    cmp.gaps.forEach((g) => {
+      const gapEl = htmlEl('div', 'gantt-compact-gap');
+      gapEl.dataset.gapDays = String(g.days);
+      gapEl.style.left = `${g.x}px`;
+      gapEl.style.width = `${Math.max(2, g.w)}px`;
+      const gapMeta = `${g.days} ${g.days === 1 ? 'day' : 'days'} · ${formatShortDate(g.start)} – ${formatShortDate(g.end)}`;
+      gapEl.dataset.hoverTitle = 'Gap';
+      gapEl.dataset.hoverMeta = gapMeta;
+      setTip(gapEl, `Gap · ${gapMeta}`);
+      track.appendChild(gapEl);
+    });
+
+    // Place wider child bars before narrower ones so shorter nested bars remain hoverable
+    const barEntries = cmp.children
+      .map((c, idx) => ({ c, color: cColors[idx] }))
+      .filter((e) => e.c.kind !== 'milestone')
+      .sort((a, b) => b.c.w - a.c.w || a.c.x - b.c.x);
+
+    barEntries.forEach(({ c, color }) => {
+      const seg = htmlEl('div', 'gantt-compact-seg');
+      seg.dataset.childId = c.id;
+      seg.style.left = `${c.x}px`;
+      seg.style.width = `${Math.max(3, c.w)}px`;
+      setSwatch(seg, color);
+
+      const dur = Math.max(1, ganttDiffDays(c.start, c.end) + 1);
+      const meta = `${formatShortDate(c.start)} – ${formatShortDate(c.end)} (${dur}d)`;
+      seg.dataset.hoverTitle = c.label;
+      seg.dataset.hoverMeta = meta;
+      seg.dataset.hoverColor = color || '';
+      setTip(seg, `${c.label}\n${meta}`);
+
+      // Compute uncovered width (outside overlap zones) so labels never collide with overlap hatches or truncate to 2-letter stubs
+      let overlapPx = 0;
+      const segEnd = c.x + c.w;
+      for (let oi = 0; oi < cmp.overlaps.length; oi++) {
+        const ov = cmp.overlaps[oi];
+        const ix = Math.min(segEnd, ov.x + ov.w) - Math.max(c.x, ov.x);
+        if (ix > 0) overlapPx += ix;
+      }
+      const clearW = Math.max(0, c.w - overlapPx);
+      const estLabelW = c.label.length * 6.5 + 14;
+      const minShowW = Math.min(estLabelW, 74);
+      if (c.w >= minShowW) {
+        seg.appendChild(htmlEl('span', 'gantt-compact-seg-label', c.label));
+        if (clearW < Math.min(estLabelW, 68)) {
+          seg.classList.add('is-label-hover-only');
+        }
+      }
+      track.appendChild(seg);
+    });
+
+    cmp.overlaps.forEach((o) => {
+      const ovEl = htmlEl('div', 'gantt-compact-overlap');
+      ovEl.dataset.overlapCount = String(o.count);
+      ovEl.style.left = `${o.x}px`;
+      ovEl.style.width = `${Math.max(2, o.w)}px`;
+      track.appendChild(ovEl);
+    });
+
+    cmp.children.forEach((c, idx) => {
+      if (c.kind !== 'milestone') return;
+      const ms = htmlEl('div', 'gantt-compact-ms');
+      ms.dataset.childId = c.id;
+      ms.style.left = `${c.x}px`;
+      setSwatch(ms, cColors[idx]);
+      const meta = formatShortDate(c.start);
+      ms.dataset.hoverTitle = c.label;
+      ms.dataset.hoverMeta = meta;
+      ms.dataset.hoverColor = cColors[idx] || '';
+      setTip(ms, `${c.label} · ${meta}`);
+      track.appendChild(ms);
+    });
   }
 
   function renderBars(visItems, todayStr) {
@@ -1140,7 +1275,10 @@
       setSwatch(el, effectiveColor(it));
       el.classList.toggle('selected', selItems.has(it.id));
       if (kind === 'milestone') setText(el.querySelector(':scope > .gantt-ms-label'), it.label || it.id);
-      else el.classList.toggle('has-out-dep', hasOutFs.has(it.id));
+      else {
+        el.classList.toggle('has-out-dep', hasOutFs.has(it.id));
+        patchCompactChildren(el, it);
+      }
       if (note) {
         const badge = el.querySelector(':scope > .note-badge');
         badge.setAttribute('aria-label', `Note: ${note.text || ''}`);
@@ -1158,7 +1296,13 @@
     setStyle(rec.line, 'left', `${m.x}px`);
     setStyle(rec.flag, 'left', `${m.x}px`);
     rec.flag.dataset.anchorX = String(m.x);
-    setText(rec.flag, m.date ? `${m.label || 'Milestone'} · ${formatShortDate(m.date)}` : (m.label || 'Milestone'));
+    if (!rec.flag.firstChild) {
+      rec.labelEl = htmlEl('span', 'gantt-marker-flag-label');
+      rec.dateEl = htmlEl('span', 'gantt-marker-flag-date');
+      rec.flag.append(rec.labelEl, rec.dateEl);
+    }
+    setText(rec.labelEl, m.label || 'Milestone');
+    setText(rec.dateEl, m.date ? ` · ${formatShortDate(m.date)}` : '');
   }
 
   function renderMarkers(visItems) {
@@ -3015,21 +3159,25 @@
   function toggleCollapse(itemId) {
     const it = itemById(itemId);
     if (!it) return;
+    const oldRects = motion.enabled() ? captureBarRects() : null;
     if (it.collapsed) delete it.collapsed;
     else it.collapsed = true;
     render();
+    if (oldRects) playZoomMorph(oldRects);
     if (!presenting()) updateStatus(true);
   }
 
   function toggleCollapseAll() {
     const parents = parentItems();
     if (!parents.length) return;
+    const oldRects = motion.enabled() ? captureBarRects() : null;
     const anyExpanded = parents.some((it) => !it.collapsed);
     parents.forEach((it) => {
       if (anyExpanded) it.collapsed = true;
       else delete it.collapsed;
     });
     render();
+    if (oldRects) playZoomMorph(oldRects);
     if (!presenting()) updateStatus(true);
   }
 
@@ -3802,6 +3950,97 @@
         const lbl = row ? row.querySelector(':scope > .gantt-tree-label') : null;
         startInlineRename(id, lbl || (el.classList.contains('gantt-milestone') ? el.querySelector(':scope > .gantt-ms-label') : null));
       });
+      let hoverTipEl = null;
+      let hoverTipTitle = null;
+      let hoverTipDot = null;
+      let hoverTipText = null;
+      let hoverTipMeta = null;
+      let hoverTipTarget = null;
+
+      function ensureHoverTip() {
+        if (hoverTipEl) return hoverTipEl;
+        hoverTipEl = htmlEl('div', 'gantt-hover-tip');
+        hoverTipEl.setAttribute('role', 'tooltip');
+        hoverTipTitle = htmlEl('div', 'gantt-hover-tip-title');
+        hoverTipDot = htmlEl('span', 'gantt-hover-tip-dot');
+        hoverTipText = htmlEl('span', '');
+        hoverTipTitle.append(hoverTipDot, hoverTipText);
+        hoverTipMeta = htmlEl('div', 'gantt-hover-tip-meta');
+        hoverTipEl.append(hoverTipTitle, hoverTipMeta);
+        document.body.appendChild(hoverTipEl);
+        return hoverTipEl;
+      }
+
+      function hideHoverTip() {
+        hoverTipTarget = null;
+        if (hoverTipEl) hoverTipEl.classList.remove('is-open');
+      }
+
+      function showHoverTip(anchor) {
+        if (!anchor || activeDrag || connectState) { hideHoverTip(); return; }
+        let title = '';
+        let meta = '';
+        let color = '';
+        if (anchor.dataset.hoverTitle) {
+          title = anchor.dataset.hoverTitle;
+          meta = anchor.dataset.hoverMeta || '';
+          color = anchor.dataset.hoverColor || '';
+        } else if (anchor.dataset.itemId) {
+          const it = itemById(anchor.dataset.itemId);
+          if (!it) { hideHoverTip(); return; }
+          title = it.label || it.id;
+          if (it._start && it._end) {
+            if (it.kind === 'milestone' && !it._hasChildren) {
+              meta = formatShortDate(it._start);
+            } else {
+              const dur = Math.max(1, ganttDiffDays(it._start, it._end) + 1);
+              meta = `${formatShortDate(it._start)} – ${formatShortDate(it._end)} (${dur}d)`;
+            }
+          }
+          color = effectiveColor(it);
+        }
+        if (!title) { hideHoverTip(); return; }
+
+        const tip = ensureHoverTip();
+        hoverTipTarget = anchor;
+        setText(hoverTipText, title);
+        setText(hoverTipMeta, meta);
+        hoverTipMeta.hidden = !meta;
+        hoverTipDot.hidden = !color;
+        if (color) setSwatch(hoverTipDot, color);
+
+        const rect = anchor.getBoundingClientRect();
+        if (!rect.width && !rect.height) { hideHoverTip(); return; }
+        tip.style.left = '0px';
+        tip.style.top = '0px';
+        tip.classList.add('is-open');
+        const tr = tip.getBoundingClientRect();
+        const cx = rect.left + rect.width / 2;
+        const left = Math.max(8, Math.min(window.innerWidth - tr.width - 8, Math.round(cx - tr.width / 2)));
+        let top = Math.round(rect.top - tr.height - 8);
+        if (top < 8) top = Math.round(rect.bottom + 8);
+        tip.style.left = `${left}px`;
+        tip.style.top = `${top}px`;
+      }
+
+      barsEl.addEventListener('pointerdown', hideHoverTip, true);
+      if (timeline) timeline.addEventListener('scroll', hideHoverTip, { passive: true });
+      barsEl.addEventListener('pointerover', (e) => {
+        if (activeDrag || connectState) return;
+        const part = e.target && e.target.closest ? e.target.closest('.gantt-compact-seg, .gantt-compact-ms, .gantt-compact-gap') : null;
+        const anchor = part || barElAt(e.target);
+        if (!anchor) { hideHoverTip(); return; }
+        if (anchor !== hoverTipTarget) showHoverTip(anchor);
+      });
+      barsEl.addEventListener('pointerout', (e) => {
+        const next = e.relatedTarget;
+        if (next && barsEl.contains(next)) {
+          const nextAnchor = next.closest && (next.closest('.gantt-compact-seg, .gantt-compact-ms, .gantt-compact-gap') || barElAt(next));
+          if (nextAnchor) return;
+        }
+        hideHoverTip();
+      });
+
       barsEl.addEventListener('pointerenter', (e) => {
         const el = barElAt(e.target);
         if (el === e.target) onItemHover(el.dataset.itemId, true);
@@ -3812,6 +4051,21 @@
       }, true);
     }
 
+    // Hovering a milestone pill or line raises its line above the bars and expands the pill.
+    const setMarkerHover = (e, on) => {
+      const t = e.target.closest ? e.target.closest('.gantt-marker-flag, .gantt-marker-line') : null;
+      if (!t) return;
+      const rec = els.markers.get(t.dataset.markerId);
+      if (!rec) return;
+      rec.line.classList.toggle('is-hover', on);
+      rec.flag.classList.toggle('is-hover', on);
+      if (markersEl) markersEl.classList.toggle('is-raised', on);
+    };
+    [markersEl, headerMarkers].forEach((host) => {
+      if (!host) return;
+      host.addEventListener('pointerover', (e) => setMarkerHover(e, true));
+      host.addEventListener('pointerout', (e) => setMarkerHover(e, false));
+    });
     if (markersEl) {
       markersEl.addEventListener('pointerdown', (e) => {
         const line = markerRecAt(e.target, '.gantt-marker-line');
@@ -4294,11 +4548,12 @@
       const next = el.getBoundingClientRect();
       if (!next.width || !next.height) return;
       const dx = prev.left - next.left;
-      const dy = prev.top - next.top;
+      const dy = (prev.top + prev.height / 2) - (next.top + next.height / 2);
       const sx = prev.width / next.width;
-      if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5 && Math.abs(sx - 1) < 0.01) return;
+      const sy = prev.height / next.height;
+      if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5 && Math.abs(sx - 1) < 0.01 && Math.abs(sy - 1) < 0.02) return;
       motion.anim(el, [
-        { transformOrigin: 'left center', transform: `translate(${dx}px, ${dy}px) scaleX(${sx})` },
+        { transformOrigin: 'left center', transform: `translate(${dx}px, ${dy}px) scale(${sx}, ${sy})` },
         { transformOrigin: 'left center', transform: 'none' }
       ], { duration: dur, easing });
     });
@@ -4934,6 +5189,8 @@
     parts.push(`<defs>` +
       `<marker id="exp-arr" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 1 1.5 L 9 5 L 1 8.5 z" fill="${escXml(muted)}"/></marker>` +
       `<marker id="exp-arr-w" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 1 1.5 L 9 5 L 1 8.5 z" fill="${escXml(danger)}"/></marker>` +
+      `<pattern id="exp-overlap" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(-45)"><line x1="0" y1="0" x2="0" y2="7" stroke="${escXml(textCol)}" stroke-opacity="0.14" stroke-width="1.5"/></pattern>` +
+      `<pattern id="exp-gap" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="8" stroke="${escXml(muted)}" stroke-opacity="0.11" stroke-width="1.5"/></pattern>` +
       `</defs>`);
     parts.push(`<rect x="0" y="0" width="${w}" height="${h}" fill="${escXml(bg)}"/>`);
 
@@ -4997,6 +5254,46 @@
         const r = b.w / 2;
         parts.push(`<polygon points="${cx},${cy - r} ${cx + r},${cy} ${cx},${cy + r} ${cx - r},${cy}" fill="${escXml(c.solid)}" stroke="${escXml(c.border)}" stroke-width="1.5"/>`);
         parts.push(`<text x="${bx + b.w + 8}" y="${cy + 4}" font-size="13" font-weight="500" fill="${escXml(textCol)}">${escXml(it.label || it.id)}</text>`);
+      } else if (it._compact && it._compact.children.length) {
+        const bw = Math.max(4, b.w);
+        const clipId = `exp-cmp-${idx}`;
+        parts.push(`<clipPath id="${clipId}"><rect x="${bx}" y="${by}" width="${bw}" height="${b.h}" rx="5"/></clipPath>`);
+        parts.push(`<rect x="${bx}" y="${by}" width="${bw}" height="${b.h}" rx="5" fill="${escXml(surface)}" stroke="${escXml(c.border)}" stroke-width="1.2"/>`);
+        parts.push(`<g clip-path="url(#${clipId})">`);
+        it._compact.gaps.forEach((g) => {
+          parts.push(`<rect x="${bx + g.x}" y="${by}" width="${Math.max(2, g.w)}" height="${b.h}" fill="url(#exp-gap)"/>`);
+        });
+        it._compact.children.forEach((ch) => {
+          if (ch.kind === 'milestone') return;
+          const ci = itemById(ch.id);
+          const cc = swatchColors(effectiveColor(ci || ch) || effectiveColor(it));
+          const sw = Math.max(3, ch.w);
+          parts.push(`<rect x="${bx + ch.x}" y="${by}" width="${sw}" height="${b.h}" fill="${escXml(cc.fill)}" stroke="${escXml(cc.border)}" stroke-opacity="0.5" stroke-width="0.8"/>`);
+          let overlapPx = 0;
+          for (let oi = 0; oi < it._compact.overlaps.length; oi++) {
+            const ov = it._compact.overlaps[oi];
+            const ix = Math.min(ch.x + ch.w, ov.x + ov.w) - Math.max(ch.x, ov.x);
+            if (ix > 0) overlapPx += ix;
+          }
+          const estLabelW = ch.label.length * 6.5 + 14;
+          if (sw >= Math.min(estLabelW, 74) && (ch.w - overlapPx) >= Math.min(estLabelW, 68)) {
+            parts.push(`<text x="${bx + ch.x + sw / 2}" y="${by + Math.round(b.h / 2 + 4)}" text-anchor="middle" font-size="11" font-weight="600" fill="${escXml(cc.text || textCol)}">${escXml(ch.label)}</text>`);
+          }
+        });
+        it._compact.overlaps.forEach((ov) => {
+          parts.push(`<rect x="${bx + ov.x}" y="${by}" width="${Math.max(2, ov.w)}" height="${b.h}" fill="url(#exp-overlap)" stroke="${escXml(textCol)}" stroke-opacity="0.18" stroke-width="0.7"/>`);
+        });
+        it._compact.children.forEach((ch) => {
+          if (ch.kind !== 'milestone') return;
+          const ci = itemById(ch.id);
+          const cc = swatchColors(effectiveColor(ci || ch) || effectiveColor(it));
+          const mx = bx + ch.x;
+          const my = by + b.h / 2;
+          const r = 5;
+          parts.push(`<polygon points="${mx},${my - r} ${mx + r},${my} ${mx},${my + r} ${mx - r},${my}" fill="${escXml(cc.solid)}" stroke="${escXml(bg)}" stroke-width="1.2"/>`);
+        });
+        parts.push(`</g>`);
+        parts.push(`<rect x="${bx}" y="${by}" width="${bw}" height="${b.h}" rx="5" fill="none" stroke="${escXml(c.border)}" stroke-width="1.2"/>`);
       } else if (it._hasChildren || it.kind === 'group') {
         parts.push(`<rect x="${bx}" y="${by}" width="${Math.max(4, b.w)}" height="${b.h}" rx="4" fill="${escXml(c.border)}" fill-opacity="0.85"/>`);
       } else {

@@ -9,7 +9,7 @@ import datetime
 import re
 from typing import Any, Dict, List, Optional, Set, Tuple
 
-ZOOM_PRESETS = ("day", "week", "2week", "month", "quarter", "year")
+ZOOM_PRESETS = ("day", "week", "2week", "month", "quarter", "6month", "year")
 ITEM_KINDS = ("group", "task", "milestone")
 DEP_TYPES = ("fs", "ss")
 MAX_LABEL = 60  # characters; longer labels truncate on bars and in the sidebar
@@ -58,7 +58,7 @@ class GanttAudit:
         # Zoom preset validation.
         zoom = self.data.get("zoom")
         if zoom is not None and zoom not in ZOOM_PRESETS:
-            errors.append(f"Unknown zoom '{zoom}': use day, week, month, quarter, or year.")
+            errors.append(f"Unknown zoom '{zoom}': use {', '.join(ZOOM_PRESETS)}.")
 
         # Non-empty items (must have at least one task or milestone).
         actionable = [it for it in items if (it.get("kind") or "task") in ("task", "milestone")]

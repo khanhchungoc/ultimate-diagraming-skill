@@ -98,19 +98,20 @@ test('determinism: two runs produce identical JSON', () => {
   assert.equal(JSON.stringify(a), JSON.stringify(b));
 });
 
-test('all 6 zoom presets and 1-day bar width', () => {
+test('all 7 zoom presets and 1-day bar width', () => {
   const expected = {
-    day:     { pxPerDay: 44,  snapDays: 1, showWeekends: true,  label: 'Day' },
-    week:    { pxPerDay: 18,  snapDays: 1, showWeekends: true,  label: 'Week' },
-    '2week': { pxPerDay: 11,  snapDays: 1, showWeekends: true,  label: '2 Weeks' },
-    month:   { pxPerDay: 6,   snapDays: 1, showWeekends: false, label: 'Month' },
-    quarter: { pxPerDay: 2.4, snapDays: 7, showWeekends: false, label: 'Quarter' },
-    year:    { pxPerDay: 1.0, snapDays: 7, showWeekends: false, label: 'Year' }
+    day:      { pxPerDay: 44,  snapDays: 1, showWeekends: true,  label: 'Day' },
+    week:     { pxPerDay: 18,  snapDays: 1, showWeekends: true,  label: 'Week' },
+    '2week':  { pxPerDay: 11,  snapDays: 1, showWeekends: true,  label: '2 Weeks' },
+    month:    { pxPerDay: 6,   snapDays: 1, showWeekends: false, label: 'Month' },
+    quarter:  { pxPerDay: 2.4, snapDays: 7, showWeekends: false, label: 'Quarter' },
+    '6month': { pxPerDay: 1.6, snapDays: 7, showWeekends: false, label: '6 Months' },
+    year:     { pxPerDay: 1.0, snapDays: 7, showWeekends: false, label: 'Year' }
   };
   assert.deepEqual(GANTT_ZOOMS, expected);
 
   const widths = {};
-  for (const zoom of ['day', 'week', '2week', 'month', 'quarter', 'year']) {
+  for (const zoom of ['day', 'week', '2week', 'month', 'quarter', '6month', 'year']) {
     const data = {
       diagramType: 'gantt',
       zoom,
@@ -129,7 +130,8 @@ test('all 6 zoom presets and 1-day bar width', () => {
   assert.ok(widths.week > widths['2week']);
   assert.ok(widths['2week'] > widths.month);
   assert.ok(widths.month > widths.quarter);
-  assert.ok(widths.quarter > widths.year);
+  assert.ok(widths.quarter > widths['6month']);
+  assert.ok(widths['6month'] > widths.year);
 });
 
 test('3+ levels of nesting, DFS order, and bottom-up parent rollup', () => {
@@ -572,6 +574,63 @@ test('a planned parent keeps its own span and reports how far it is from its sub
   const out = layoutDiagram(diagram({ planned: true, start: '2026-04-05', end: '2026-05-10' }));
   const bar = (id) => out.items.find((i) => i.id === id)._bar;
   assert.ok(bar('p').w > bar('b').x + bar('b').w - bar('a').x);
+});
+
+test('collapsed parent computes full-height compact bar with child bars, overlaps, gaps, and milestones', () => {
+  const mk = (collapsed) => layoutDiagram({
+    diagramType: 'gantt',
+    zoom: 'month',
+    items: [
+      { id: 'p', kind: 'group', label: 'Delivery', collapsed },
+      { id: 'dev', kind: 'task', label: 'Development', parent: 'p', start: '2026-05-01', end: '2026-05-10', color: '1' },
+      { id: 'qa', kind: 'task', label: 'QA', parent: 'p', start: '2026-05-08', end: '2026-05-14', color: '2' },
+      { id: 'uat', kind: 'task', label: 'UAT', parent: 'p', start: '2026-05-18', end: '2026-05-22', color: '4' },
+      { id: 'go', kind: 'milestone', label: 'Go-live', parent: 'p', start: '2026-05-22', end: '2026-05-22', color: '4' }
+    ],
+    dependencies: []
+  });
+
+  // Expanded: slim summary bar, no compact segments
+  const exp = mk(false).items.find((i) => i.id === 'p');
+  assert.equal(exp._bar.h, 10);
+  assert.equal(exp._compact, null);
+
+  // Collapsed: full-height continuous bar with 4 children (3 bars + 1 milestone), 1 overlap (May 8-10), 1 gap (May 15-17)
+  const cmp = mk(true).items.find((i) => i.id === 'p');
+  assert.equal(cmp._bar.h, 26);
+  assert.ok(cmp._compact);
+  assert.equal(cmp._compact.children.length, 4);
+  assert.deepEqual(
+    cmp._compact.children.map((c) => [c.id, c.kind]),
+    [['dev', 'bar'], ['qa', 'bar'], ['uat', 'bar'], ['go', 'milestone']]
+  );
+  assert.equal(cmp._compact.overlaps.length, 1);
+  assert.equal(cmp._compact.overlaps[0].start, '2026-05-08');
+  assert.equal(cmp._compact.overlaps[0].end, '2026-05-10');
+  assert.equal(cmp._compact.overlaps[0].days, 3);
+  assert.equal(cmp._compact.overlaps[0].count, 2);
+
+  assert.equal(cmp._compact.gaps.length, 1);
+  assert.equal(cmp._compact.gaps[0].start, '2026-05-15');
+  assert.equal(cmp._compact.gaps[0].end, '2026-05-17');
+  assert.equal(cmp._compact.gaps[0].days, 3);
+
+  // Contiguous back-to-back children (Development > UAT): 0 overlaps, 0 gaps
+  const seq = layoutDiagram({
+    diagramType: 'gantt',
+    zoom: 'month',
+    items: [
+      { id: 'p', kind: 'group', label: 'Feature', collapsed: true },
+      { id: 'dev', kind: 'task', label: 'Development', parent: 'p', start: '2026-05-01', end: '2026-05-10' },
+      { id: 'uat', kind: 'task', label: 'UAT', parent: 'p', start: '2026-05-11', end: '2026-05-15' }
+    ],
+    dependencies: []
+  }).items.find((i) => i.id === 'p');
+  assert.equal(seq._compact.children.length, 2);
+  assert.equal(seq._compact.overlaps.length, 0);
+  assert.equal(seq._compact.gaps.length, 0);
+  assert.equal(seq._compact.children[0].x, 0);
+  assert.equal(seq._compact.children[1].x, seq._compact.children[0].w);
 });
 
 if (process.exitCode) {

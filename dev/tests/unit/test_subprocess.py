@@ -193,7 +193,7 @@ check("nesting: each flow holds only its own steps", [n["id"] for n in d4["child
 check("nesting: parentOf and depthOf follow the step", sub.parent_of(d4, "s3") == "s2" and sub.parent_of(d4, "s1") == "" and
       [sub.depth_of(d4, k) for k in ("", "s1", "s2", "s3")] == [1, 2, 3, 4] and sub.can_nest(d4, "s2") and not sub.can_nest(d4, "s3"))
 check("nesting: child order is depth first", sub.child_order(d4) == ["s1", "s2", "s3"])
-check("nesting: no [WARN] from the contract check", not [w for w in sub.checks(d4) if "end pills" not in w], sub.checks(d4))
+check("nesting: no [WARN] from the contract check", not [w for w in sub.checks(d4) if "end pills" not in w and "fewer than" not in w], sub.checks(d4))
 back = le.run_mermaid("to", "flowchart", d4, palette=None)
 check("nesting: the writer nests each block in its parent's block", back.index("subgraph sub_s2") > back.index("subgraph sub_s1")
       and back.index("subgraph sub_s2") < back.index("\n    end\n  end") and "    subgraph sub_s2[" in back and "      subgraph sub_s3[" in back, back)

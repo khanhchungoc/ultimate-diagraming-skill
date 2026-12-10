@@ -5,21 +5,23 @@
 // 100% deterministic: never calls Date.now() or new Date() without an explicit UTC date.
 
 const GANTT_ZOOMS = {
-  day:     { pxPerDay: 44,  snapDays: 1, showWeekends: true,  label: 'Day' },
-  week:    { pxPerDay: 18,  snapDays: 1, showWeekends: true,  label: 'Week' },
-  '2week': { pxPerDay: 11,  snapDays: 1, showWeekends: true,  label: '2 Weeks' },
-  month:   { pxPerDay: 6,   snapDays: 1, showWeekends: false, label: 'Month' },
-  quarter: { pxPerDay: 2.4, snapDays: 7, showWeekends: false, label: 'Quarter' },
-  year:    { pxPerDay: 1.0, snapDays: 7, showWeekends: false, label: 'Year' }
+  day:      { pxPerDay: 44,  snapDays: 1, showWeekends: true,  label: 'Day' },
+  week:     { pxPerDay: 18,  snapDays: 1, showWeekends: true,  label: 'Week' },
+  '2week':  { pxPerDay: 11,  snapDays: 1, showWeekends: true,  label: '2 Weeks' },
+  month:    { pxPerDay: 6,   snapDays: 1, showWeekends: false, label: 'Month' },
+  quarter:  { pxPerDay: 2.4, snapDays: 7, showWeekends: false, label: 'Quarter' },
+  '6month': { pxPerDay: 1.6, snapDays: 7, showWeekends: false, label: '6 Months' },
+  year:     { pxPerDay: 1.0, snapDays: 7, showWeekends: false, label: 'Year' }
 };
 
 const GANTT_PAD_DAYS = {
-  day:     { before: 90,  after: 180 },
-  week:    { before: 180, after: 365 },
-  '2week': { before: 240, after: 480 },
-  month:   { before: 365, after: 730 },
-  quarter: { before: 730, after: 1095 },
-  year:    { before: 730, after: 1460 }
+  day:      { before: 90,  after: 180 },
+  week:     { before: 180, after: 365 },
+  '2week':  { before: 240, after: 480 },
+  month:    { before: 365, after: 730 },
+  quarter:  { before: 730, after: 1095 },
+  '6month': { before: 730, after: 1095 },
+  year:     { before: 730, after: 1460 }
 };
 
 const GANTT_FALLBACK_START = '2026-01-01';
@@ -329,6 +331,113 @@ function layoutDiagram(data) {
 
   const dateToX = (dateStr) => ganttDiffDays(rangeStart, dateStr) * pxPerDay;
 
+  // Compute inline child bars, overlap zones, and gap zones inside a collapsed parent's continuous bar.
+  function computeCollapsedCompact(parentItem, parentBar) {
+    const kids = childrenByParent.get(parentItem.id) || [];
+    const dated = [];
+    for (let k = 0; k < kids.length; k++) {
+      const c = kids[k];
+      if (c && c._start && c._end) dated.push(c);
+    }
+    if (!dated.length) return null;
+
+    const pStartOff = ganttDiffDays(rangeStart, parentItem._start);
+    const pEndOff = ganttDiffDays(rangeStart, parentItem._end) + 1;
+    const children = [];
+    const barKids = [];
+
+    for (let k = 0; k < dated.length; k++) {
+      const c = dated[k];
+      if (c.kind === 'milestone' && !c._hasChildren) {
+        const cx = ganttRound1((ganttDiffDays(rangeStart, c._start) + 0.5) * pxPerDay - parentBar.x);
+        children.push({
+          id: c.id,
+          label: c.label || c.id,
+          kind: 'milestone',
+          color: c.color || '',
+          start: c._start,
+          end: c._end,
+          x: cx,
+          w: 0
+        });
+      } else {
+        const sOff = ganttDiffDays(rangeStart, c._start);
+        const eOff = ganttDiffDays(rangeStart, c._end) + 1;
+        const cx = ganttRound1(sOff * pxPerDay - parentBar.x);
+        const cw = ganttRound1(Math.max(1, eOff - sOff) * pxPerDay);
+        const seg = {
+          id: c.id,
+          label: c.label || c.id,
+          kind: 'bar',
+          color: c.color || '',
+          start: c._start,
+          end: c._end,
+          x: cx,
+          w: cw
+        };
+        children.push(seg);
+        barKids.push({ s: sOff, e: eOff });
+      }
+    }
+
+    const overlaps = [];
+    const gaps = [];
+    if (barKids.length > 0 && pEndOff > pStartOff) {
+      const boundSet = new Set([pStartOff, pEndOff]);
+      for (let k = 0; k < barKids.length; k++) {
+        const bs = Math.max(pStartOff, Math.min(pEndOff, barKids[k].s));
+        const be = Math.max(pStartOff, Math.min(pEndOff, barKids[k].e));
+        boundSet.add(bs);
+        boundSet.add(be);
+      }
+      const bounds = Array.from(boundSet).sort((a, b) => a - b);
+      for (let b = 0; b < bounds.length - 1; b++) {
+        const a = bounds[b];
+        const z = bounds[b + 1];
+        if (z <= a) continue;
+        let count = 0;
+        for (let k = 0; k < barKids.length; k++) {
+          if (barKids[k].s <= a && barKids[k].e >= z) count++;
+        }
+        if (count >= 2) {
+          const prev = overlaps[overlaps.length - 1];
+          if (prev && prev._e === a) {
+            prev._e = z;
+            if (count > prev.count) prev.count = count;
+          } else {
+            overlaps.push({ _s: a, _e: z, count });
+          }
+        } else if (count === 0) {
+          const prev = gaps[gaps.length - 1];
+          if (prev && prev._e === a) {
+            prev._e = z;
+          } else {
+            gaps.push({ _s: a, _e: z });
+          }
+        }
+      }
+    }
+
+    const toInterval = (rec, withCount) => {
+      const days = rec._e - rec._s;
+      const out = {
+        start: ganttAddDays(rangeStart, rec._s),
+        end: ganttAddDays(rangeStart, rec._e - 1),
+        days,
+        x: ganttRound1(rec._s * pxPerDay - parentBar.x),
+        w: ganttRound1(days * pxPerDay)
+      };
+      if (withCount) out.count = rec.count;
+      return out;
+    };
+
+    return {
+      children,
+      overlaps: overlaps.map((r) => toInterval(r, true)),
+      gaps: gaps.map((r) => toInterval(r, false))
+    };
+  }
+
   // 4. Compute bar geometry for each item
   const ROW_H = GANTT_METRICS.ROW_H;
   const BAR_H = GANTT_METRICS.BAR_H;
@@ -337,6 +446,7 @@ function layoutDiagram(data) {
 
   for (let i = 0; i < orderedItems.length; i++) {
     const it = orderedItems[i];
+    it._compact = null;
     if (it._hidden || !it._start || !it._end) {
       it._bar = null;
       continue;
@@ -353,11 +463,15 @@ function layoutDiagram(data) {
       };
     } else {
       const spanDays = Math.max(1, ganttDiffDays(it._start, it._end) + 1);
-      const h = (it._hasChildren || it.kind === 'group') ? GROUP_BAR_H : BAR_H;
+      const isCollapsedCompact = Boolean(it._hasChildren && it.collapsed);
+      const h = (it._hasChildren || it.kind === 'group') && !isCollapsedCompact ? GROUP_BAR_H : BAR_H;
       const x = ganttRound1(dateToX(it._start));
       const w = ganttRound1(spanDays * pxPerDay);
       const y = ganttRound1(rowTop + (ROW_H - h) / 2);
       it._bar = { x, y, w, h };
+      if (isCollapsedCompact) {
+        it._compact = computeCollapsedCompact(it, it._bar);
+      }
     }
   }
 
