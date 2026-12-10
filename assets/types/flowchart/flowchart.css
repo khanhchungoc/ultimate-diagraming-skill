@@ -800,7 +800,7 @@
     }
     .flow-tab {
       position: relative;
-      flex: none; display: block; line-height: 27px; min-height: 29px; max-width: 180px; padding: 0 var(--space-12); box-sizing: border-box;
+      flex: none; display: block; line-height: 27px; min-height: 29px; max-width: 180px; padding: 0 var(--space-12); box-sizing: border-box; /* tokens-ok: 27px line box + 2px border fills the 29px tab so the ellipsis clips cleanly */
       background: transparent;
       border: 1px solid transparent;
       border-radius: var(--radius-inner);
