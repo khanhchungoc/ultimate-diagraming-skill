@@ -3365,12 +3365,14 @@ z-index: 120;
 display: flex; align-items: center; gap: var(--space-2);
 max-width: calc(100vw - 40px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px));
 overflow-x: auto;
+scrollbar-width: none;
 padding: var(--space-4);
 background: var(--bg-panel);
 border: 1px solid var(--border-color);
 border-radius: var(--radius-3xl);
 box-shadow: var(--shadow-md);
 }
+.flow-tabs::-webkit-scrollbar { display: none; }
 .flow-tabs[hidden] { display: none; }
 .flow-subtabs {
 display: flex; align-items: center; gap: var(--space-2);
@@ -3390,7 +3392,7 @@ opacity: 0.6;
 }
 .flow-tab {
 position: relative;
-flex: none; display: inline-flex; align-items: center; min-height: 29px; max-width: 180px; padding: 0 var(--space-12); box-sizing: border-box;
+flex: none; display: block; line-height: 27px; min-height: 29px; max-width: 180px; padding: 0 var(--space-12); box-sizing: border-box;
 background: transparent;
 border: 1px solid transparent;
 border-radius: var(--radius-inner);
