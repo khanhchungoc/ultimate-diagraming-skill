@@ -472,6 +472,34 @@ def main() -> int:
           by13["pub"]["x"] == by13["save"]["x"] and by13["pub"]["y"] != by13["save"]["y"] and r13["passed"],
           f"by13={by13} r13={r13}")
 
+    d14 = run_layout("flowchart", {
+        "diagramType": "flowchart", "direction": "LR",
+        "lanes": [
+            {"id": "l1", "name": "Team A", "icon": "users"},
+            {"id": "l2", "name": "Systems", "icon": "database"},
+        ],
+        "nodes": [
+            {"id": "s", "laneId": "l1", "type": "start", "label": "Start"},
+            {"id": "q", "laneId": "l2", "type": "database", "label": "Query Source"},
+            {"id": "d", "laneId": "l1", "type": "decision", "label": "Assess?"},
+            {"id": "a", "laneId": "l1", "type": "end", "label": "Excluded"},
+            {"id": "b", "laneId": "l1", "type": "end", "label": "Existing"},
+            {"id": "c", "laneId": "l1", "type": "step", "label": "Create New"},
+        ],
+        "edges": [
+            {"id": "e1", "from": "s", "to": "q", "label": ""},
+            {"id": "e2", "from": "q", "to": "d", "label": ""},
+            {"id": "e3", "from": "d", "to": "a", "label": "Excluded"},
+            {"id": "e4", "from": "d", "to": "b", "label": "Existing"},
+            {"id": "e5", "from": "d", "to": "c", "label": "New"},
+        ],
+    })
+    by14 = {n["id"]: n for n in d14["nodes"]}
+    r14 = FlowchartAudit(d14).verify_collisions()
+    check("cross-lane handoff into 3-way same-lane decision keeps its own column (no zero-step hook)",
+          by14["d"]["x"] > by14["q"]["x"] and r14["passed"],
+          f"by14={by14} r14={r14}")
+
     print(f"{total - failed}/{total} cases passed")
     return 2 if failed else 0
 
