@@ -43,7 +43,7 @@ Syntax and `%% @...` directives:
 - **Header**: `gantt`, `title <text>`, `dateFormat YYYY-MM-DD` (default), and optional `excludes YYYY-MM-DD, ...` for manual off-days.
 - **Sections**: `section <Name>` creates a top-level parent group (`kind: "group"`). Subsequent tasks belong to it unless reassigned with `%% @parent`.
 - **Tasks & row milestones**: `Label :[tags,] [id,] <start | after id>, <end | duration>` (durations accept `Nd` or `Nw`, e.g. `14d`, `2w`). Tag `milestone` creates a row milestone diamond on a single date (`0d`).
-- **`%% @zoom <day|week|month|quarter|year>`**: initial time-scale preset (default `month`). Zoom changes horizontal density while keeping text crisp.
+- **`%% @zoom <day|week|2week|month|quarter|6month|year>`**: initial time-scale preset (default `month`). Zoom changes horizontal density while keeping text crisp.
 - **`%% @holidays <auto|none|CC[,CC...]>`**: public holiday mode. `auto` (default during CLI generation) detects the local timezone's country, fetches public holidays for the chart's year span, caches them locally, embeds them into the HTML, and falls back silently when offline. Use ISO-3166-1 alpha-2 codes (e.g. `VN,US`) for specific countries, or `none` to disable auto-fetch.
 - **`%% @holiday <YYYY-MM-DD[..YYYY-MM-DD]> <Label>`**: explicit or cached holiday entry (single day or inclusive range). Survives `--extract`.
 - **`%% @colorKey <slot>: <Label>, ...`**: names palette slots `1`–`9` in the Color Key legend.
