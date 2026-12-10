@@ -155,6 +155,20 @@ try {
       };
     })()`);
 
+    const mk = await cdp.ev(`(() => {
+      const flag = document.querySelector('#gantt-header-markers .gantt-marker-flag');
+      const layer = document.getElementById('gantt-markers');
+      const bars = document.getElementById('gantt-bars');
+      const z = (n) => Number(getComputedStyle(n).zIndex);
+      const dateW = () => flag.querySelector('.gantt-marker-flag-date').getBoundingClientRect().width;
+      const before = { zRest: z(layer), dateRest: dateW() };
+      flag.dispatchEvent(new PointerEvent('pointerover', { bubbles: true }));
+      return { ...before, zHover: z(layer), zBars: z(bars), cls: flag.classList.contains('is-hover') };
+    })()`);
+    cdp.check('marker: date hidden at rest', mk.dateRest === 0, JSON.stringify(mk));
+    cdp.check('marker: hover raises line above bars', mk.cls && mk.zHover > mk.zBars && mk.zRest < mk.zBars, JSON.stringify(mk));
+    await cdp.ev(`document.querySelector('#gantt-header-markers .gantt-marker-flag').dispatchEvent(new PointerEvent('pointerout', { bubbles: true }))`);
+
     cdp.check('initial: #gantt-root rendered', state.hasRoot);
     cdp.check('initial: sidebar #gantt-tree has rows', state.rowCount >= 15, `rows=${state.rowCount}`);
     cdp.check('initial: #gantt-bars has task/summary bars', state.barCount >= 12, `bars=${state.barCount}`);
@@ -194,6 +208,7 @@ try {
       { select: true, label: 'Week', key: 'week', weekends: true },
       { select: true, label: 'Month', key: 'month', weekends: false },
       { select: true, label: 'Quarter', key: 'quarter', weekends: false },
+      { select: true, label: '6 Months', key: '6month', weekends: false },
       { select: true, label: 'Year', key: 'year', weekends: false },
     ];
 
@@ -224,7 +239,7 @@ try {
   });
 
   // ---------------------------------------------------------------------------
-  // 3. Collapse & expand unlimited subtasks
+  // 3. Collapse & expand unlimited subtasks (including compact child bars & collapse-all)
   // ---------------------------------------------------------------------------
   await cdp.section('collapse-expand', async () => {
     await cdp.open(pagePath, baseQuery);
@@ -234,11 +249,20 @@ try {
       const rows = [...document.querySelectorAll('#gantt-tree .gantt-tree-row')].map(r => r.dataset.itemId);
       const bars = [...document.querySelectorAll('#gantt-bars [data-item-id]')].map(b => b.dataset.itemId);
       const chev = document.querySelector('.gantt-tree-row[data-item-id="plat"] .chevron');
+      const platBar = document.querySelector('#gantt-bars [data-item-id="plat"]');
+      const platSegs = platBar ? platBar.querySelectorAll('.gantt-compact-seg').length : 0;
+      const platOverlaps = platBar ? platBar.querySelectorAll('.gantt-compact-overlap').length : 0;
+      const platMs = platBar ? platBar.querySelectorAll('.gantt-compact-ms').length : 0;
       return {
         rowCount: rows.length,
         rows,
         bars,
         expanded: chev ? chev.getAttribute('aria-expanded') : null,
+        platCompact: Boolean(platBar && platBar.classList.contains('is-collapsed-compact')),
+        platH: platBar ? Math.round(platBar.getBoundingClientRect().height) : 0,
+        platSegs,
+        platOverlaps,
+        platMs,
       };
     })()`);
 
@@ -264,6 +288,11 @@ try {
       collapsed.rowCount === before.rowCount - childrenIds.length,
       `before=${before.rowCount} after=${collapsed.rowCount}`
     );
+    cdp.check(
+      'collapse: plat renders full-height compact bar with inline child bars, overlaps, and milestone',
+      collapsed.platCompact && collapsed.platH >= 24 && collapsed.platSegs === 5 && collapsed.platOverlaps >= 1 && collapsed.platMs === 1,
+      JSON.stringify({ compact: collapsed.platCompact, h: collapsed.platH, segs: collapsed.platSegs, overlaps: collapsed.platOverlaps, ms: collapsed.platMs })
+    );
 
     await cdp.clickOn('.gantt-tree-row[data-item-id="plat"] .chevron');
     await cdp.settle();
@@ -274,6 +303,24 @@ try {
       expanded.rowCount === before.rowCount && childrenIds.every((id) => expanded.rows.includes(id) && expanded.bars.includes(id)),
       `before=${before.rowCount} restored=${expanded.rowCount}`
     );
+    cdp.check('collapse: re-expanding clears compact bar state', !expanded.platCompact && expanded.platSegs === 0, `compact=${expanded.platCompact} segs=${expanded.platSegs}`);
+
+    // Collapse all button renders compact bars on every collapsed phase (including gaps on discovery/foundations)
+    await cdp.clickOn('#btn-toggle-all');
+    await cdp.settle();
+    const allCollapsed = await cdp.ev(`(() => {
+      const compactBars = [...document.querySelectorAll('#gantt-bars .gantt-bar.is-collapsed-compact')];
+      const gaps = document.querySelectorAll('#gantt-bars .gantt-compact-gap').length;
+      const overlaps = document.querySelectorAll('#gantt-bars .gantt-compact-overlap').length;
+      return { compactCount: compactBars.length, gaps, overlaps };
+    })()`);
+    cdp.check(
+      'collapse-all: renders compact child bars with gaps and overlaps across collapsed phases',
+      allCollapsed.compactCount >= 6 && allCollapsed.gaps >= 2 && allCollapsed.overlaps >= 2,
+      JSON.stringify(allCollapsed)
+    );
+    await cdp.clickOn('#btn-toggle-all');
+    await cdp.settle();
     checkNoErrors('collapse-expand');
   });
 
@@ -1282,7 +1329,7 @@ try {
 
         cdp.check(
           `narrow ${w}x${h}: opens with roadmap bars visible in 2026 (not scrolled to 2022/2023)`,
-          initial.visBarCount > 0 && initial.years.includes('2026') && !initial.years.includes('2022') && !initial.years.includes('2023'),
+          initial.visBarCount > 0 && initial.years.some((y) => y.includes('2026')) && !initial.years.some((y) => y.includes('2022') || y.includes('2023')),
           JSON.stringify(initial)
         );
 

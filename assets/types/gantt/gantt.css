@@ -727,6 +727,8 @@
       z-index: 6;
       pointer-events: none;
     }
+    /* Raised while a milestone is hovered so its line draws over the bars. */
+    .gantt-markers.is-raised { z-index: 11; }
 
     .gantt-marker-line {
       position: absolute;
@@ -735,6 +737,27 @@
       width: 0;
       border-left: 1.5px dashed var(--sw-line, var(--guide));
       pointer-events: none;
+    }
+    /* Wide invisible hit area so the thin line is easy to hover. */
+    .gantt-marker-line::before {
+      content: '';
+      position: absolute;
+      inset: 0 calc(-1 * var(--space-4));
+      pointer-events: auto;
+    }
+    .gantt-marker-line.is-hover { border-left-width: 2px; }
+    .gantt-marker-flag-date {
+      display: inline-block;
+      max-width: 0;
+      overflow: hidden;
+      white-space: pre;
+      transition: max-width var(--dur-micro) var(--curve-out);
+    }
+    .gantt-marker-flag:hover .gantt-marker-flag-date,
+    .gantt-marker-flag.is-hover .gantt-marker-flag-date,
+    .gantt-marker-flag.selected .gantt-marker-flag-date { max-width: 12ch; }
+    @media (prefers-reduced-motion: reduce) {
+      .gantt-marker-flag-date { transition: none; }
     }
     .gantt-marker-line.selected {
       border-left-width: 2px;
@@ -1095,6 +1118,190 @@
     .gantt-bar.gantt-summary:is(:hover, .selected) .gantt-resize-l::after,
     .gantt-bar.gantt-summary:is(:hover, .selected) .gantt-resize-r::after {
       opacity: 1;
+    }
+
+    /* Collapsed parent compact bar: continuous full-height bar containing inline child bars, overlap hatch, and gap zones */
+    .gantt-bar.gantt-summary.is-collapsed-compact {
+      height: var(--gantt-bar-h) !important;
+      margin-top: 0;
+      border-radius: var(--radius-md);
+      background: var(--bg-panel);
+      border: 1px solid var(--sw-line, var(--border-color));
+      box-shadow: var(--shadow-sm);
+    }
+    .gantt-bar.gantt-summary.is-collapsed-compact.is-mismatch {
+      border-color: var(--danger);
+    }
+    .gantt-bar.gantt-summary.is-collapsed-compact:hover {
+      box-shadow: var(--shadow-md);
+    }
+    .gantt-bar.gantt-summary.is-collapsed-compact.selected {
+      box-shadow: var(--shadow-ring);
+    }
+    .gantt-bar.gantt-summary.is-collapsed-compact .gantt-resize-l,
+    .gantt-bar.gantt-summary.is-collapsed-compact .gantt-resize-r {
+      top: 0;
+      bottom: 0;
+      width: 8px;
+    }
+    .gantt-bar.gantt-summary.is-collapsed-compact .gantt-resize-l { left: -2px; }
+    .gantt-bar.gantt-summary.is-collapsed-compact .gantt-resize-r { right: -2px; }
+    .gantt-bar.gantt-summary.is-collapsed-compact .gantt-resize-l::after,
+    .gantt-bar.gantt-summary.is-collapsed-compact .gantt-resize-r::after {
+      top: 5px;
+      bottom: 5px;
+      width: 2px;
+      box-shadow: none;
+    }
+    .gantt-bar.gantt-summary.is-collapsed-compact .note-badge { top: -11px; }
+
+    .gantt-compact-track {
+      position: absolute;
+      inset: 0;
+      border-radius: inherit;
+      overflow: hidden;
+      pointer-events: none;
+    }
+
+    .gantt-compact-gap {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      z-index: 1;
+      box-sizing: border-box;
+      pointer-events: auto;
+      background-color: color-mix(in srgb, var(--bg-canvas) 82%, var(--bg-panel));
+      background-image: repeating-linear-gradient(
+        45deg,
+        color-mix(in srgb, var(--text-muted) 9%, transparent) 0px,
+        color-mix(in srgb, var(--text-muted) 9%, transparent) 1.5px,
+        transparent 1.5px,
+        transparent 8px
+      );
+      border-left: 1px dashed color-mix(in srgb, var(--border-color) 90%, transparent);
+      border-right: 1px dashed color-mix(in srgb, var(--border-color) 90%, transparent);
+    }
+
+    .gantt-compact-seg {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      z-index: 2;
+      box-sizing: border-box;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      pointer-events: auto;
+      cursor: pointer;
+      background: color-mix(in srgb, var(--sw-pill-bg, var(--primary-wash)) 100%, var(--bg-panel));
+      color: var(--sw-pill-ink, var(--text-main));
+      box-shadow: inset 0 0 0 var(--ring-hair) color-mix(in srgb, var(--sw-line, var(--primary)) 45%, transparent);
+      transition: box-shadow var(--dur-micro) var(--curve-out), filter var(--dur-micro) var(--curve-out);
+    }
+    .gantt-compact-seg:hover {
+      z-index: 5;
+      box-shadow: inset 0 0 0 var(--ring-thin) var(--sw-line, var(--primary)), var(--shadow-sm);
+    }
+    .gantt-compact-seg.is-label-hover-only .gantt-compact-seg-label {
+      opacity: 0;
+    }
+    .gantt-compact-seg.is-label-hover-only:hover .gantt-compact-seg-label {
+      opacity: 1;
+    }
+
+    .gantt-compact-seg-label {
+      min-width: 0;
+      padding: 0 var(--space-6);
+      font-family: var(--font-ui);
+      font-size: var(--text-rem-sm);
+      font-weight: var(--weight-semibold);
+      line-height: var(--leading-tight);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      pointer-events: none;
+    }
+
+    .gantt-compact-overlap {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      z-index: 3;
+      box-sizing: border-box;
+      pointer-events: none;
+      background-image: repeating-linear-gradient(
+        -45deg,
+        color-mix(in srgb, var(--text-main) 12%, transparent) 0px,
+        color-mix(in srgb, var(--text-main) 12%, transparent) 1.5px,
+        transparent 1.5px,
+        transparent 7px
+      );
+      border-left: 1px solid color-mix(in srgb, var(--text-main) 18%, transparent);
+      border-right: 1px solid color-mix(in srgb, var(--text-main) 18%, transparent);
+      transition: opacity var(--dur-micro) var(--curve-out);
+    }
+    .gantt-compact-track:has(.gantt-compact-seg:hover) .gantt-compact-overlap {
+      opacity: 0.22;
+    }
+
+    .gantt-compact-ms {
+      position: absolute;
+      top: 50%;
+      width: 10px;
+      height: 10px;
+      z-index: 4;
+      pointer-events: auto;
+      cursor: pointer;
+      transform: translate(-50%, -50%) rotate(45deg);
+      border-radius: var(--radius-xs);
+      background: var(--sw-pill-solid, var(--primary));
+      box-shadow: 0 0 0 var(--ring-thin) var(--bg-panel);
+    }
+    .gantt-compact-ms:hover {
+      z-index: 6;
+      transform: translate(-50%, -50%) rotate(45deg) scale(1.18);
+    }
+
+    /* Instant floating bar/segment hover tooltip */
+    .gantt-hover-tip {
+      position: fixed;
+      z-index: 60;
+      max-width: 320px;
+      padding: var(--space-4) var(--space-8);
+      border-radius: var(--radius-md);
+      background: var(--bg-panel);
+      color: var(--text-main);
+      border: 1px solid var(--border-color);
+      box-shadow: var(--shadow-md);
+      font-family: var(--font-ui);
+      font-size: var(--text-rem-sm);
+      line-height: var(--leading-normal);
+      pointer-events: none;
+      opacity: 0;
+      transform: translateY(2px);
+      transition: opacity var(--dur-micro) var(--curve-out), transform var(--dur-micro) var(--curve-out);
+    }
+    .gantt-hover-tip.is-open {
+      opacity: 1;
+      transform: translateY(0);
+    }
+    .gantt-hover-tip-title {
+      font-weight: var(--weight-semibold);
+      color: var(--text-main);
+      display: flex;
+      align-items: center;
+      gap: var(--space-6);
+    }
+    .gantt-hover-tip-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: var(--radius-pill);
+      background: var(--sw-pill-solid, var(--primary));
+      flex-shrink: 0;
+    }
+    .gantt-hover-tip-meta {
+      color: var(--text-muted);
+      margin-top: var(--space-2);
     }
 
     /* Row milestone (rotated diamond + non-wrapping label) */
