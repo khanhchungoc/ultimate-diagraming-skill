@@ -11,6 +11,7 @@ import copy
 import re
 from typing import Any, Dict, List, Optional, Tuple
 
+MIN_CHILD_STEPS = 3  # a child flow with fewer steps is not worth its own tab
 STEP_LIMIT = 30  # steps per tab (starts, ends, connectors and notes excluded)
 LANE_LIMIT = 6   # lanes per tab
 RPST_LIMIT = 5   # candidates listed
@@ -178,6 +179,8 @@ def checks(data: Dict[str, Any]) -> List[str]:
         step = next((n for n in host.get("nodes") or [] if n.get("id") == slug), {})
         if slug not in up or step.get("type") != "subprocess":
             warns.append(f'sub_{slug} ("{name}") has no matching [["..."]] step with the id {slug} in its parent flow')
+        if tab_stats(c.get("nodes") or [])[0] < MIN_CHILD_STEPS:
+            warns.append(f'Subprocess "{name}" has fewer than {MIN_CHILD_STEPS} steps: keep it as a plain step in its parent flow (flowchart reference, rule 12)')
         if depth_of(data, slug) > MAX_FLOW_DEPTH:
             warns.append(f'Flow "{name}" is on level {depth_of(data, slug)} (limit {MAX_FLOW_DEPTH}): move it up or merge it into its parent')
         starts = [n for n in c.get("nodes") or [] if n.get("type") == "start"]
