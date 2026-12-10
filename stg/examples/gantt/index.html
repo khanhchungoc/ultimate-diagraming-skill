@@ -4080,6 +4080,19 @@ align-items: flex-end;
 .gantt-legend-wrap[hidden] {
 display: none;
 }
+@media (max-width: 1300px) {
+#gantt-legend-wrap,
+.gantt-legend-wrap {
+bottom: calc(var(--dock-inset) + var(--space-40) + var(--space-8) + env(safe-area-inset-bottom, 0px));
+}
+}
+@media (max-width: 720px) {
+#gantt-legend-wrap,
+.gantt-legend-wrap {
+right: calc(var(--space-12) + env(safe-area-inset-right, 0px));
+bottom: calc(var(--space-12) + var(--space-40) + var(--space-40) + var(--space-16) + env(safe-area-inset-bottom, 0px));
+}
+}
 .gantt-legend-btn {
 position: relative;
 height: 42px;
