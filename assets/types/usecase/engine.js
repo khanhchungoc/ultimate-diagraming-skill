@@ -324,9 +324,17 @@ function ucClip(it, tx, ty, whole) {                // the point where the ray f
   const dx = tx - it.cx, dy = ty - it.cy;
   if (!dx && !dy) return [it.cx, it.cy];
   if (it.kind === 'case') {                        // where the ray leaves the use case: bisect on the distance to its core
-    const c = ucCore(it), L = Math.hypot(dx, dy), ux = dx / L, uy = dy / L;
+    const r = Math.min(it.r || Math.min(it.a, it.b), it.a, it.b), hx = it.a - r, hy = it.b - r;
+    const cx0 = it.cx - hx, cy0 = it.cy - hy, cx1 = it.cx + hx, cy1 = it.cy + hy, r2 = r * r;
+    const L = Math.hypot(dx, dy), ux = dx / L, uy = dy / L;
     let lo = 0, hi = it.a + it.b;
-    for (let k = 0; k < 30; k++) { const mid = (lo + hi) / 2; if (ucPtCore([it.cx + ux * mid, it.cy + uy * mid], c) < c.r) lo = mid; else hi = mid; }
+    for (let k = 0; k < 30; k++) {
+      const mid = (lo + hi) * 0.5;
+      const px = it.cx + ux * mid, py = it.cy + uy * mid;
+      const ddx = px < cx0 ? cx0 - px : (px > cx1 ? px - cx1 : 0);
+      const ddy = py < cy0 ? cy0 - py : (py > cy1 ? py - cy1 : 0);
+      if (ddx * ddx + ddy * ddy < r2) lo = mid; else hi = mid;
+    }
     return [it.cx + ux * lo, it.cy + uy * lo];
   }
   if (it.kind === 'actor' && !whole) {               // the avatar is a circle: end the line just off its rim
@@ -345,8 +353,9 @@ function ucClip(it, tx, ty, whole) {                // the point where the ray f
 // its core, the rectangle inset by r. e = {cx, cy, a, b, r} (half width, half height, radius). The ...Ellipse names
 // are kept from the first version, when use cases were ellipses.
 function ucCore(e) {
+  if (e._core) return e._core;
   const r = Math.min(e.r || Math.min(e.a, e.b), e.a, e.b), hx = e.a - r, hy = e.b - r;
-  return { r, x0: e.cx - hx, y0: e.cy - hy, x1: e.cx + hx, y1: e.cy + hy };
+  return (e._core = { r, x0: e.cx - hx, y0: e.cy - hy, x1: e.cx + hx, y1: e.cy + hy, ex0: e.cx - e.a, ey0: e.cy - e.b, ex1: e.cx + e.a, ey1: e.cy + e.b });
 }
 function ucPtSeg(p, a, b) {
   const dx = b[0] - a[0], dy = b[1] - a[1], d2 = dx * dx + dy * dy;
@@ -361,22 +370,81 @@ function ucPtCore(p, c) {                          // distance from a point to t
   const dx = Math.max(c.x0 - p[0], 0, p[0] - c.x1), dy = Math.max(c.y0 - p[1], 0, p[1] - c.y1);
   return Math.hypot(dx, dy);
 }
-function ucSegCore(p, q, c) {                      // distance from a segment to the core rectangle
-  if (ucPtCore(p, c) === 0 || ucPtCore(q, c) === 0) return 0;
-  const k = [[c.x0, c.y0], [c.x1, c.y0], [c.x1, c.y1], [c.x0, c.y1]];
-  return Math.min(...k.map((v, i) => ucSegSeg(p, q, v, k[(i + 1) % 4])));
+function ucSegCoreHitXY(px, py, qx, qy, c, inflate) {
+  const sx0 = px < qx ? px : qx, sx1 = px > qx ? px : qx;
+  if (sx1 <= c.ex0 - inflate || sx0 >= c.ex1 + inflate) return false;
+  const sy0 = py < qy ? py : qy, sy1 = py > qy ? py : qy;
+  if (sy1 <= c.ey0 - inflate || sy0 >= c.ey1 + inflate) return false;
+  const cx0 = c.x0, cy0 = c.y0, cx1 = c.x1, cy1 = c.y1;
+  const thresh = c.r + inflate, thresh2 = thresh * thresh;
+  if ((px >= cx0 && px <= cx1 && py >= cy0 && py <= cy1) ||
+      (qx >= cx0 && qx <= cx1 && qy >= cy0 && qy <= cy1)) return 0 < thresh;
+  const dx = qx - px, dy = qy - py;
+  let t0 = 0, t1 = 1, hit = true;
+  if (dx === 0) { if (px < cx0 || px > cx1) hit = false; }
+  else {
+    const inv = 1 / dx;
+    let a = (cx0 - px) * inv, b = (cx1 - px) * inv;
+    if (a > b) { const tmp = a; a = b; b = tmp; }
+    if (a > t0) t0 = a; if (b < t1) t1 = b;
+    if (t0 > t1) hit = false;
+  }
+  if (hit) {
+    if (dy === 0) { if (py < cy0 || py > cy1) hit = false; }
+    else {
+      const inv = 1 / dy;
+      let a = (cy0 - py) * inv, b = (cy1 - py) * inv;
+      if (a > b) { const tmp = a; a = b; b = tmp; }
+      if (a > t0) t0 = a; if (b < t1) t1 = b;
+      if (t0 > t1) hit = false;
+    }
+    if (hit) return 0 < thresh;
+  }
+  let ex = px < cx0 ? cx0 - px : (px > cx1 ? px - cx1 : 0);
+  let ey = py < cy0 ? cy0 - py : (py > cy1 ? py - cy1 : 0);
+  if (ex * ex + ey * ey < thresh2 && Math.hypot(ex, ey) < thresh) return true;
+  ex = qx < cx0 ? cx0 - qx : (qx > cx1 ? qx - cx1 : 0);
+  ey = qy < cy0 ? cy0 - qy : (qy > cy1 ? qy - cy1 : 0);
+  if (ex * ex + ey * ey < thresh2 && Math.hypot(ex, ey) < thresh) return true;
+  const d2 = dx * dx + dy * dy;
+  const checkCorner = (ax, ay) => {
+    let t = d2 ? ((ax - px) * dx + (ay - py) * dy) / d2 : 0;
+    if (t < 0) t = 0; else if (t > 1) t = 1;
+    const u = ax - px - t * dx, v = ay - py - t * dy;
+    return u * u + v * v < thresh2 && Math.hypot(u, v) < thresh;
+  };
+  return checkCorner(cx0, cy0) || checkCorner(cx1, cy0) || checkCorner(cx1, cy1) || checkCorner(cx0, cy1);
 }
 function ucSegEllipse(p, q, e, inflate) {          // does segment p-q enter the use case (inflated)?
-  const c = ucCore(e);
-  return ucSegCore(p, q, c) < c.r + inflate;
+  return ucSegCoreHitXY(p[0], p[1], q[0], q[1], ucCore(e), inflate);
 }
 
-function ucSegRect(p, q, r) {                      // segment against a rectangle (sampled)
-  for (let i = 0; i <= 12; i++) {
-    const t = i / 12, x = p[0] + (q[0] - p[0]) * t, y = p[1] + (q[1] - p[1]) * t;
-    if (x > r.x && x < r.x + r.w && y > r.y && y < r.y + r.h) return true;
+function ucSegRectXY(px, py, qx, qy, rx0, ry0, rx1, ry1) { // exact open-rectangle slab intersection
+  if ((px <= rx0 && qx <= rx0) || (px >= rx1 && qx >= rx1) || (py <= ry0 && qy <= ry0) || (py >= ry1 && qy >= ry1)) return false;
+  let t0 = 0, t1 = 1;
+  const dx = qx - px, dy = qy - py;
+  if (dx === 0) { if (px <= rx0 || px >= rx1) return false; }
+  else {
+    const inv = 1 / dx;
+    let tx0 = (rx0 - px) * inv, tx1 = (rx1 - px) * inv;
+    if (tx0 > tx1) { const tmp = tx0; tx0 = tx1; tx1 = tmp; }
+    if (tx0 > t0) t0 = tx0;
+    if (tx1 < t1) t1 = tx1;
+    if (t0 >= t1) return false;
   }
-  return false;
+  if (dy === 0) { if (py <= ry0 || py >= ry1) return false; }
+  else {
+    const inv = 1 / dy;
+    let ty0 = (ry0 - py) * inv, ty1 = (ry1 - py) * inv;
+    if (ty0 > ty1) { const tmp = ty0; ty0 = ty1; ty1 = tmp; }
+    if (ty0 > t0) t0 = ty0;
+    if (ty1 < t1) t1 = ty1;
+    if (t0 >= t1) return false;
+  }
+  return true;
+}
+function ucSegRect(p, q, r) {
+  return ucSegRectXY(p[0], p[1], q[0], q[1], r.x, r.y, r.x + r.w, r.y + r.h);
 }
 
 const ucQuad = (p0, c, p1, t) => [(1 - t) * (1 - t) * p0[0] + 2 * (1 - t) * t * c[0] + t * t * p1[0], (1 - t) * (1 - t) * p0[1] + 2 * (1 - t) * t * c[1] + t * t * p1[1]];
@@ -396,22 +464,32 @@ function ucPolyline(pts) {
   return pts;
 }
 
+function ucSegCrossXY(ax, ay, bx, by, cx, cy, dx, dy) {
+  const abx = bx - ax, aby = by - ay;
+  const d1 = abx * (cy - ay) - aby * (cx - ax);
+  const d2 = abx * (dy - ay) - aby * (dx - ax);
+  if (!((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0))) return false;
+  const cdx = dx - cx, cdy = dy - cy;
+  const d3 = cdx * (ay - cy) - cdy * (ax - cx);
+  const d4 = cdx * (by - cy) - cdy * (bx - cx);
+  return (d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0);
+}
 function ucSegCross(a, b, c, d) {
-  const o = (p, q, r) => (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]);
-  const d1 = o(a, b, c), d2 = o(a, b, d), d3 = o(c, d, a), d4 = o(c, d, b);
-  return ((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0)) && ((d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0));
+  return ucSegCrossXY(a[0], a[1], b[0], b[1], c[0], c[1], d[0], d[1]);
 }
 
 // ---------- cost of an arrangement (straight lines) ----------
 
 function ucCost(m, pos) {
-  const ell = {};
+  const ellList = [];
   const nodes = {};
   m.cases.forEach((c) => {
     const z = m.sz[c.id];
     if (m.hidden[c.id]) { nodes[c.id] = { kind: 'bar', cx: pos.barX, cy: pos.y[c.id] }; return; }
-    nodes[c.id] = { kind: 'case', cx: pos.x[c.id] + z.w / 2, cy: pos.y[c.id] + z.h / 2, a: z.w / 2, b: z.h / 2, r: z.r };
-    ell[c.id] = nodes[c.id];
+    const nd = { id: c.id, kind: 'case', cx: pos.x[c.id] + z.w / 2, cy: pos.y[c.id] + z.h / 2, a: z.w / 2, b: z.h / 2, r: z.r };
+    nd._core = ucCore(nd);
+    nodes[c.id] = nd;
+    ellList.push(nd);
   });
   m.actors.forEach((a) => { nodes[a.id] = { kind: 'actor', cx: a.x + a.w / 2, cy: pos.y[a.id] + m.sz[a.id].anchor }; });
   const segs = [];
@@ -420,19 +498,44 @@ function ucCost(m, pos) {
     if (!A || !B || l.from === l.to) return;
     const p = A.kind === 'case' ? ucClip(A, B.cx, B.cy) : [A.cx, A.cy];
     const q = B.kind === 'case' ? ucClip(B, A.cx, A.cy) : [B.cx, B.cy];
-    segs.push({ p, q, l });
+    const px = p[0], py = p[1], qx = q[0], qy = q[1];
+    segs.push({
+      px, py, qx, qy, l,
+      sx0: px < qx ? px : qx, sx1: px > qx ? px : qx,
+      sy0: py < qy ? py : qy, sy1: py > qy ? py : qy
+    });
   });
   let cross = 0, hits = 0, len = 0;
-  const boxes = m.actors.map((a) => ({ id: a.id, x: a.x, y: pos.y[a.id], w: a.w, h: a.h }));
-  segs.forEach((s) => {
-    len += Math.hypot(s.q[0] - s.p[0], s.q[1] - s.p[1]);
-    for (const id in ell) if (id !== s.l.from && id !== s.l.to && ucSegEllipse(s.p, s.q, ell[id], UC.CLEAR)) hits++;
-    boxes.forEach((b) => { if (b.id !== s.l.from && b.id !== s.l.to && ucSegRect(s.p, s.q, b)) hits++; });
-  });
-  for (let i = 0; i < segs.length; i++) for (let j = i + 1; j < segs.length; j++) {
-    const a = segs[i].l, b = segs[j].l;
-    if (a.from === b.from || a.from === b.to || a.to === b.from || a.to === b.to) continue;
-    if (ucSegCross(segs[i].p, segs[i].q, segs[j].p, segs[j].q)) cross++;
+  const boxes = m.actors.map((a) => ({ id: a.id, x: a.x, y: pos.y[a.id], w: a.w, h: a.h, x1: a.x + a.w, y1: pos.y[a.id] + a.h }));
+  for (let i = 0; i < segs.length; i++) {
+    const s = segs[i];
+    const px = s.px, py = s.py, qx = s.qx, qy = s.qy, sx0 = s.sx0, sx1 = s.sx1, sy0 = s.sy0, sy1 = s.sy1;
+    const from = s.l.from, to = s.l.to;
+    len += Math.hypot(qx - px, qy - py);
+    for (let k = 0; k < ellList.length; k++) {
+      const e = ellList[k];
+      if (e.id !== from && e.id !== to && ucSegCoreHitXY(px, py, qx, qy, e._core, UC.CLEAR)) hits++;
+    }
+    for (let k = 0; k < boxes.length; k++) {
+      const b = boxes[k];
+      if (b.id === from || b.id === to) continue;
+      if (sx1 <= b.x || sx0 >= b.x1 || sy1 <= b.y || sy0 >= b.y1) continue;
+      // Preserve 13-point sampling inside ucCost after AABB early-out so ucArrange keeps exact golden parity
+      const dx = qx - px, dy = qy - py;
+      for (let t = 0; t <= 12; t++) {
+        const u = t / 12, x = px + dx * u, y = py + dy * u;
+        if (x > b.x && x < b.x1 && y > b.y && y < b.y1) { hits++; break; }
+      }
+    }
+  }
+  for (let i = 0; i < segs.length; i++) {
+    const si = segs[i], a = si.l;
+    for (let j = i + 1; j < segs.length; j++) {
+      const sj = segs[j], b = sj.l;
+      if (a.from === b.from || a.from === b.to || a.to === b.from || a.to === b.to) continue;
+      if (si.sx1 <= sj.sx0 || sj.sx1 <= si.sx0 || si.sy1 <= sj.sy0 || sj.sy1 <= si.sy0) continue;
+      if (ucSegCrossXY(si.px, si.py, si.qx, si.qy, sj.px, sj.py, sj.qx, sj.qy)) cross++;
+    }
   }
   return { crossings: cross, hits, length: len, cost: cross * UC.W_CROSS + hits * UC.W_HIT + len * UC.W_LEN };
 }
@@ -683,6 +786,7 @@ function ucSubjects(m) {
 function ucOverlapRect(a, b, pad) { return a.x < b.x + b.w + pad && b.x < a.x + a.w + pad && a.y < b.y + b.h + pad && b.y < a.y + a.h + pad; }
 function ucRectEllipse(r, e, pad) {               // does the rectangle cover part of the use case (inflated)?
   const c = ucCore(e);
+  if (r.x + r.w <= c.ex0 - pad || r.x >= c.ex1 + pad || r.y + r.h <= c.ey0 - pad || r.y >= c.ey1 + pad) return false;
   const gx = Math.max(c.x0 - (r.x + r.w), 0, r.x - c.x1), gy = Math.max(c.y0 - (r.y + r.h), 0, r.y - c.y1);
   return Math.hypot(gx, gy) < c.r + pad;
 }
@@ -691,19 +795,103 @@ function ucLines(m) {
   const items = {};
   m.actors.concat(m.cases).forEach((x) => { items[x.id] = ucItem(m, x.id); });
   const ellipses = m.cases.filter((c) => !m.hidden[c.id]).map((c) => items[c.id]);
-  const obstacles = (a, b) => ({ ell: ellipses.filter((e) => e.id !== a && e.id !== b), rects: m.actors.filter((x) => x.id !== a && x.id !== b).map((x) => ({ id: x.id, x: x.x, y: x.y, w: x.w, h: x.h })) });
-  const hitsOf = (pts, ob, actorPad = 0) => {
-    const poly = ucPolyline(pts);
-    let n = 0;
-    for (let i = 0; i + 1 < poly.length; i++) {
-      ob.ell.forEach((e) => { if (ucSegEllipse(poly[i], poly[i + 1], e, UC.CLEAR)) n++; });
-      ob.rects.forEach((r) => {
-        const rr = actorPad ? { x: r.x - actorPad, y: r.y - actorPad, w: r.w + 2 * actorPad, h: r.h + 2 * actorPad } : r;
-        if (ucSegRect(poly[i], poly[i + 1], rr)) n++;
-      });
+  for (let i = 0; i < ellipses.length; i++) ucCore(ellipses[i]);
+  const actorRects = m.actors.map((x) => ({ id: x.id, x: x.x, y: x.y, w: x.w, h: x.h, x1: x.x + x.w, y1: x.y + x.h }));
+  const obstacles = (a, b) => ({
+    ell: ellipses.filter((e) => e.id !== a && e.id !== b),
+    rects: actorRects.filter((r) => r.id !== a && r.id !== b)
+  });
+
+  let polyCap = 32;
+  let polyX = new Float64Array(polyCap), polyY = new Float64Array(polyCap);
+  const fillPoly = (pts) => {
+    const len = pts.length;
+    const n = (len === 3 || len === 4) ? 21 : len;
+    if (n > polyCap) { polyCap = n; polyX = new Float64Array(polyCap); polyY = new Float64Array(polyCap); }
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    if (len === 4) {
+      const p0x = pts[0][0], p0y = pts[0][1], c1x = pts[1][0], c1y = pts[1][1];
+      const c2x = pts[2][0], c2y = pts[2][1], p1x = pts[3][0], p1y = pts[3][1];
+      for (let i = 0; i <= 20; i++) {
+        const t = i / 20, u = 1 - t, a = u * u * u, b = 3 * u * u * t, c = 3 * u * t * t, d = t * t * t;
+        const x = a * p0x + b * c1x + c * c2x + d * p1x;
+        const y = a * p0y + b * c1y + c * c2y + d * p1y;
+        polyX[i] = x; polyY[i] = y;
+        if (x < x0) x0 = x; if (x > x1) x1 = x;
+        if (y < y0) y0 = y; if (y > y1) y1 = y;
+      }
+    } else if (len === 3) {
+      const p0x = pts[0][0], p0y = pts[0][1], cx = pts[1][0], cy = pts[1][1], p1x = pts[2][0], p1y = pts[2][1];
+      for (let i = 0; i <= 20; i++) {
+        const t = i / 20, u = 1 - t, a = u * u, b = 2 * u * t, c = t * t;
+        const x = a * p0x + b * cx + c * p1x;
+        const y = a * p0y + b * cy + c * p1y;
+        polyX[i] = x; polyY[i] = y;
+        if (x < x0) x0 = x; if (x > x1) x1 = x;
+        if (y < y0) y0 = y; if (y > y1) y1 = y;
+      }
+    } else {
+      for (let i = 0; i < len; i++) {
+        const x = pts[i][0], y = pts[i][1];
+        polyX[i] = x; polyY[i] = y;
+        if (x < x0) x0 = x; if (x > x1) x1 = x;
+        if (y < y0) y0 = y; if (y > y1) y1 = y;
+      }
     }
-    return n;
+    return { n, x0, y0, x1, y1 };
   };
+
+  const nearEll = [], nearRect = [], nearRect3 = [];
+  const evalHits = (pts, ob, maxH, needPad) => {
+    const bb = fillPoly(pts);
+    nearEll.length = 0; nearRect.length = 0; nearRect3.length = 0;
+    const ell = ob.ell, rects = ob.rects;
+    const bx0 = bb.x0, by0 = bb.y0, bx1 = bb.x1, by1 = bb.y1;
+    for (let i = 0; i < ell.length; i++) {
+      const c = ell[i]._core;
+      if (bx1 > c.ex0 - UC.CLEAR && bx0 < c.ex1 + UC.CLEAR && by1 > c.ey0 - UC.CLEAR && by0 < c.ey1 + UC.CLEAR) nearEll.push(c);
+    }
+    for (let i = 0; i < rects.length; i++) {
+      const r = rects[i];
+      if (bx1 > r.x && bx0 < r.x1 && by1 > r.y && by0 < r.y1) nearRect.push(r);
+      if (needPad && bx1 > r.x - 3 && bx0 < r.x1 + 3 && by1 > r.y - 3 && by0 < r.y1 + 3) nearRect3.push(r);
+    }
+    let ellH = 0, rectH = 0;
+    const nSeg = bb.n - 1, nEll = nearEll.length, nRect = nearRect.length;
+    if (nEll || nRect) {
+      for (let i = 0; i < nSeg; i++) {
+        const px = polyX[i], py = polyY[i], qx = polyX[i + 1], qy = polyY[i + 1];
+        for (let j = 0; j < nEll; j++) {
+          if (ucSegCoreHitXY(px, py, qx, qy, nearEll[j], UC.CLEAR)) {
+            ellH++;
+            if (ellH > maxH) return { h: ellH, padH: ellH };
+          }
+        }
+        for (let j = 0; j < nRect; j++) {
+          const r = nearRect[j];
+          if (ucSegRectXY(px, py, qx, qy, r.x, r.y, r.x1, r.y1)) {
+            rectH++;
+            if (ellH + rectH > maxH) return { h: ellH + rectH, padH: ellH + rectH };
+          }
+        }
+      }
+    }
+    const h = ellH + rectH;
+    if (!needPad) return { h, padH: h };
+    let rectH3 = 0;
+    const nRect3 = nearRect3.length;
+    if (nRect3) {
+      for (let i = 0; i < nSeg; i++) {
+        const px = polyX[i], py = polyY[i], qx = polyX[i + 1], qy = polyY[i + 1];
+        for (let j = 0; j < nRect3; j++) {
+          const r = nearRect3[j];
+          if (ucSegRectXY(px, py, qx, qy, r.x - 3, r.y - 3, r.x1 + 3, r.y1 + 3)) rectH3++;
+        }
+      }
+    }
+    return { h, padH: ellH + rectH3 };
+  };
+
   // Precompute clear vertical and horizontal corridor coordinates from actual item boxes (works in both layoutDiagram and routeDiagram)
   const leftActors = m.actors.filter((a) => m.side[a.id] === 'left');
   const rightActors = m.actors.filter((a) => m.side[a.id] === 'right');
@@ -765,13 +953,14 @@ function ucLines(m) {
       const kk = Math.max(16, (flat ? Math.abs(p1[0] - p0[0]) : Math.abs(p1[1] - p0[1])) * 0.5);
       const q2 = flat ? [p1[0] - sx * kk, p1[1]] : [p1[0], p1[1] - sy * kk];
       const pts = [p0, q1, q2, p1];
-      const h = hitsOf(pts, ob);
+      const h = evalHits(pts, ob, best ? best.h : Infinity, false).h;
       if (!best || h < best.h) best = { pts, h };
       if (!h) break;
     }
     if (!best.h) return best;
     // Fallback for dense/tall columns: try opposite approach orientation, corridor S-curves, U-loops, and L-curves
     const cands = [];
+    const addCand = (pts) => { cands.push({ pts, len: polyLen(pts), idx: cands.length }); };
     const altFlat = !flat, ak = Math.max(24, (altFlat ? Math.abs(dx) : Math.abs(dy)) * 0.5);
     const at2 = altFlat ? [B.cx - sx * ak, B.cy] : [B.cx, B.cy - sy * ak];
     for (const off of [...UC.CURVE_OFFS, 320, -320, 440, -440]) {
@@ -781,61 +970,81 @@ function ucLines(m) {
       const q1 = [p0[0] + (aim[0] - p0[0]) * 0.6, p0[1] + (aim[1] - p0[1]) * 0.6];
       const kk = Math.max(16, (altFlat ? Math.abs(p1[0] - p0[0]) : Math.abs(p1[1] - p0[1])) * 0.5);
       const q2 = altFlat ? [p1[0] - sx * kk, p1[1]] : [p1[0], p1[1] - sy * kk];
-      cands.push([p0, q1, q2, p1]);
+      addCand([p0, q1, q2, p1]);
     }
+    const aR = ucClip(A, A.cx + 1e4, A.cy, parent), aL = ucClip(A, A.cx - 1e4, A.cy, parent);
+    const aD = ucClip(A, A.cx, A.cy + 1e4, parent), aU = ucClip(A, A.cx, A.cy - 1e4, parent);
+    const bR = ucClip(B, B.cx + 1e4, B.cy, bWhole), bL = ucClip(B, B.cx - 1e4, B.cy, bWhole);
+    const bD = ucClip(B, B.cx, B.cy + 1e4, bWhole), bU = ucClip(B, B.cx, B.cy - 1e4, bWhole);
     if (Math.abs(dx) > 16) {
-      const p0 = ucClip(A, A.cx + sx * 1e4, A.cy, parent);
-      const p1 = ucClip(B, B.cx - sx * 1e4, B.cy, bWhole);
+      const p0 = sx > 0 ? aR : aL, p1 = sx > 0 ? bL : bR;
       const lo = Math.min(p0[0], p1[0]), hi = Math.max(p0[0], p1[0]);
       const xs = [0.5, 0.35, 0.65, 0.22, 0.78].map((f) => p0[0] + (p1[0] - p0[0]) * f)
         .concat(corridorX.filter((x) => x > lo + 8 && x < hi - 8));
-      xs.forEach((xm) => cands.push([p0, [xm, p0[1]], [xm, p1[1]], p1]));
+      xs.forEach((xm) => addCand([p0, [xm, p0[1]], [xm, p1[1]], p1]));
     }
     if (Math.abs(dy) > 16) {
-      const p0 = ucClip(A, A.cx, A.cy + sy * 1e4, parent);
-      const p1 = ucClip(B, B.cx, B.cy - sy * 1e4, bWhole);
+      const p0 = sy > 0 ? aD : aU, p1 = sy > 0 ? bU : bD;
       const lo = Math.min(p0[1], p1[1]), hi = Math.max(p0[1], p1[1]);
       const ys = [0.5, 0.35, 0.65, 0.22, 0.78].map((f) => p0[1] + (p1[1] - p0[1]) * f)
         .concat(corridorY.filter((y) => y > lo + 8 && y < hi - 8));
-      ys.forEach((ym) => cands.push([p0, [p0[0], ym], [p1[0], ym], p1]));
+      ys.forEach((ym) => addCand([p0, [p0[0], ym], [p1[0], ym], p1]));
     }
     [-1, 1].forEach((side) => {
-      const p0 = ucClip(A, A.cx + side * 1e4, A.cy, parent);
-      const p1 = ucClip(B, B.cx + side * 1e4, B.cy, bWhole);
+      const p0 = side > 0 ? aR : aL, p1 = side > 0 ? bR : bL;
       const base = side < 0 ? Math.min(p0[0], p1[0]) : Math.max(p0[0], p1[0]);
       const xs = [60, 100, 150, 220, 320, 450, 620].map((d) => base + side * d)
         .concat(corridorX.filter((x) => (side < 0 ? x < base - 12 : x > base + 12)));
-      xs.forEach((xo) => cands.push([p0, [xo, p0[1]], [xo, p1[1]], p1]));
+      xs.forEach((xo) => addCand([p0, [xo, p0[1]], [xo, p1[1]], p1]));
     });
     [-1, 1].forEach((side) => {
-      const p0 = ucClip(A, A.cx, A.cy + side * 1e4, parent);
-      const p1 = ucClip(B, B.cx, B.cy + side * 1e4, bWhole);
+      const p0 = side > 0 ? aD : aU, p1 = side > 0 ? bD : bU;
       const base = side < 0 ? Math.min(p0[1], p1[1]) : Math.max(p0[1], p1[1]);
       const ys = [60, 110, 180, 280, 420, 600, 850, 1150].map((d) => base + side * d)
         .concat(corridorY.filter((y) => (side < 0 ? y < base - 12 : y > base + 12)));
-      ys.forEach((yo) => cands.push([p0, [p0[0], yo], [p1[0], yo], p1]));
+      ys.forEach((yo) => addCand([p0, [p0[0], yo], [p1[0], yo], p1]));
     });
-    for (const xm of corridorX) {
-      for (const ym of corridorY) {
-        const sxA = xm >= A.cx ? 1 : -1, syB = ym >= B.cy ? 1 : -1;
-        cands.push([ucClip(A, A.cx + sxA * 1e4, A.cy, parent), [xm, ym], [B.cx, ym], ucClip(B, B.cx, B.cy + syB * 1e4, bWhole)]);
-        const syA = ym >= A.cy ? 1 : -1, sxB = xm >= B.cx ? 1 : -1;
-        cands.push([ucClip(A, A.cx, A.cy + syA * 1e4, parent), [A.cx, ym], [xm, ym], ucClip(B, B.cx + sxB * 1e4, B.cy, bWhole)]);
+    // Evaluate shortest candidates first so a clean (h=0, padH=0) route stops immediately
+    cands.sort((a, b) => a.len - b.len || a.idx - b.idx);
+    const bEval = evalHits(best.pts, ob, Infinity, true);
+    let pick = { pts: best.pts, h: best.h, padH: bEval.padH, len: polyLen(best.pts) };
+    const evalCands = (list) => {
+      for (let i = 0; i < list.length; i++) {
+        if (pick.h === 0 && pick.padH === 0) break;
+        const c = list[i];
+        if (pick.h === 0 && pick.padH === 0 && c.len >= pick.len) break;
+        const res = evalHits(c.pts, ob, pick.h, true);
+        if (res.h > pick.h) continue;
+        if (res.h < pick.h || res.padH < pick.padH || (res.padH === pick.padH && c.len < pick.len)) {
+          pick = { pts: c.pts, h: res.h, padH: res.padH, len: c.len };
+        }
+      }
+    };
+    evalCands(cands);
+    // L-curves: prune any corridor combo already longer than a clean pick
+    const cleanZero = pick.h === 0 && pick.padH === 0;
+    const lCands = [];
+    for (let xi = 0; xi < corridorX.length; xi++) {
+      const xm = corridorX[xi];
+      const p0x = xm >= A.cx ? aR : aL, p1x = xm >= B.cx ? bR : bL;
+      for (let yi = 0; yi < corridorY.length; yi++) {
+        const ym = corridorY[yi];
+        const p1y = ym >= B.cy ? bD : bU, p0y = ym >= A.cy ? aD : aU;
+        const pts1 = [p0x, [xm, ym], [B.cx, ym], p1y];
+        const len1 = polyLen(pts1);
+        if (!cleanZero || len1 < pick.len) lCands.push({ pts: pts1, len: len1, idx: lCands.length });
+        const pts2 = [p0y, [A.cx, ym], [xm, ym], p1x];
+        const len2 = polyLen(pts2);
+        if (!cleanZero || len2 < pick.len) lCands.push({ pts: pts2, len: len2, idx: lCands.length });
       }
     }
-    let pick = { pts: best.pts, h: best.h, padH: hitsOf(best.pts, ob, 3), len: polyLen(best.pts) };
-    for (const pts of cands) {
-      const h = hitsOf(pts, ob);
-      if (h > pick.h) continue;
-      const padH = hitsOf(pts, ob, 3), len = polyLen(pts);
-      if (h < pick.h || (h === pick.h && (padH < pick.padH || (padH === pick.padH && len < pick.len)))) {
-        pick = { pts, h, padH, len };
-      }
+    if (lCands.length) {
+      lCands.sort((a, b) => a.len - b.len || a.idx - b.idx);
+      evalCands(lCands);
     }
     return { pts: pick.pts, h: pick.h };
   };
   let hits = 0;
-  const placed = [];
   m.links.forEach((l) => {
     const A = items[l.from], B = items[l.to];
     delete l.labelBox; delete l._hidden;
@@ -847,33 +1056,82 @@ function ucLines(m) {
   // labels: on the line at the middle, slid along it and then off it until nothing is covered. Labels keep LABEL_GAP
   // between each other, and a label sitting on another line costs a little, so labels of converging lines spread out.
   const fixed = m.actors.map((a) => ({ x: a.x, y: a.y, w: a.w, h: a.h }));
-  const lines = m.links.filter((l) => l.points && l.points.length >= 2).map((l) => ({ id: l.id, poly: ucPolyline(l.points) }));
-  const onLines = (box, own) => lines.reduce((n, ln) => {
-    if (ln.id === own) return n;
-    for (let i = 0; i + 1 < ln.poly.length; i++) if (ucSegRect(ln.poly[i], ln.poly[i + 1], box)) return n + 1;
+  const lines = m.links.filter((l) => l.points && l.points.length >= 2).map((l) => {
+    const poly = ucPolyline(l.points);
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (let i = 0; i < poly.length; i++) {
+      const px = poly[i][0], py = poly[i][1];
+      if (px < x0) x0 = px; if (px > x1) x1 = px;
+      if (py < y0) y0 = py; if (py > y1) y1 = py;
+    }
+    return { id: l.id, poly, x0, y0, x1, y1 };
+  });
+  const onLines = (box, own, lineList) => {
+    let n = 0;
+    const bx0 = box.x, by0 = box.y, bx1 = bx0 + box.w, by1 = by0 + box.h;
+    for (let j = 0; j < lineList.length; j++) {
+      const ln = lineList[j];
+      if (ln.id === own || bx1 <= ln.x0 || bx0 >= ln.x1 || by1 <= ln.y0 || by0 >= ln.y1) continue;
+      const poly = ln.poly;
+      for (let i = 0; i + 1 < poly.length; i++) {
+        if (ucSegRectXY(poly[i][0], poly[i][1], poly[i + 1][0], poly[i + 1][1], bx0, by0, bx1, by1)) { n++; break; }
+      }
+    }
     return n;
-  }, 0);
+  };
   const labelled = m.links.filter((l) => (l.type === 'include' || l.type === 'extend') && l.points.length);
-  const candidates = (l, placed) => {
+  const tryBase = [];
+  [0.38, 0.33, 0.43, 0.28, 0.48, 0.23, 0.53, 0.18, 0.58, 0.63, 0.13, 0.68, 0.73, 0.78, 0.83].forEach((u) => tryBase.push([u, 0, 0]));
+  [0.3, 0.55, 0.8, 1.2, 1.8, 2.5].forEach((k) => [1, -1].forEach((sg) => [0.38, 0.28, 0.48, 0.2, 0.58, 0.68].forEach((u) => tryBase.push([u, sg, k]))));
+  const labelInfo = new Map();
+  labelled.forEach((l) => {
     const t = ucLabelLines(l), pts = l.points;
     const at = (u) => ucAt(pts, u);
-    const score = (u, off) => {
+    const items87 = [];
+    let sx0 = Infinity, sy0 = Infinity, sx1 = -Infinity, sy1 = -Infinity;
+    for (let i = 0; i < tryBase.length; i++) {
+      const u = tryBase[i][0], sg = tryBase[i][1], k = tryBase[i][2];
+      const off = sg * t.h * k;
       const p = at(u);
       const d = at(Math.min(1, u + 0.02)), e = at(Math.max(0, u - 0.02));
       const tx = d[0] - e[0], ty = d[1] - e[1], tl = Math.hypot(tx, ty) || 1;
       const box = { x: Math.round(p[0] - t.w / 2 - (ty / tl) * off), y: Math.round(p[1] - t.h / 2 + (tx / tl) * off), w: t.w, h: t.h };
-      let s = 0;
-      ellipses.forEach((el) => { if (ucRectEllipse(box, el, 2)) s += 4; });
-      placed.forEach((o) => { if (ucOverlapRect(box, o, 2)) s += 40; else if (ucOverlapRect(box, o, UC.LABEL_GAP)) s += 3; });   // overlapping is never worth it
-      fixed.forEach((o) => { if (ucOverlapRect(box, o, 0)) s += 4; });
-      s += onLines(box, l.id) * 1;
-      // stay on (or just beside) the own line, nearer its start: lines that meet at one use case are far apart there
-      return { box, s: s + Math.abs(off) * 0.06 + Math.abs(u - 0.38) * 0.8 };
-    };
-    const tries = [];
-    [0.38, 0.33, 0.43, 0.28, 0.48, 0.23, 0.53, 0.18, 0.58, 0.63, 0.13, 0.68, 0.73, 0.78, 0.83].forEach((u) => tries.push([u, 0]));
-    [0.3, 0.55, 0.8, 1.2, 1.8, 2.5].forEach((k) => [1, -1].forEach((sg) => [0.38, 0.28, 0.48, 0.2, 0.58, 0.68].forEach((u) => tries.push([u, sg * t.h * k]))));
-    return tries.map(([u, off]) => score(u, off)).sort((a, b) => a.s - b.s);   // stable: ties keep the try order
+      if (box.x < sx0) sx0 = box.x; if (box.x + box.w > sx1) sx1 = box.x + box.w;
+      if (box.y < sy0) sy0 = box.y; if (box.y + box.h > sy1) sy1 = box.y + box.h;
+      items87.push({ box, off, u, staticInt: 0, baseFloat: Math.abs(off) * 0.06 + Math.abs(u - 0.38) * 0.8 });
+    }
+    const nearE = ellipses.filter((el) => sx1 > el._core.ex0 - 2 && sx0 < el._core.ex1 + 2 && sy1 > el._core.ey0 - 2 && sy0 < el._core.ey1 + 2);
+    const nearF = fixed.filter((f) => sx1 > f.x && sx0 < f.x + f.w && sy1 > f.y && sy0 < f.y + f.h);
+    const nearL = lines.filter((ln) => ln.id !== l.id && sx1 > ln.x0 && sx0 < ln.x1 && sy1 > ln.y0 && sy0 < ln.y1);
+    for (let i = 0; i < items87.length; i++) {
+      const it = items87[i], box = it.box;
+      let si = 0;
+      for (let j = 0; j < nearE.length; j++) if (ucRectEllipse(box, nearE[j], 2)) si += 4;
+      for (let j = 0; j < nearF.length; j++) if (ucOverlapRect(box, nearF[j], 0)) si += 4;
+      si += onLines(box, l.id, nearL);
+      it.staticInt = si;
+    }
+    labelInfo.set(l, { items: items87, sx0, sy0, sx1, sy1 });
+  });
+  const candidates = (l, placed) => {
+    const info = labelInfo.get(l), items87 = info.items;
+    const nearP = [];
+    for (let j = 0; j < placed.length; j++) {
+      const o = placed[j];
+      if (o && o.x < info.sx1 + UC.LABEL_GAP && info.sx0 < o.x + o.w + UC.LABEL_GAP && o.y < info.sy1 + UC.LABEL_GAP && info.sy0 < o.y + o.h + UC.LABEL_GAP) nearP.push(o);
+    }
+    const out = new Array(items87.length);
+    for (let i = 0; i < items87.length; i++) {
+      const it = items87[i], box = it.box;
+      let ps = 0;
+      for (let j = 0; j < nearP.length; j++) {
+        const o = nearP[j];
+        if (ucOverlapRect(box, o, 2)) ps += 40;
+        else if (ucOverlapRect(box, o, UC.LABEL_GAP)) ps += 3;
+      }
+      out[i] = { box, s: (it.staticInt + ps) + it.baseFloat };
+    }
+    return out.sort((a, b) => a.s - b.s);   // stable: ties keep the try order
   };
   const placeLabel = (l, placed) => { const b = candidates(l, placed)[0]; l.labelBox = b.box; return b.s; };
   const othersOf = (l, skip) => labelled.filter((x) => x !== l && x !== skip).map((x) => x.labelBox);
@@ -886,9 +1144,12 @@ function ucLines(m) {
   labelled.forEach((l) => {
     const now = candidates(l, othersOf(l))[0];
     if (now.s < 3) return;
+    const il = labelInfo.get(l);
     let best = null;
     labelled.forEach((o) => {
       if (o === l) return;
+      const io = labelInfo.get(o);
+      if (io.sx1 + UC.LABEL_GAP <= il.sx0 || il.sx1 + UC.LABEL_GAP <= io.sx0 || io.sy1 + UC.LABEL_GAP <= il.sy0 || il.sy1 + UC.LABEL_GAP <= io.sy0) return;
       const keep = o.labelBox, base = candidates(o, othersOf(o))[0].s + now.s;
       candidates(o, othersOf(o, l)).slice(0, 12).forEach((co) => {
         o.labelBox = co.box;
@@ -928,14 +1189,37 @@ function ucCanvas(m) {
   m.subj.forEach((sj) => grow(sj.s.x + sj.s.w, sj.s.y + sj.s.h));
   m.links.forEach((l) => { if (l.labelBox) grow(l.labelBox.x + l.labelBox.w, l.labelBox.y + l.labelBox.h); });
   // crossings of the drawn lines
-  const polys = m.links.filter((l) => l.points && l.points.length).map((l) => ({ l, p: ucPolyline(l.points) }));
+  const polys = m.links.filter((l) => l.points && l.points.length).map((l) => {
+    const p = ucPolyline(l.points);
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (let i = 0; i < p.length; i++) {
+      const px = p[i][0], py = p[i][1];
+      if (px < x0) x0 = px; if (px > x1) x1 = px;
+      if (py < y0) y0 = py; if (py > y1) y1 = py;
+    }
+    return { l, p, x0, y0, x1, y1 };
+  });
   let cross = 0;
-  for (let i = 0; i < polys.length; i++) for (let j = i + 1; j < polys.length; j++) {
-    const a = polys[i].l, b = polys[j].l;
-    if (a.from === b.from || a.from === b.to || a.to === b.from || a.to === b.to) continue;
-    let hit = false;
-    for (let s = 0; s + 1 < polys[i].p.length && !hit; s++) for (let t = 0; t + 1 < polys[j].p.length && !hit; t++) hit = ucSegCross(polys[i].p[s], polys[i].p[s + 1], polys[j].p[t], polys[j].p[t + 1]);
-    if (hit) cross++;
+  for (let i = 0; i < polys.length; i++) {
+    const pi = polys[i], a = pi.l;
+    for (let j = i + 1; j < polys.length; j++) {
+      const pj = polys[j], b = pj.l;
+      if (a.from === b.from || a.from === b.to || a.to === b.from || a.to === b.to) continue;
+      if (pi.x1 <= pj.x0 || pj.x1 <= pi.x0 || pi.y1 <= pj.y0 || pj.y1 <= pi.y0) continue;
+      let hit = false;
+      const pa = pi.p, pb = pj.p;
+      for (let s = 0; s + 1 < pa.length && !hit; s++) {
+        const ax = pa[s][0], ay = pa[s][1], bx = pa[s + 1][0], by = pa[s + 1][1];
+        const ax0 = ax < bx ? ax : bx, ax1 = ax > bx ? ax : bx, ay0 = ay < by ? ay : by, ay1 = ay > by ? ay : by;
+        for (let t = 0; t + 1 < pb.length && !hit; t++) {
+          const cx = pb[t][0], cy = pb[t][1], dx = pb[t + 1][0], dy = pb[t + 1][1];
+          const cx0 = cx < dx ? cx : dx, cx1 = cx > dx ? cx : dx, cy0 = cy < dy ? cy : dy, cy1 = cy > dy ? cy : dy;
+          if (ax1 <= cx0 || cx1 <= ax0 || ay1 <= cy0 || cy1 <= ay0) continue;
+          hit = ucSegCrossXY(ax, ay, bx, by, cx, cy, dx, dy);
+        }
+      }
+      if (hit) cross++;
+    }
   }
   m.data.canvas = { width: Math.ceil(w + UC.MARGIN), height: Math.ceil(h + UC.MARGIN), crossings: cross, hits: m.hits };
 }
@@ -954,6 +1238,14 @@ function ucPrepare(data) {
   return m;
 }
 
+function ucLayoutPositions(data) {
+  const m = ucPrepare(data);
+  ucColumns(m);
+  ucArrange(m);
+  ucSubjects(m);
+  return m;
+}
+
 function layoutDiagram(data) {
   // A collapsed subject keeps its use cases where they would sit expanded (relative to the subject's top-left), so
   // expanding it brings them back instead of stacking them on the bar: lay out a copy with every subject open first.
@@ -962,7 +1254,7 @@ function layoutDiagram(data) {
   if (subjects.some((s) => s && s.collapsed === true)) {
     const copy = JSON.parse(JSON.stringify(data));
     copy.subjects.forEach((s) => { delete s.collapsed; });
-    layoutDiagram(copy);
+    ucLayoutPositions(copy);
     open = { subj: {}, cases: {} };
     copy.subjects.forEach((s) => { open.subj[s.id] = s; });
     (copy.useCases || []).forEach((c) => { open.cases[c.id] = c; });
