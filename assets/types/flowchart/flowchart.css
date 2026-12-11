@@ -183,6 +183,7 @@
     .edge-label-text {
       outline: none;
       min-width: 14px;
+      font-size: var(--t-detail-size);
       display: -webkit-box;
       -webkit-box-orient: vertical;
       -webkit-line-clamp: 2;
