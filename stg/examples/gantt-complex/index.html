@@ -2626,83 +2626,191 @@ display: none !important;
 display: none;
 }
 .gantt-zoom-pills {
+position: relative;
+display: inline-flex;
+align-items: center;
+}
+.gantt-zoom-stepper {
 display: inline-flex;
 align-items: center;
 gap: var(--space-2);
-padding: var(--space-2);
-border-radius: var(--radius-lg);
-background: var(--bg-page);
-border: 1px solid var(--border-color);
 }
-.gantt-zoom-pill {
-min-height: 28px;
-padding: var(--space-4) var(--space-8);
-border: 0;
-border-radius: var(--radius-md);
+.gantt-zoom-step {
+display: inline-flex;
+align-items: center;
+justify-content: center;
+width: 28px;
+height: 28px;
+padding: 0;
+border: 1px solid transparent;
+border-radius: var(--radius-inner);
 background: transparent;
-color: var(--text-muted);
+color: var(--text-soft);
+font-family: var(--font-ui);
+font-size: var(--text-rem-lg);
+font-weight: var(--weight-semibold);
+line-height: var(--leading-none);
+cursor: pointer;
+transition: background-color var(--dur-micro) var(--curve-out), color var(--dur-micro) var(--curve-out), border-color var(--dur-micro) var(--curve-out), transform var(--dur-micro) var(--curve-spring-tactile);
+}
+.gantt-zoom-step:hover:not(:disabled) {
+background: var(--bg-hover);
+border-color: var(--border-dark);
+color: var(--text-main);
+}
+.gantt-zoom-step:active:not(:disabled) {
+transform: scale(0.94);
+}
+.gantt-zoom-step:disabled {
+opacity: 0.35;
+cursor: not-allowed;
+}
+.gantt-zoom-step:focus-visible {
+outline: 2px solid var(--focus-ring);
+outline-offset: 1px;
+}
+.gantt-zoom-trigger {
+display: inline-flex;
+align-items: center;
+gap: var(--space-4);
+height: 28px;
+padding: 0 var(--space-8);
+border: 1px solid transparent;
+border-radius: var(--radius-inner);
+background: transparent;
+color: var(--text-main);
 font-family: var(--font-ui);
 font-size: var(--text-rem-md);
 font-weight: var(--weight-semibold);
 line-height: var(--leading-none);
 white-space: nowrap;
 cursor: pointer;
-transition: background-color var(--dur-micro) var(--curve-out), color var(--dur-micro) var(--curve-out), box-shadow var(--dur-micro) var(--curve-out);
+transition: background-color var(--dur-micro) var(--curve-out), border-color var(--dur-micro) var(--curve-out), color var(--dur-micro) var(--curve-out), transform var(--dur-micro) var(--curve-spring-tactile);
+}
+.gantt-zoom-trigger:hover,
+.gantt-zoom-trigger[aria-expanded="true"] {
+background: var(--bg-hover);
+border-color: var(--border-dark);
+}
+.gantt-zoom-trigger:active {
+transform: scale(0.97);
+}
+.gantt-zoom-trigger:focus-visible {
+outline: 2px solid var(--focus-ring);
+outline-offset: 1px;
+}
+.gantt-zoom-current {
+min-width: 56px;
+text-align: center;
+}
+.gantt-zoom-caret {
+flex: none;
+opacity: 0.65;
+transition: transform var(--dur-fast) var(--curve-spring-settle), opacity var(--dur-micro) var(--curve-out);
+}
+.gantt-zoom-trigger[aria-expanded="true"] .gantt-zoom-caret {
+transform: rotate(180deg);
+opacity: 1;
+}
+.gantt-zoom-pop {
+position: absolute;
+left: 0;
+bottom: calc(100% + 8px);
+z-index: 120;
+display: flex;
+flex-direction: column;
+gap: var(--space-8);
+min-width: 212px;
+padding: var(--space-8);
+background: var(--bg-panel);
+border: 1px solid var(--border-color);
+border-radius: var(--radius-lg);
+box-shadow: var(--shadow-lg);
+box-sizing: border-box;
+opacity: 0;
+transform: translateY(6px) scale(0.96);
+transform-origin: bottom left;
+pointer-events: none;
+transition: opacity var(--dur-fast) var(--curve-out), transform var(--dur-fast) var(--curve-spring-settle);
+}
+.gantt-zoom-pop[hidden] {
+display: none;
+}
+.gantt-zoom-pop.is-open {
+opacity: 1;
+transform: translateY(0) scale(1);
+pointer-events: auto;
+}
+@starting-style {
+.gantt-zoom-pop.is-open {
+opacity: 0;
+transform: translateY(6px) scale(0.96);
+}
+}
+.gantt-zoom-group {
+display: grid;
+gap: var(--space-4);
+}
+.gantt-zoom-group-short {
+grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.gantt-zoom-group-months {
+grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.gantt-zoom-section-label {
+padding: var(--space-8) var(--space-2) 0;
+border-top: 1px solid var(--border-color);
+font-family: var(--font-ui);
+font-size: var(--text-rem-xs);
+font-weight: var(--t-overline-weight);
+letter-spacing: var(--tracking-caps);
+text-transform: uppercase;
+color: var(--text-muted);
+}
+.gantt-zoom-pill {
+min-height: 28px;
+padding: var(--space-4) var(--space-8);
+border: 1px solid transparent;
+border-radius: var(--radius-md);
+background: var(--bg-page);
+color: var(--text-muted);
+font-family: var(--font-ui);
+font-size: var(--text-rem-md);
+font-weight: var(--weight-semibold);
+line-height: var(--leading-none);
+text-align: center;
+white-space: nowrap;
+cursor: pointer;
+transition: background-color var(--dur-micro) var(--curve-out), color var(--dur-micro) var(--curve-out), border-color var(--dur-micro) var(--curve-out), box-shadow var(--dur-micro) var(--curve-out), transform var(--dur-micro) var(--curve-spring-tactile);
 }
 .gantt-zoom-pill:hover {
 background: var(--bg-hover);
 color: var(--text-main);
+border-color: var(--border-dark);
+}
+.gantt-zoom-pill:active {
+transform: scale(0.94);
 }
 .gantt-zoom-pill.is-active,
 .gantt-zoom-pill[aria-pressed="true"],
 .gantt-zoom-pill[data-active="true"] {
-background: var(--bg-panel);
-color: var(--text-main);
-border: 1px solid var(--border-dark);
+background: color-mix(in srgb, var(--primary) 12%, var(--bg-panel));
+color: var(--primary);
+border-color: var(--primary-ring);
 font-weight: var(--weight-semibold);
 }
 .gantt-zoom-pill:focus-visible {
 outline: 2px solid var(--focus-ring);
 outline-offset: 1px;
 }
-.toolbar-zoom .gantt-zoom-pills {
-gap: 0;
-padding: 0;
-border: 0;
-background: transparent;
+@media (pointer: coarse) {
+.gantt-zoom-step {
+width: 36px;
+height: 36px;
 }
-.toolbar-zoom .gantt-zoom-pill {
-max-width: 0;
-padding: 0;
-margin: 0;
-opacity: 0;
-overflow: hidden;
-border: 0;
-pointer-events: none;
-transition:
-max-width 180ms var(--curve-out),
-padding 180ms var(--curve-out),
-margin 180ms var(--curve-out),
-opacity 180ms var(--curve-out),
-background-color var(--dur-micro) var(--curve-out),
-color var(--dur-micro) var(--curve-out);
+.gantt-zoom-trigger {
+height: 36px;
 }
-.toolbar-zoom .gantt-zoom-pill.is-active {
-max-width: 96px;
-padding: var(--space-4) var(--space-8);
-opacity: 1;
-pointer-events: auto;
-}
-.toolbar-zoom .gantt-zoom-pills:hover,
-.toolbar-zoom .gantt-zoom-pills:focus-within {
-gap: var(--space-2);
-}
-.toolbar-zoom .gantt-zoom-pills:hover .gantt-zoom-pill,
-.toolbar-zoom .gantt-zoom-pills:focus-within .gantt-zoom-pill {
-max-width: 96px;
-padding: var(--space-4) var(--space-8);
-opacity: 1;
-pointer-events: auto;
 }
 #viewport {
 background-color: var(--bg-page);
@@ -2831,9 +2939,9 @@ font-size: var(--t-body-rem-size, 0.875rem);
 font-weight: var(--t-label-weight);
 line-height: var(--t-label-leading);
 color: var(--text-main);
-cursor: pointer;
+cursor: grab;
 user-select: none;
-transition: background-color var(--dur-micro) var(--curve-out), color var(--dur-micro) var(--curve-out);
+transition: background-color var(--dur-micro) var(--curve-out), color var(--dur-micro) var(--curve-out), transform var(--dur-micro) var(--curve-spring-tactile), opacity var(--dur-micro) var(--curve-out);
 }
 .gantt-tree-row.is-alt,
 .gantt-row.is-alt {
@@ -2851,12 +2959,19 @@ box-shadow: inset var(--ring-lg) 0 0 var(--primary);
 .gantt-tree-row.is-parent,
 .gantt-row.is-parent,
 .gantt-row.is-group {
-font-weight: var(--weight-bold);
+font-weight: var(--weight-medium);
 border-bottom-color: var(--border-color);
+}
+.gantt-tree-row.is-parent.is-level-collapsed,
+.gantt-row.is-parent.is-level-collapsed {
+font-weight: var(--t-label-weight);
 }
 .gantt-tree-row.is-row-dragging,
 .gantt-row.is-row-dragging {
-opacity: 0.45;
+cursor: grabbing;
+opacity: 0.72;
+transform: scale(0.99);
+transition: transform var(--dur-micro) var(--curve-spring-tactile), opacity var(--dur-micro) var(--curve-out);
 }
 .gantt-tree-row:focus-visible,
 .gantt-row:focus-visible {
@@ -2923,59 +3038,42 @@ line-height: var(--leading-tight);
 white-space: nowrap;
 box-shadow: var(--shadow-md);
 }
-.gantt-row-grip {
-position: absolute;
-left: 0;
-top: 0;
-width: 24px;
-height: 100%;
-display: inline-flex;
-align-items: center;
-justify-content: center;
-color: var(--text-muted);
-font-size: var(--text-rem-xs);
-line-height: var(--leading-none);
-opacity: 0;
-cursor: grab;
-transition: opacity var(--dur-micro) var(--curve-out), color var(--dur-micro) var(--curve-out);
-}
-.gantt-tree-row:hover .gantt-row-grip,
-.gantt-tree-row:focus-within .gantt-row-grip,
-.gantt-row:hover .gantt-row-grip,
-.gantt-row:focus-within .gantt-row-grip {
-opacity: 0.75;
-color: var(--text-soft);
-}
-.gantt-row-grip:hover {
-opacity: 1;
-color: var(--text-main);
-}
-.gantt-row-grip:active {
-cursor: grabbing;
-}
 .gantt-tree-dot,
 .gantt-row-dot {
 flex: none;
-width: 6px;
-height: 6px;
+width: 8px;
+height: 8px;
 border: none;
 border-radius: var(--radius-round);
-background: color-mix(in srgb, var(--sw-line, var(--node-border)) 55%, var(--sw-bg, var(--node-bg)));
+background: var(--sw-pill-solid, var(--sw-line, var(--node-border)));
+box-shadow: 0 0 0 var(--ring-hair) var(--dot-edge-soft);
 box-sizing: border-box;
+transition: transform var(--dur-micro) var(--curve-spring-tactile), box-shadow var(--dur-micro) var(--curve-out);
+}
+.gantt-tree-dot.is-task {
+width: 8px;
+height: 8px;
 }
 .gantt-tree-dot.is-milestone,
 .gantt-row.is-milestone .gantt-row-dot {
-width: 6px;
-height: 6px;
+width: 8px;
+height: 8px;
 border: none;
 border-radius: var(--radius-xs);
 transform: rotate(45deg);
 }
 .gantt-tree-dot.is-group {
-width: 8px;
-height: 4px;
+width: 10px;
+height: 5px;
 border: none;
 border-radius: var(--radius-pill);
+}
+.gantt-tree-dot:hover {
+transform: scale(1.25);
+}
+.gantt-tree-dot.is-milestone:hover,
+.gantt-row.is-milestone .gantt-row-dot:hover {
+transform: rotate(45deg) scale(1.25);
 }
 .gantt-tree-label,
 .gantt-row-label {
@@ -2987,8 +3085,12 @@ white-space: nowrap;
 }
 .gantt-tree-row.is-parent .gantt-tree-label,
 .gantt-row.is-parent .gantt-row-label {
-font-weight: var(--weight-bold);
+font-weight: var(--weight-medium);
 color: var(--text-main);
+}
+.gantt-tree-row.is-parent.is-level-collapsed .gantt-tree-label,
+.gantt-row.is-parent.is-level-collapsed .gantt-row-label {
+font-weight: var(--t-label-weight);
 }
 .gantt-tree-label.is-editing,
 .gantt-row-label.is-editing {
@@ -3311,51 +3413,49 @@ inset: 0 calc(-1 * var(--space-4));
 pointer-events: auto;
 }
 .gantt-marker-line.is-hover { border-left-width: 2px; }
-.gantt-marker-flag-date {
-display: inline-block;
-max-width: 0;
-overflow: hidden;
-white-space: pre;
-transition: max-width var(--dur-micro) var(--curve-out);
-}
-.gantt-marker-flag:hover .gantt-marker-flag-date,
-.gantt-marker-flag.is-hover .gantt-marker-flag-date,
-.gantt-marker-flag.selected .gantt-marker-flag-date { max-width: 12ch; }
-@media (prefers-reduced-motion: reduce) {
-.gantt-marker-flag-date { transition: none; }
-}
 .gantt-marker-line.selected {
 border-left-width: 2px;
 border-left-color: var(--primary);
 }
 .gantt-marker-flag {
 position: absolute;
-top: 3px;
-transform: translateX(-50%);
+top: 2px;
+transform: translateX(-50%) scale(1);
+width: 28px;
+height: 28px;
+padding: 0;
+box-sizing: border-box;
+border-radius: var(--radius-pill);
 display: inline-flex;
 align-items: center;
-gap: var(--space-4);
-padding: var(--space-2) var(--space-8);
-border-radius: var(--radius-pill);
+justify-content: center;
 background: var(--sw-pill-solid, var(--guide));
 color: var(--sw-on-solid, var(--on-danger));
-font-family: var(--font-ui);
-font-size: var(--text-rem-sm);
-font-weight: var(--weight-semibold);
-line-height: var(--leading-tight);
-white-space: nowrap;
+border: var(--ring-md) solid var(--bg-panel);
 box-shadow: var(--shadow-chip);
 pointer-events: auto;
 cursor: ew-resize;
-transition: transform var(--dur-micro) var(--curve-out), box-shadow var(--dur-micro) var(--curve-out);
+transition: transform var(--dur-fast) var(--curve-spring-tactile), box-shadow var(--dur-fast) var(--curve-out);
 }
-.gantt-marker-flag:hover {
+.gantt-marker-flag svg {
+width: 14px;
+height: 14px;
+display: block;
+pointer-events: none;
+}
+.gantt-marker-flag:hover,
+.gantt-marker-flag.is-hover {
+transform: translateX(-50%) scale(1.14);
 box-shadow: var(--shadow-md);
-z-index: 8;
+z-index: 12;
+}
+.gantt-marker-flag:active {
+transform: translateX(-50%) scale(0.95);
 }
 .gantt-marker-flag.selected {
-box-shadow: var(--shadow-ring);
-z-index: 9;
+transform: translateX(-50%) scale(1.1);
+box-shadow: 0 0 0 var(--ring-md) var(--bg-panel), 0 0 0 var(--space-4) var(--primary), var(--shadow-md);
+z-index: 12;
 }
 .gantt-today {
 position: absolute;
@@ -3801,19 +3901,19 @@ font-size: var(--text-rem-sm);
 line-height: var(--leading-normal);
 pointer-events: none;
 opacity: 0;
-transform: translateY(2px);
-transition: opacity var(--dur-micro) var(--curve-out), transform var(--dur-micro) var(--curve-out);
+transform: translateY(4px) scale(0.96);
+transition: opacity var(--dur-fast) var(--curve-out), transform var(--dur-fast) var(--curve-spring-settle);
 }
 .gantt-hover-tip.is-open {
 opacity: 1;
-transform: translateY(0);
+transform: translateY(0) scale(1);
 }
 .gantt-hover-tip-title {
 font-weight: var(--weight-semibold);
 color: var(--text-main);
 display: flex;
 align-items: center;
-gap: var(--space-6);
+gap: calc(var(--space-4) + var(--space-2));
 }
 .gantt-hover-tip-dot {
 width: 8px;
@@ -3825,6 +3925,23 @@ flex-shrink: 0;
 .gantt-hover-tip-meta {
 color: var(--text-muted);
 margin-top: var(--space-2);
+}
+.gantt-hover-tip-legend {
+display: flex;
+align-items: center;
+gap: calc(var(--space-4) + var(--space-2));
+margin-top: var(--space-4);
+padding-top: var(--space-4);
+border-top: 1px solid var(--border-color);
+font-size: var(--t-caption-size, var(--text-xs));
+color: var(--text-muted);
+}
+.gantt-hover-tip-legend-dot {
+width: 7px;
+height: 7px;
+border-radius: var(--radius-round);
+background: var(--sw-pill-solid, var(--sw-line));
+flex: none;
 }
 .gantt-milestone {
 --bar-border: var(--sw-line, var(--primary));
@@ -4093,13 +4210,17 @@ color: var(--text-main);
 font-family: var(--font-ui);
 font-size: var(--t-control-size);
 font-weight: var(--weight-semibold);
+transition: background-color var(--dur-micro) var(--curve-out), border-color var(--dur-micro) var(--curve-out), color var(--dur-micro) var(--curve-out), transform var(--dur-micro) var(--curve-spring-tactile);
 }
 .gantt-legend-btn:hover {
 background: var(--bg-hover);
 border-color: var(--border-dark);
 }
+.gantt-legend-btn:active {
+transform: scale(0.97);
+}
 .gantt-legend-btn[aria-expanded="true"] {
-background: var(--primary-wash);
+background: color-mix(in srgb, var(--primary) 10%, var(--bg-panel));
 border-color: var(--primary-ring);
 color: var(--primary);
 }
@@ -4125,6 +4246,10 @@ box-shadow: var(--shadow-md);
 white-space: normal;
 overflow: visible;
 box-sizing: border-box;
+opacity: 0;
+transform: translateY(6px) scale(0.96);
+transform-origin: bottom right;
+transition: opacity var(--dur-fast) var(--curve-out), transform var(--dur-fast) var(--curve-spring-settle);
 }
 #gantt-color-key::after,
 .gantt-color-key::after {
@@ -4138,6 +4263,22 @@ height: 10px;
 #gantt-color-key[hidden],
 .gantt-color-key[hidden] {
 display: none;
+}
+#gantt-color-key:not([hidden]),
+.gantt-color-key:not([hidden]),
+#gantt-color-key.is-open,
+.gantt-color-key.is-open {
+opacity: 1;
+transform: translateY(0) scale(1);
+}
+@starting-style {
+#gantt-color-key:not([hidden]),
+.gantt-color-key:not([hidden]),
+#gantt-color-key.is-open,
+.gantt-color-key.is-open {
+opacity: 0;
+transform: translateY(6px) scale(0.96);
+}
 }
 .gantt-color-key .color-key {
 display: flex;
@@ -4731,7 +4872,7 @@ opacity: 0.45;
 }
 .gantt-legend-btn.is-filtered {
 color: var(--primary);
-background: var(--primary-wash);
+background: color-mix(in srgb, var(--primary) 14%, var(--bg-panel));
 border-color: var(--primary-ring);
 }
 body.presentation .gantt-root,
@@ -4743,8 +4884,6 @@ body.presentation .gantt-add-inline,
 body.present .gantt-add-inline,
 body.presentation .gantt-row-add,
 body.present .gantt-row-add,
-body.presentation .gantt-row-grip,
-body.present .gantt-row-grip,
 body.presentation .gantt-resize-l,
 body.present .gantt-resize-l,
 body.presentation .gantt-resize-r,
@@ -4757,6 +4896,10 @@ body.presentation .gantt-holidays-pop,
 body.present .gantt-holidays-pop {
 display: none !important;
 }
+body.presentation .gantt-tree-row,
+body.present .gantt-tree-row,
+body.presentation .gantt-row,
+body.present .gantt-row,
 body.presentation .gantt-bar,
 body.present .gantt-bar,
 body.presentation .gantt-milestone,
@@ -4908,9 +5051,36 @@ scroll-behavior: auto !important;
 .gantt-mode-switch,
 .gantt-mode-switch *,
 .gantt-holidays-pop,
-.gantt-holidays-pop * {
+.gantt-holidays-pop *,
+.gantt-legend-wrap,
+.gantt-legend-wrap *,
+.gantt-hover-tip,
+.gantt-hover-tip * {
 transition: none !important;
 animation: none !important;
+}
+.gantt-zoom-pop,
+#gantt-color-key,
+.gantt-color-key,
+.gantt-hover-tip,
+.gantt-zoom-step:active:not(:disabled),
+.gantt-zoom-trigger:active,
+.gantt-zoom-pill:active,
+.gantt-legend-btn:active,
+.gantt-tree-dot:hover,
+.gantt-tree-row.is-row-dragging,
+.gantt-row.is-row-dragging {
+transform: none !important;
+}
+.gantt-tree-dot.is-milestone:hover,
+.gantt-row.is-milestone .gantt-row-dot:hover {
+transform: rotate(45deg) !important;
+}
+.gantt-marker-flag:hover,
+.gantt-marker-flag.is-hover,
+.gantt-marker-flag:active,
+.gantt-marker-flag.selected {
+transform: translateX(-50%) !important;
 }
 }
 html[data-noanim] .gantt-timeline {
@@ -4925,9 +5095,36 @@ html[data-noanim] .gantt-zoom-pills *,
 html[data-noanim] .gantt-mode-switch,
 html[data-noanim] .gantt-mode-switch *,
 html[data-noanim] .gantt-holidays-pop,
-html[data-noanim] .gantt-holidays-pop * {
+html[data-noanim] .gantt-holidays-pop *,
+html[data-noanim] .gantt-legend-wrap,
+html[data-noanim] .gantt-legend-wrap *,
+html[data-noanim] .gantt-hover-tip,
+html[data-noanim] .gantt-hover-tip * {
 transition: none !important;
 animation: none !important;
+}
+html[data-noanim] .gantt-zoom-pop,
+html[data-noanim] #gantt-color-key,
+html[data-noanim] .gantt-color-key,
+html[data-noanim] .gantt-hover-tip,
+html[data-noanim] .gantt-zoom-step:active:not(:disabled),
+html[data-noanim] .gantt-zoom-trigger:active,
+html[data-noanim] .gantt-zoom-pill:active,
+html[data-noanim] .gantt-legend-btn:active,
+html[data-noanim] .gantt-tree-dot:hover,
+html[data-noanim] .gantt-tree-row.is-row-dragging,
+html[data-noanim] .gantt-row.is-row-dragging {
+transform: none !important;
+}
+html[data-noanim] .gantt-tree-dot.is-milestone:hover,
+html[data-noanim] .gantt-row.is-milestone .gantt-row-dot:hover {
+transform: rotate(45deg) !important;
+}
+html[data-noanim] .gantt-marker-flag:hover,
+html[data-noanim] .gantt-marker-flag.is-hover,
+html[data-noanim] .gantt-marker-flag:active,
+html[data-noanim] .gantt-marker-flag.selected {
+transform: translateX(-50%) !important;
 }
 .gantt-cal-input {
 cursor: pointer;
@@ -6624,15 +6821,38 @@ animation: none !important;
         <button id="btn-mode-timeline" type="button" class="gantt-mode-pill is-active" data-gantt-mode="timeline" aria-pressed="true" title="Timeline chart view">Timeline</button>
         <button id="btn-mode-table" type="button" class="gantt-mode-pill" data-gantt-mode="table" aria-pressed="false" title="Editable table view (Excel-like sheet)">Table</button>
       </div>
-      <!-- Segmented zoom preset bar: moved into .toolbar-zoom on init -->
+      <!-- Zoom stepper + grid popover: moved into .toolbar-zoom on init -->
       <div id="gantt-zoom-pills" class="gantt-zoom-pills" role="group" aria-label="Timeline zoom">
-        <button type="button" class="gantt-zoom-pill" data-zoom-set="day" aria-pressed="false">Day</button>
-        <button type="button" class="gantt-zoom-pill" data-zoom-set="week" aria-pressed="false">Week</button>
-        <button type="button" class="gantt-zoom-pill" data-zoom-set="2week" aria-pressed="false">2 Weeks</button>
-        <button type="button" class="gantt-zoom-pill" data-zoom-set="month" aria-pressed="true">Month</button>
-        <button type="button" class="gantt-zoom-pill" data-zoom-set="quarter" aria-pressed="false">Quarter</button>
-        <button type="button" class="gantt-zoom-pill" data-zoom-set="6month" aria-pressed="false">6 Months</button>
-        <button type="button" class="gantt-zoom-pill" data-zoom-set="year" aria-pressed="false">Year</button>
+        <div class="gantt-zoom-stepper">
+          <button type="button" class="gantt-zoom-step" data-zoom-step="-1" aria-label="Zoom out" title="Zoom out">−</button>
+          <button type="button" id="gantt-zoom-trigger" class="gantt-zoom-trigger" aria-haspopup="true" aria-expanded="false" aria-controls="gantt-zoom-pop">
+            <span class="gantt-zoom-current">1 Month</span>
+            <svg class="gantt-zoom-caret" viewBox="0 0 12 12" width="10" height="10" aria-hidden="true"><path d="M3 7.5L6 4.5L9 7.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </button>
+          <button type="button" class="gantt-zoom-step" data-zoom-step="1" aria-label="Zoom in" title="Zoom in">+</button>
+        </div>
+        <div id="gantt-zoom-pop" class="gantt-zoom-pop" role="region" aria-label="Zoom levels" hidden>
+          <div class="gantt-zoom-group gantt-zoom-group-short">
+            <button type="button" class="gantt-zoom-pill" data-zoom-set="day" aria-pressed="false">Day</button>
+            <button type="button" class="gantt-zoom-pill" data-zoom-set="week" aria-pressed="false">Week</button>
+            <button type="button" class="gantt-zoom-pill" data-zoom-set="2week" aria-pressed="false">2 Weeks</button>
+          </div>
+          <div class="gantt-zoom-section-label">Months</div>
+          <div class="gantt-zoom-group gantt-zoom-group-months">
+            <button type="button" class="gantt-zoom-pill" data-zoom-set="month" aria-pressed="true" title="1 Month">1M</button>
+            <button type="button" class="gantt-zoom-pill" data-zoom-set="2month" aria-pressed="false" title="2 Months">2M</button>
+            <button type="button" class="gantt-zoom-pill" data-zoom-set="3month" aria-pressed="false" title="3 Months">3M</button>
+            <button type="button" class="gantt-zoom-pill" data-zoom-set="4month" aria-pressed="false" title="4 Months">4M</button>
+            <button type="button" class="gantt-zoom-pill" data-zoom-set="5month" aria-pressed="false" title="5 Months">5M</button>
+            <button type="button" class="gantt-zoom-pill" data-zoom-set="6month" aria-pressed="false" title="6 Months">6M</button>
+            <button type="button" class="gantt-zoom-pill" data-zoom-set="7month" aria-pressed="false" title="7 Months">7M</button>
+            <button type="button" class="gantt-zoom-pill" data-zoom-set="8month" aria-pressed="false" title="8 Months">8M</button>
+            <button type="button" class="gantt-zoom-pill" data-zoom-set="9month" aria-pressed="false" title="9 Months">9M</button>
+            <button type="button" class="gantt-zoom-pill" data-zoom-set="10month" aria-pressed="false" title="10 Months">10M</button>
+            <button type="button" class="gantt-zoom-pill" data-zoom-set="11month" aria-pressed="false" title="11 Months">11M</button>
+            <button type="button" class="gantt-zoom-pill" data-zoom-set="year" aria-pressed="false" title="1 Year">12M</button>
+          </div>
+        </div>
       </div>
       <!-- Display options (the shell gathers every data-display-option into one hover bubble): Notes, Dependencies, Weekends
            and which tasks are shown. In View is the default view. -->
@@ -11399,23 +11619,45 @@ d += ` L ${item[0]} ${item[1]}`;
 return d;
 }
 const GANTT_ZOOMS = {
-day:      { pxPerDay: 44,  snapDays: 1, showWeekends: true,  label: 'Day' },
-week:     { pxPerDay: 18,  snapDays: 1, showWeekends: true,  label: 'Week' },
-'2week':  { pxPerDay: 11,  snapDays: 1, showWeekends: true,  label: '2 Weeks' },
-month:    { pxPerDay: 6,   snapDays: 1, showWeekends: false, label: 'Month' },
-quarter:  { pxPerDay: 2.4, snapDays: 7, showWeekends: false, label: 'Quarter' },
-'6month': { pxPerDay: 1.6, snapDays: 7, showWeekends: false, label: '6 Months' },
-year:     { pxPerDay: 1.0, snapDays: 7, showWeekends: false, label: 'Year' }
+day:       { pxPerDay: 44,   snapDays: 1, showWeekends: true,  label: 'Day' },
+week:      { pxPerDay: 18,   snapDays: 1, showWeekends: true,  label: 'Week' },
+'2week':   { pxPerDay: 11,   snapDays: 1, showWeekends: true,  label: '2 Weeks' },
+month:     { pxPerDay: 6,    snapDays: 1, showWeekends: false, label: '1 Month' },
+'2month':  { pxPerDay: 3.8,  snapDays: 1, showWeekends: false, label: '2 Months' },
+'3month':  { pxPerDay: 2.6,  snapDays: 7, showWeekends: false, label: '3 Months' },
+'4month':  { pxPerDay: 2.1,  snapDays: 7, showWeekends: false, label: '4 Months' },
+'5month':  { pxPerDay: 1.8,  snapDays: 7, showWeekends: false, label: '5 Months' },
+'6month':  { pxPerDay: 1.6,  snapDays: 7, showWeekends: false, label: '6 Months' },
+'7month':  { pxPerDay: 1.45, snapDays: 7, showWeekends: false, label: '7 Months' },
+'8month':  { pxPerDay: 1.33, snapDays: 7, showWeekends: false, label: '8 Months' },
+'9month':  { pxPerDay: 1.23, snapDays: 7, showWeekends: false, label: '9 Months' },
+'10month': { pxPerDay: 1.14, snapDays: 7, showWeekends: false, label: '10 Months' },
+'11month': { pxPerDay: 1.07, snapDays: 7, showWeekends: false, label: '11 Months' },
+year:      { pxPerDay: 1.0,  snapDays: 7, showWeekends: false, label: '1 Year' }
 };
 const GANTT_PAD_DAYS = {
-day:      { before: 90,  after: 180 },
-week:     { before: 180, after: 365 },
-'2week':  { before: 240, after: 480 },
-month:    { before: 365, after: 730 },
-quarter:  { before: 730, after: 1095 },
-'6month': { before: 730, after: 1095 },
-year:     { before: 730, after: 1460 }
+day:       { before: 90,  after: 180 },
+week:      { before: 180, after: 365 },
+'2week':   { before: 240, after: 480 },
+month:     { before: 365, after: 730 },
+'2month':  { before: 540, after: 900 },
+'3month':  { before: 730, after: 1095 },
+'4month':  { before: 730, after: 1095 },
+'5month':  { before: 730, after: 1095 },
+'6month':  { before: 730, after: 1095 },
+'7month':  { before: 730, after: 1095 },
+'8month':  { before: 730, after: 1095 },
+'9month':  { before: 730, after: 1095 },
+'10month': { before: 730, after: 1460 },
+'11month': { before: 730, after: 1460 },
+year:      { before: 730, after: 1460 }
 };
+function normalizeGanttZoom(zoomKey) {
+if (typeof zoomKey !== 'string') return 'month';
+const key = zoomKey.trim().toLowerCase();
+if (key === 'quarter') return '3month';
+return Object.prototype.hasOwnProperty.call(GANTT_ZOOMS, key) ? key : 'month';
+}
 const GANTT_FALLBACK_START = '2026-01-01';
 const GANTT_FALLBACK_END   = '2026-03-31';
 const GANTT_METRICS = {
@@ -11543,7 +11785,7 @@ const items = Array.isArray(data.items) ? data.items : [];
 const deps = Array.isArray(data.dependencies) ? data.dependencies : [];
 const markers = Array.isArray(data.markers) ? data.markers : [];
 const holidays = Array.isArray(data.holidays) ? data.holidays : [];
-const zoomKey = Object.prototype.hasOwnProperty.call(GANTT_ZOOMS, data.zoom) ? data.zoom : 'month';
+const zoomKey = normalizeGanttZoom(data.zoom);
 const zoomCfg = GANTT_ZOOMS[zoomKey];
 const padCfg = GANTT_PAD_DAYS[zoomKey];
 const pxPerDay = zoomCfg.pxPerDay;
@@ -12286,7 +12528,10 @@ if (target) cls.forEach((c) => { if (!target.classes.includes(c)) target.classes
 ast.nodes.forEach((n) => delete n.declared);
 return ast;
 }
-const MMD_GANTT_ZOOMS = ['day', 'week', '2week', 'month', 'quarter', '6month', 'year'];
+const MMD_GANTT_ZOOMS = [
+'day', 'week', '2week', 'month', '2month', '3month', '4month', '5month',
+'6month', '7month', '8month', '9month', '10month', '11month', 'year', 'quarter',
+];
 const MMD_GANTT_TAGS = new Set(['done', 'active', 'crit', 'milestone', 'vert']);
 const MMD_GANTT_DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 const MMD_GANTT_COLOR_RE = /^(?:[1-9]|#[0-9a-f]{3,8})$/i;
@@ -16331,7 +16576,10 @@ create
 (function () {
 'use strict';
 const NS = 'http://www.w3.org/2000/svg';
-const ZOOM_ORDER = ['day', 'week', '2week', 'month', 'quarter', '6month', 'year'];
+const ZOOM_ORDER = [
+'day', 'week', '2week', 'month', '2month', '3month', '4month', '5month',
+'6month', '7month', '8month', '9month', '10month', '11month', 'year'
+];
 const MONTH_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const MONTH_LONG = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const WEEKDAY_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -16392,7 +16640,23 @@ const btnInViewHintDismiss = document.getElementById('btn-inview-hint-dismiss');
 const emptyFilterEl = document.getElementById('gantt-empty-filter');
 const modeSwitchEl = document.getElementById('gantt-mode-switch');
 const tableViewEl = document.getElementById('gantt-table-view');
-const EXTEND_DAYS = { day: 90, week: 180, '2week': 180, month: 180, quarter: 365, '6month': 365, year: 365 };
+const EXTEND_DAYS = {
+day: 90,
+week: 180,
+'2week': 180,
+month: 180,
+'2month': 240,
+'3month': 365,
+'4month': 365,
+'5month': 365,
+'6month': 365,
+'7month': 365,
+'8month': 365,
+'9month': 365,
+'10month': 365,
+'11month': 365,
+year: 365
+};
 const VIEW_LABELS = {
 active: 'Active & Upcoming',
 'in-view': 'In View',
@@ -16479,7 +16743,12 @@ const markerById = (id) => markersList().find((m) => m && m.id === id) || null;
 const noteById = (id) => notesList().find((n) => n && n.id === id) || null;
 const noteForTarget = (targetId) => notesList().find((n) => n && n.target === targetId) || null;
 const depKeyOf = (d) => `${d.from}|${d.to}|${d.type === 'ss' ? 'ss' : 'fs'}`;
-const currentZoom = () => (Object.prototype.hasOwnProperty.call(GANTT_ZOOMS, chartData.zoom) ? chartData.zoom : 'month');
+const normalizeZoomKey = (raw) => {
+if (typeof normalizeGanttZoom === 'function') return normalizeGanttZoom(raw);
+const mapped = raw === 'quarter' ? '3month' : raw;
+return Object.prototype.hasOwnProperty.call(GANTT_ZOOMS, mapped) ? mapped : 'month';
+};
+const currentZoom = () => normalizeZoomKey(chartData.zoom);
 const isTyping = () => {
 const a = document.activeElement;
 return !!a && (a.isContentEditable || a.tagName === 'INPUT' || a.tagName === 'TEXTAREA');
@@ -16943,8 +17212,9 @@ const days = ganttDiffDays(ganttFormatDate(cStart), ganttFormatDate(cEnd)) + 1;
 cb({ y, left, width: days * pxPerDay });
 }
 }
-if (zoomKey === 'day') {
-const showWknd = showWeekendsActive(zoomKey);
+const zk = normalizeZoomKey(zoomKey);
+if (zk === 'day') {
+const showWknd = showWeekendsActive(zk);
 forEachMonth(({ y, m, left, width }) => {
 addTick(headerTop, left, width, `${MONTH_LONG[m]} ${y}`, 'gantt-tick-top');
 });
@@ -16963,7 +17233,7 @@ setText(cell.firstChild, String(dt.getUTCDate()));
 setText(cell.lastChild, WEEKDAY_SHORT[dow]);
 gridLines.push({ x: left, major: dt.getUTCDate() === 1 });
 }
-} else if (zoomKey === 'week') {
+} else if (zk === 'week') {
 forEachMonth(({ y, m, left, width }) => {
 addTick(headerTop, left, width, `${MONTH_LONG[m]} ${y}`, 'gantt-tick-top');
 });
@@ -16984,7 +17254,7 @@ addTick(headerBottom, left, days * pxPerDay, lbl, 'gantt-tick-bot');
 if (left > 0) gridLines.push({ x: left, major: dt.getUTCDate() <= 7 });
 curIso = ganttAddDays(curIso, 7);
 }
-} else if (zoomKey === '2week') {
+} else if (zk === '2week') {
 forEachMonth(({ y, m, left, width }) => {
 addTick(headerTop, left, width, `${MONTH_LONG[m]} ${y}`, 'gantt-tick-top');
 });
@@ -17007,7 +17277,7 @@ addTick(headerBottom, left, days * pxPerDay, lbl, 'gantt-tick-bot');
 if (left > 0) gridLines.push({ x: left, major: sDt.getUTCDate() <= 14 });
 curIso = ganttAddDays(curIso, 14);
 }
-} else if (zoomKey === 'month') {
+} else if (zk === 'month' || zk === '2month' || zk === '3month' || zk === '4month' || zk === '5month') {
 forEachYear(({ y, left, width }) => {
 addTick(headerTop, left, width, String(y), 'gantt-tick-top');
 });
@@ -17015,24 +17285,7 @@ forEachMonth(({ m, left, width }) => {
 addTick(headerBottom, left, width, MONTH_SHORT[m], 'gantt-tick-bot');
 gridLines.push({ x: left, major: m === 0 });
 });
-} else if (zoomKey === 'quarter') {
-forEachYear(({ y, left, width }) => {
-addTick(headerTop, left, width, String(y), 'gantt-tick-top');
-});
-for (let y = startDt.getUTCFullYear(); y <= endDt.getUTCFullYear(); y++) {
-for (let q = 0; q < 4; q++) {
-const qStart = new Date(Date.UTC(y, q * 3, 1));
-const qEnd = new Date(Date.UTC(y, q * 3 + 3, 0));
-if (qEnd < startDt || qStart > endDt) continue;
-const cStart = qStart < startDt ? startDt : qStart;
-const cEnd = qEnd > endDt ? endDt : qEnd;
-const left = ganttDiffDays(range.start, ganttFormatDate(cStart)) * pxPerDay;
-const days = ganttDiffDays(ganttFormatDate(cStart), ganttFormatDate(cEnd)) + 1;
-addTick(headerBottom, left, days * pxPerDay, `Q${q + 1}`, 'gantt-tick-bot');
-gridLines.push({ x: left, major: q === 0 });
-}
-}
-} else if (zoomKey === '6month') {
+} else if (zk === '6month') {
 for (let y = startDt.getUTCFullYear(); y <= endDt.getUTCFullYear(); y++) {
 for (let h = 0; h < 2; h++) {
 const hStart = new Date(Date.UTC(y, h * 6, 1));
@@ -17049,6 +17302,23 @@ forEachMonth(({ m, left, width }) => {
 addTick(headerBottom, left, width, MONTH_SHORT[m], 'gantt-tick-bot');
 gridLines.push({ x: left, major: m === 0 || m === 6 });
 });
+} else if (zk === '7month' || zk === '8month' || zk === '9month') {
+forEachYear(({ y, left, width }) => {
+addTick(headerTop, left, width, String(y), 'gantt-tick-top');
+});
+for (let y = startDt.getUTCFullYear(); y <= endDt.getUTCFullYear(); y++) {
+for (let q = 0; q < 4; q++) {
+const qStart = new Date(Date.UTC(y, q * 3, 1));
+const qEnd = new Date(Date.UTC(y, q * 3 + 3, 0));
+if (qEnd < startDt || qStart > endDt) continue;
+const cStart = qStart < startDt ? startDt : qStart;
+const cEnd = qEnd > endDt ? endDt : qEnd;
+const left = ganttDiffDays(range.start, ganttFormatDate(cStart)) * pxPerDay;
+const days = ganttDiffDays(ganttFormatDate(cStart), ganttFormatDate(cEnd)) + 1;
+addTick(headerBottom, left, days * pxPerDay, `Q${q + 1}`, 'gantt-tick-bot');
+gridLines.push({ x: left, major: q === 0 });
+}
+}
 } else {
 forEachYear(({ y, left, width }) => {
 addTick(headerTop, left, width, String(y), 'gantt-tick-top');
@@ -17160,10 +17430,6 @@ const isParent = Boolean(it._hasChildren || it.kind === 'group');
 if (isParent) row.classList.add('is-parent');
 if (edit) {
 row.draggable = false;
-const grip = htmlEl('span', 'gantt-row-grip', '⋮⋮');
-grip.setAttribute('aria-hidden', 'true');
-grip.setAttribute('data-export-skip', '');
-row.appendChild(grip);
 }
 if (isParent) {
 row.appendChild(ui.chevron({ expanded: !it.collapsed, label: '' }));
@@ -17187,6 +17453,12 @@ const rowH = GANTT_METRICS.ROW_H;
 const edit = !presenting();
 const order = [];
 const seen = new Set();
+const levelHasExpanded = new Set();
+visItems.forEach((it) => {
+if ((it._hasChildren || it.kind === 'group') && !(it.collapsed || it._collapsed)) {
+levelHasExpanded.add(it._depth || 0);
+}
+});
 visItems.forEach((it, idx) => {
 const shape = treeRowShape(it, edit);
 let row = els.rows.get(it.id);
@@ -17201,11 +17473,12 @@ const name = it.label || it.id;
 row.classList.toggle('is-alt', idx % 2 === 1);
 row.classList.toggle('selected', selItems.has(it.id));
 row.classList.toggle('is-hovered', hoveredRowId === it.id);
+row.classList.toggle('is-level-collapsed', isParent && !levelHasExpanded.has(it._depth || 0));
 row.setAttribute('aria-level', String((it._depth || 0) + 1));
 row.setAttribute('aria-selected', String(selItems.has(it.id)));
 if (isParent) row.setAttribute('aria-expanded', String(!it.collapsed));
 setStyle(row, 'height', `${rowH}px`);
-setStyle(row, 'paddingLeft', `${6 + (it._depth || 0) * 14}px`);
+setStyle(row, 'paddingLeft', `${8 + (it._depth || 0) * 14}px`);
 const chev = row.querySelector(':scope > .chevron');
 if (chev) {
 const chevLabel = it.collapsed ? `Expand ${name}` : `Collapse ${name}`;
@@ -17218,7 +17491,9 @@ const lbl = row.querySelector(':scope > .gantt-tree-label');
 if (!lbl.isContentEditable) setText(lbl, name);
 const mismatch = spanMismatchText(it);
 row.classList.toggle('has-span-mismatch', Boolean(mismatch));
-setTip(lbl, mismatch ? `${name}\nOut of step: ${mismatch}` : name);
+const lblTip = mismatch ? `${name}\nOut of step: ${mismatch}` : name;
+if (lbl.dataset.tip !== lblTip) lbl.dataset.tip = lblTip;
+if (lbl.hasAttribute('title')) lbl.removeAttribute('title');
 let fit = row.querySelector(':scope > .gantt-row-fit');
 if (mismatch && edit && !fit) {
 fit = htmlEl('button', 'gantt-row-fit');
@@ -17480,13 +17755,24 @@ function patchMarker(rec, m) {
 setStyle(rec.line, 'left', `${m.x}px`);
 setStyle(rec.flag, 'left', `${m.x}px`);
 rec.flag.dataset.anchorX = String(m.x);
-if (!rec.flag.firstChild) {
-rec.labelEl = htmlEl('span', 'gantt-marker-flag-label');
-rec.dateEl = htmlEl('span', 'gantt-marker-flag-date');
-rec.flag.append(rec.labelEl, rec.dateEl);
+if (!rec.iconEl) {
+rec.flag.textContent = '';
+const icon = svgEl('svg', { viewBox: '0 0 16 16', width: '14', height: '14', 'aria-hidden': 'true' });
+icon.appendChild(svgEl('path', {
+d: 'M3.5 2.25v11.5M3.5 3h8.25l-1.8 2.75 1.8 2.75H3.5',
+fill: 'currentColor',
+'fill-opacity': '0.22',
+stroke: 'currentColor',
+'stroke-width': '1.6',
+'stroke-linecap': 'round',
+'stroke-linejoin': 'round'
+}));
+rec.iconEl = icon;
+rec.flag.appendChild(icon);
 }
-setText(rec.labelEl, m.label || 'Milestone');
-setText(rec.dateEl, m.date ? ` · ${formatShortDate(m.date)}` : '');
+const ariaText = m.date ? `${m.label || 'Milestone'} — ${formatShortDate(m.date)}` : (m.label || 'Milestone');
+if (rec.flag.getAttribute('aria-label') !== ariaText) rec.flag.setAttribute('aria-label', ariaText);
+if (rec.flag.hasAttribute('title')) rec.flag.removeAttribute('title');
 }
 function renderMarkers(visItems) {
 const totalH = Math.max(1, visItems.length) * GANTT_METRICS.ROW_H;
@@ -17551,7 +17837,10 @@ if (pills.length < 2) return;
 const items = pills.map((el) => {
 const rawX = Number(el.dataset.anchorX);
 const x = Number.isFinite(rawX) ? rawX : parseFloat(el.style.left) || 0;
-const w = el.offsetWidth || Math.max(72, (el.textContent || '').length * 7 + 18);
+const fallbackW = el.classList.contains('gantt-marker-flag')
+? 28
+: Math.max(72, (el.textContent || '').length * 7 + 18);
+const w = el.offsetWidth || fallbackW;
 return { el, x, w };
 });
 items.sort((a, b) => a.x - b.x);
@@ -18032,14 +18321,77 @@ peekNoteItemId = null;
 renderNotes();
 }
 }
-function syncZoomPills(zoomKey) {
+let zoomPopOpen = false;
+let zoomPopSeq = 0;
+let zoomPopRaf = 0;
+let zoomPopCloseTimer = 0;
+function isNoAnimMode() {
+return document.documentElement.hasAttribute('data-noanim')
+|| (typeof motion !== 'undefined' && typeof motion.enabled === 'function' && !motion.enabled());
+}
+function toggleZoomPop(open) {
+const host = zoomPills || document.getElementById('gantt-zoom-pills');
+const trigger = (host && host.querySelector('#gantt-zoom-trigger')) || document.getElementById('gantt-zoom-trigger');
+const pop = (host && host.querySelector('#gantt-zoom-pop')) || document.getElementById('gantt-zoom-pop');
+if (!pop) return;
+const show = typeof open === 'boolean' ? open : !zoomPopOpen;
+if (trigger) trigger.setAttribute('aria-expanded', String(show));
+if (show === zoomPopOpen && (show ? !pop.hidden : pop.hidden)) return;
+zoomPopOpen = show;
+zoomPopSeq++;
+const seq = zoomPopSeq;
+if (zoomPopRaf) { cancelAnimationFrame(zoomPopRaf); zoomPopRaf = 0; }
+if (zoomPopCloseTimer) { clearTimeout(zoomPopCloseTimer); zoomPopCloseTimer = 0; }
+if (show) {
+pop.hidden = false;
+if (isNoAnimMode()) {
+pop.classList.add('is-open');
+} else {
+pop.classList.remove('is-open');
+zoomPopRaf = requestAnimationFrame(() => {
+zoomPopRaf = 0;
+if (seq !== zoomPopSeq) return;
+pop.classList.add('is-open');
+});
+}
+} else {
+pop.classList.remove('is-open');
+if (isNoAnimMode()) {
+pop.hidden = true;
+} else {
+const finishClose = () => {
+if (seq !== zoomPopSeq) return;
+if (zoomPopCloseTimer) { clearTimeout(zoomPopCloseTimer); zoomPopCloseTimer = 0; }
+pop.removeEventListener('transitionend', onEnd);
+pop.hidden = true;
+};
+const onEnd = (ev) => {
+if (ev.target === pop) finishClose();
+};
+pop.addEventListener('transitionend', onEnd);
+zoomPopCloseTimer = setTimeout(finishClose, 240);
+}
+}
+}
+function syncZoomPills(active) {
+const zoomKey = normalizeZoomKey(active);
 const host = zoomPills || document.getElementById('gantt-zoom-pills');
 if (!host) return;
-host.querySelectorAll('[data-zoom-set]').forEach((btn) => {
-const active = btn.dataset.zoomSet === zoomKey;
-btn.setAttribute('aria-pressed', String(active));
-btn.classList.toggle('is-active', active);
+host.querySelectorAll('.gantt-zoom-pill[data-zoom-set], [data-zoom-set]').forEach((btn) => {
+const isCurrent = btn.dataset.zoomSet === zoomKey;
+btn.setAttribute('aria-pressed', String(isCurrent));
+btn.classList.toggle('is-active', isCurrent);
 });
+const curEl = host.querySelector('.gantt-zoom-current');
+if (curEl) {
+const lbl = (GANTT_ZOOMS[zoomKey] && GANTT_ZOOMS[zoomKey].label) || zoomKey;
+setText(curEl, lbl);
+}
+const idx = ZOOM_ORDER.indexOf(zoomKey);
+const stepOutBtn = host.querySelector('.gantt-zoom-step[data-zoom-step="-1"], [data-zoom-step="-1"]');
+if (stepOutBtn) stepOutBtn.disabled = zoomKey === 'year' || idx >= ZOOM_ORDER.length - 1;
+const stepInBtn = host.querySelector('.gantt-zoom-step[data-zoom-step="1"], [data-zoom-step="1"]');
+if (stepInBtn) stepInBtn.disabled = zoomKey === 'day' || idx <= 0;
 }
 function syncWeekendsButton() {
 const btn = btnWeekends || document.getElementById('btn-weekends');
@@ -19810,6 +20162,101 @@ window.addEventListener('pointermove', onMove);
 window.addEventListener('pointerup', onUp);
 window.addEventListener('pointercancel', onUp);
 }
+let hoverTipEl = null;
+let hoverTipTitle = null;
+let hoverTipDot = null;
+let hoverTipText = null;
+let hoverTipMeta = null;
+let hoverTipLegend = null;
+let hoverTipLegendDot = null;
+let hoverTipLegendText = null;
+let hoverTipTarget = null;
+function legendLabelForColor(slot) {
+if (!slot) return '';
+return ((chartData.colorKey && chartData.colorKey[slot]) || '').trim();
+}
+function ensureHoverTip() {
+if (hoverTipEl) return hoverTipEl;
+hoverTipEl = htmlEl('div', 'gantt-hover-tip');
+hoverTipEl.setAttribute('role', 'tooltip');
+hoverTipTitle = htmlEl('div', 'gantt-hover-tip-title');
+hoverTipDot = htmlEl('span', 'gantt-hover-tip-dot');
+hoverTipText = htmlEl('span', '');
+hoverTipTitle.append(hoverTipDot, hoverTipText);
+hoverTipMeta = htmlEl('div', 'gantt-hover-tip-meta');
+hoverTipLegend = htmlEl('div', 'gantt-hover-tip-legend');
+hoverTipLegendDot = htmlEl('span', 'gantt-hover-tip-legend-dot');
+hoverTipLegendText = htmlEl('span', '');
+hoverTipLegend.append(hoverTipLegendDot, hoverTipLegendText);
+hoverTipLegend.hidden = true;
+hoverTipLegend.style.display = 'none';
+hoverTipEl.append(hoverTipTitle, hoverTipMeta, hoverTipLegend);
+document.body.appendChild(hoverTipEl);
+return hoverTipEl;
+}
+function hideHoverTip() {
+hoverTipTarget = null;
+if (hoverTipEl) hoverTipEl.classList.remove('is-open');
+}
+function showHoverTip(anchor, opts) {
+if (!anchor || activeDrag || connectState) { hideHoverTip(); return; }
+let title = '';
+let meta = '';
+let color = '';
+if (opts && (opts.title !== undefined || opts.meta !== undefined || opts.color !== undefined)) {
+title = opts.title || '';
+meta = opts.meta || '';
+color = opts.color || '';
+} else if (anchor.dataset.hoverTitle) {
+title = anchor.dataset.hoverTitle;
+meta = anchor.dataset.hoverMeta || '';
+color = anchor.dataset.hoverColor || '';
+} else if (anchor.dataset.itemId) {
+const it = itemById(anchor.dataset.itemId);
+if (!it) { hideHoverTip(); return; }
+title = it.label || it.id;
+if (it._start && it._end) {
+if (it.kind === 'milestone' && !it._hasChildren) {
+meta = formatShortDate(it._start);
+} else {
+const dur = Math.max(1, ganttDiffDays(it._start, it._end) + 1);
+meta = `${formatShortDate(it._start)} – ${formatShortDate(it._end)} (${dur}d)`;
+}
+}
+color = effectiveColor(it);
+}
+if (!title) { hideHoverTip(); return; }
+const tip = ensureHoverTip();
+hoverTipTarget = anchor;
+setText(hoverTipText, title);
+setText(hoverTipMeta, meta);
+hoverTipMeta.hidden = !meta;
+hoverTipDot.hidden = !color;
+if (color) setSwatch(hoverTipDot, color);
+const legendLabel = legendLabelForColor(color);
+if (legendLabel) {
+setText(hoverTipLegendText, legendLabel);
+setSwatch(hoverTipLegendDot, color);
+hoverTipLegend.hidden = false;
+hoverTipLegend.style.display = '';
+} else {
+setText(hoverTipLegendText, '');
+hoverTipLegend.hidden = true;
+hoverTipLegend.style.display = 'none';
+}
+const rect = anchor.getBoundingClientRect();
+if (!rect.width && !rect.height) { hideHoverTip(); return; }
+tip.style.left = '0px';
+tip.style.top = '0px';
+tip.classList.add('is-open');
+const tr = tip.getBoundingClientRect();
+const cx = rect.left + rect.width / 2;
+const left = Math.max(8, Math.min(window.innerWidth - tr.width - 8, Math.round(cx - tr.width / 2)));
+let top = Math.round(rect.top - tr.height - 8);
+if (top < 8) top = Math.round(rect.bottom + 8);
+tip.style.left = `${left}px`;
+tip.style.top = `${top}px`;
+}
 function wireLayerEvents() {
 if (gridEl) {
 gridEl.addEventListener('pointerenter', (e) => {
@@ -19841,8 +20288,10 @@ const it = unscheduledAt(e);
 if (it) onScheduleRowPointerDown(e, it);
 });
 }
+if (timeline) timeline.addEventListener('scroll', hideHoverTip, { passive: true });
 if (treeEl) {
 treeEl.addEventListener('pointerdown', (e) => {
+hideHoverTip();
 const row = rowElAt(e.target);
 if (!row) return;
 if (e.target.closest('.chevron, .gantt-row-add, .gantt-row-fit')) { e.stopPropagation(); return; }
@@ -19868,6 +20317,37 @@ const row = rowElAt(e.target);
 if (!row || presenting()) return;
 e.stopPropagation();
 startInlineRename(row.dataset.itemId, row.querySelector(':scope > .gantt-tree-label'));
+});
+treeEl.addEventListener('pointerover', (e) => {
+if (activeDrag || connectState) return;
+const target = e.target && e.target.closest ? e.target.closest('.gantt-tree-dot, .gantt-tree-label') : null;
+if (!target || !treeEl.contains(target) || target.isContentEditable) { hideHoverTip(); return; }
+const row = rowElAt(target);
+const it = row ? itemById(row.dataset.itemId) : null;
+if (!it) { hideHoverTip(); return; }
+if (target === hoverTipTarget) return;
+let meta = '';
+const mismatch = row.classList.contains('has-span-mismatch') ? spanMismatchText(it) : '';
+if (mismatch) {
+meta = `Out of step: ${mismatch}`;
+} else if (it._start && it._end) {
+if (it.kind === 'milestone' && !it._hasChildren) {
+meta = formatShortDate(it._start);
+} else {
+const dur = Math.max(1, ganttDiffDays(it._start, it._end) + 1);
+meta = `${formatShortDate(it._start)} – ${formatShortDate(it._end)} (${dur}d)`;
+}
+}
+showHoverTip(target, {
+title: it.label || it.id,
+meta,
+color: effectiveColor(it)
+});
+});
+treeEl.addEventListener('pointerout', (e) => {
+const next = e.relatedTarget;
+if (next && treeEl.contains(next) && next.closest && next.closest('.gantt-tree-dot, .gantt-tree-label')) return;
+hideHoverTip();
 });
 treeEl.addEventListener('pointerenter', (e) => {
 const row = rowElAt(e.target);
@@ -19907,75 +20387,7 @@ const row = els.rows.get(id);
 const lbl = row ? row.querySelector(':scope > .gantt-tree-label') : null;
 startInlineRename(id, lbl || (el.classList.contains('gantt-milestone') ? el.querySelector(':scope > .gantt-ms-label') : null));
 });
-let hoverTipEl = null;
-let hoverTipTitle = null;
-let hoverTipDot = null;
-let hoverTipText = null;
-let hoverTipMeta = null;
-let hoverTipTarget = null;
-function ensureHoverTip() {
-if (hoverTipEl) return hoverTipEl;
-hoverTipEl = htmlEl('div', 'gantt-hover-tip');
-hoverTipEl.setAttribute('role', 'tooltip');
-hoverTipTitle = htmlEl('div', 'gantt-hover-tip-title');
-hoverTipDot = htmlEl('span', 'gantt-hover-tip-dot');
-hoverTipText = htmlEl('span', '');
-hoverTipTitle.append(hoverTipDot, hoverTipText);
-hoverTipMeta = htmlEl('div', 'gantt-hover-tip-meta');
-hoverTipEl.append(hoverTipTitle, hoverTipMeta);
-document.body.appendChild(hoverTipEl);
-return hoverTipEl;
-}
-function hideHoverTip() {
-hoverTipTarget = null;
-if (hoverTipEl) hoverTipEl.classList.remove('is-open');
-}
-function showHoverTip(anchor) {
-if (!anchor || activeDrag || connectState) { hideHoverTip(); return; }
-let title = '';
-let meta = '';
-let color = '';
-if (anchor.dataset.hoverTitle) {
-title = anchor.dataset.hoverTitle;
-meta = anchor.dataset.hoverMeta || '';
-color = anchor.dataset.hoverColor || '';
-} else if (anchor.dataset.itemId) {
-const it = itemById(anchor.dataset.itemId);
-if (!it) { hideHoverTip(); return; }
-title = it.label || it.id;
-if (it._start && it._end) {
-if (it.kind === 'milestone' && !it._hasChildren) {
-meta = formatShortDate(it._start);
-} else {
-const dur = Math.max(1, ganttDiffDays(it._start, it._end) + 1);
-meta = `${formatShortDate(it._start)} – ${formatShortDate(it._end)} (${dur}d)`;
-}
-}
-color = effectiveColor(it);
-}
-if (!title) { hideHoverTip(); return; }
-const tip = ensureHoverTip();
-hoverTipTarget = anchor;
-setText(hoverTipText, title);
-setText(hoverTipMeta, meta);
-hoverTipMeta.hidden = !meta;
-hoverTipDot.hidden = !color;
-if (color) setSwatch(hoverTipDot, color);
-const rect = anchor.getBoundingClientRect();
-if (!rect.width && !rect.height) { hideHoverTip(); return; }
-tip.style.left = '0px';
-tip.style.top = '0px';
-tip.classList.add('is-open');
-const tr = tip.getBoundingClientRect();
-const cx = rect.left + rect.width / 2;
-const left = Math.max(8, Math.min(window.innerWidth - tr.width - 8, Math.round(cx - tr.width / 2)));
-let top = Math.round(rect.top - tr.height - 8);
-if (top < 8) top = Math.round(rect.bottom + 8);
-tip.style.left = `${left}px`;
-tip.style.top = `${top}px`;
-}
 barsEl.addEventListener('pointerdown', hideHoverTip, true);
-if (timeline) timeline.addEventListener('scroll', hideHoverTip, { passive: true });
 barsEl.addEventListener('pointerover', (e) => {
 if (activeDrag || connectState) return;
 const part = e.target && e.target.closest ? e.target.closest('.gantt-compact-seg, .gantt-compact-ms, .gantt-compact-gap') : null;
@@ -20005,9 +20417,24 @@ const t = e.target.closest ? e.target.closest('.gantt-marker-flag, .gantt-marker
 if (!t) return;
 const rec = els.markers.get(t.dataset.markerId);
 if (!rec) return;
+if (!on && e.relatedTarget && (rec.flag.contains(e.relatedTarget) || rec.line.contains(e.relatedTarget))) return;
 rec.line.classList.toggle('is-hover', on);
 rec.flag.classList.toggle('is-hover', on);
 if (markersEl) markersEl.classList.toggle('is-raised', on);
+if (on) {
+if (!activeDrag && !connectState) {
+const m = markerById(t.dataset.markerId);
+if (m && rec.flag !== hoverTipTarget) {
+showHoverTip(rec.flag, {
+title: m.label || 'Milestone',
+meta: m.date ? formatShortDate(m.date) : '',
+color: m.color || '4'
+});
+}
+}
+} else {
+hideHoverTip();
+}
 };
 [markersEl, headerMarkers].forEach((host) => {
 if (!host) return;
@@ -20016,12 +20443,14 @@ host.addEventListener('pointerout', (e) => setMarkerHover(e, false));
 });
 if (markersEl) {
 markersEl.addEventListener('pointerdown', (e) => {
+hideHoverTip();
 const line = markerRecAt(e.target, '.gantt-marker-line');
 if (line && !presenting()) onMarkerPointerDown(e, line.dataset.markerId);
 });
 }
 if (headerMarkers) {
 headerMarkers.addEventListener('pointerdown', (e) => {
+hideHoverTip();
 const flag = markerRecAt(e.target, '.gantt-marker-flag');
 if (flag && !presenting()) onMarkerPointerDown(e, flag.dataset.markerId);
 });
@@ -20465,9 +20894,12 @@ motion.anim(el, [
 });
 }
 function setZoomPreset(nextZoom) {
-if (!Object.prototype.hasOwnProperty.call(GANTT_ZOOMS, nextZoom)) return;
+const mapped = typeof normalizeGanttZoom === 'function'
+? normalizeGanttZoom(nextZoom)
+: (nextZoom === 'quarter' ? '3month' : nextZoom);
+if (!Object.prototype.hasOwnProperty.call(GANTT_ZOOMS, mapped)) return;
 const prevZoom = currentZoom();
-if (prevZoom === nextZoom) return;
+if (prevZoom === mapped) return;
 const prevRange = chartData._range;
 let centerDate = null;
 if (timeline && prevRange) {
@@ -20476,7 +20908,7 @@ const dayOffset = Math.round(centerPx / prevRange.pxPerDay);
 centerDate = ganttAddDays(prevRange.start, dayOffset);
 }
 const oldRects = motion.enabled() ? captureBarRects() : null;
-chartData.zoom = nextZoom;
+chartData.zoom = mapped;
 render();
 if (timeline && centerDate && chartData._range) {
 const newCenterPx = ganttDiffDays(chartData._range.start, centerDate) * chartData._range.pxPerDay;
@@ -20512,7 +20944,7 @@ if (contentDays > 0) {
 chosen = 'year';
 for (let i = 0; i < ZOOM_ORDER.length; i++) {
 const z = ZOOM_ORDER[i];
-if (contentDays * GANTT_ZOOMS[z].pxPerDay <= availW) {
+if (GANTT_ZOOMS[z] && contentDays * GANTT_ZOOMS[z].pxPerDay <= availW) {
 chosen = z;
 break;
 }
@@ -20871,10 +21303,25 @@ if (sep) sep.after(zoomPills);
 else zoomDock.appendChild(zoomPills);
 }
 zoomPills.addEventListener('click', (e) => {
-const btn = e.target.closest('[data-zoom-set]');
+const trigger = e.target.closest('#gantt-zoom-trigger');
+if (trigger && zoomPills.contains(trigger)) {
+e.stopPropagation();
+toggleZoomPop();
+return;
+}
+const stepBtn = e.target.closest('.gantt-zoom-step[data-zoom-step], [data-zoom-step]');
+if (stepBtn && zoomPills.contains(stepBtn)) {
+e.stopPropagation();
+const step = Number(stepBtn.dataset.zoomStep);
+if (step < 0) zoomController.zoomOut();
+else if (step > 0) zoomController.zoomIn();
+return;
+}
+const btn = e.target.closest('.gantt-zoom-pill[data-zoom-set], [data-zoom-set]');
 if (!btn || !zoomPills.contains(btn)) return;
 const preset = btn.dataset.zoomSet;
 if (preset) setZoomPreset(preset);
+toggleZoomPop(false);
 });
 }
 if (treeEl) treeEl.addEventListener('pointerleave', () => setHoveredRow(null));
@@ -20885,6 +21332,19 @@ if (!activeDrag) hideGhostBar();
 });
 }
 window.addEventListener('keydown', (e) => {
+if (e.key === 'Escape') {
+hideHoverTip();
+const zoomHost = zoomPills || document.getElementById('gantt-zoom-pills');
+const zoomPop = (zoomHost && zoomHost.querySelector('#gantt-zoom-pop')) || document.getElementById('gantt-zoom-pop');
+if (zoomPop && !zoomPop.hidden) {
+toggleZoomPop(false);
+const trigger = (zoomHost && zoomHost.querySelector('#gantt-zoom-trigger')) || document.getElementById('gantt-zoom-trigger');
+if (trigger && zoomHost && zoomHost.contains(document.activeElement)) {
+try { trigger.focus({ preventScroll: true }); } catch (_) { trigger.focus(); }
+}
+}
+return;
+}
 if (presenting() || isTyping()) return;
 if (e.key === 'F2') {
 if (selItems.size === 1) {
@@ -20916,9 +21376,15 @@ toggleHolidaysPop(false);
 if (colorKeyHost && !colorKeyHost.hidden && !colorKeyHost.contains(e.target) && (!btnLegend || !btnLegend.contains(e.target))) {
 toggleLegendPop(false, false);
 }
+const zoomHost = zoomPills || document.getElementById('gantt-zoom-pills');
+const zoomPop = (zoomHost && zoomHost.querySelector('#gantt-zoom-pop')) || document.getElementById('gantt-zoom-pop');
+if (zoomPop && !zoomPop.hidden && zoomHost && !zoomHost.contains(e.target)) {
+toggleZoomPop(false);
+}
 }, true);
 function cancelInteraction() {
 let cancelled = false;
+hideHoverTip();
 if (connectState) {
 connectState = null;
 if (root) root.classList.remove('is-connecting');
@@ -20938,6 +21404,11 @@ cancelled = true;
 }
 if (colorKeyHost && !colorKeyHost.hidden) {
 toggleLegendPop(false);
+cancelled = true;
+}
+const zoomPop = document.getElementById('gantt-zoom-pop');
+if (zoomPop && !zoomPop.hidden) {
+toggleZoomPop(false);
 cancelled = true;
 }
 return cancelled;
@@ -21250,6 +21721,7 @@ didInitialScroll = false;
 lastScrollLeft = null;
 const d = JSON.parse(JSON.stringify(data));
 delete d.layout;
+if (d.zoom != null) d.zoom = normalizeZoomKey(d.zoom);
 slotColors(d, 'items', 'markers');
 return d;
 }
