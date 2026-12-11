@@ -683,7 +683,9 @@
     }
 
     /* Node notes (see renderNotes): the shared card, leader, badge and chips live in components/note.css. Here only what
-       is specific to a step: which steps show the "+" chip, where the badge sits on each shape, the step a note would land on. */
+       is specific to a step: stacking order (above steps at 20 and edge labels at 30, below lane rails at 39 and lane
+       pills at 40), where the badge sits on each shape, and the step a note would land on. */
+    #notes-layer { z-index: 38; }
     /* Several steps selected: no connect ports (components/port.css, .is-multi), and the "+" chip only on hover */
     /* Pills keep their corner free: the badge sits on the straight top edge, near the right end */
     .flow-node.type-start:not(.terminal-dot) .note-badge,

@@ -308,6 +308,29 @@ try {
       && (await t.ev(`!!document.querySelector('.flow-node[data-node-id="${target}"] .note-badge') && !!document.querySelector('.note-leader[data-node-id="${target}"]')`)),
     `before=${where0} after=${where1} note=${JSON.stringify(freeLinked)}`);
 
+  // Notes layer sits below swimlane pills so overlapping or panned pills stay above note cards
+  const layerOrder = await t.ev(`(() => {
+    const c = document.querySelector('.note[data-nodes~="${target}"]'), p = document.querySelector('.lane-pill');
+    if (!c || !p) return null;
+    const cr = c.getBoundingClientRect(), pr = p.getBoundingClientRect();
+    const dx = Math.round((pr.left + pr.width / 2) - (cr.left + cr.width / 2));
+    const dy = Math.round((pr.top + pr.height / 2) - (cr.top + cr.height / 2));
+    const o = (cx, cy) => ({ bubbles: true, button: 0, clientX: cx, clientY: cy, pointerId: 1, isPrimary: true });
+    const sx = cr.left + cr.width / 2, sy = cr.top + cr.height / 2;
+    c.dispatchEvent(new PointerEvent('pointerdown', o(sx, sy)));
+    window.dispatchEvent(new PointerEvent('pointermove', o(sx + dx, sy + dy)));
+    window.dispatchEvent(new PointerEvent('pointerup', o(sx + dx, sy + dy)));
+    const pr2 = p.getBoundingClientRect(), cr2 = c.getBoundingClientRect();
+    const hit = document.elementFromPoint(pr2.left + pr2.width / 2, pr2.top + pr2.height / 2);
+    const noteZ = Number(getComputedStyle(document.getElementById('notes-layer')).zIndex);
+    const pillZ = Number(getComputedStyle(p).zIndex);
+    const overlaps = cr2.left < pr2.right && cr2.right > pr2.left && cr2.top < pr2.bottom && cr2.bottom > pr2.top;
+    return { noteZ, pillZ, overlaps, hitPill: !!(hit && hit.closest('.lane-pill')) };
+  })()`);
+  t.check('notes sit below swimlane pills in stacking order (a note dragged behind a pill stays underneath it)',
+    !!layerOrder && layerOrder.noteZ < layerOrder.pillZ && layerOrder.overlaps && layerOrder.hitPill,
+    JSON.stringify(layerOrder));
+
   t.check('no script errors', t.errors.length === 0, t.errors.join(' | '));
   code = t.finish();
 } catch (err) {

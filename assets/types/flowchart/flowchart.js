@@ -3580,7 +3580,9 @@
         if (!todo.length) return;
         const W = swimlanesContainer.clientWidth, H = swimlanesContainer.clientHeight;
         const off = trackOffset();
-        const gutter = isTB() ? { x: 0, y: 0, w: W, h: off } : { x: 0, y: 0, w: off, h: H };
+        const pillSpan = chartData.swimlanes === false ? 0 : Math.max(off,
+          ...[...lanesRoot.querySelectorAll('.lane-pill')].map(p => PILL_INSET + (isTB() ? p.offsetHeight : p.offsetWidth)));
+        const gutter = isTB() ? { x: 0, y: 0, w: W, h: pillSpan } : { x: 0, y: 0, w: pillSpan, h: H };
         const nodeBoxes = chartData.nodes.map(n => nodeElOf(n.id)).filter(Boolean).map(containerBox);
         const labelBoxes = [...edgeLabelsGroup.querySelectorAll('.edge-label.has-label')].map(containerBox);
         const segs = [];
@@ -3628,7 +3630,7 @@
                 cost += 160 * (aboveOrBelow ? Math.max(0, 1 - dxc / (r.w / 2)) : Math.max(0, 1 - dyc / (r.h / 2)));
               }
               if (best && cost >= best.cost) continue;   // every penalty below only adds
-              if (off > 0 && boxesOverlap(b, gutter)) cost += 1e6;
+              if (pillSpan > 0 && boxesOverlap(b, gutter)) cost += 1e6;
               if (x < 0 || y < 0 || x + s.w > W || y + s.h > H) cost += 600;
               for (const o of nb) if (boxesOverlap(b, o, NOTE_GAP)) cost += 1e5;
               for (const o of pb) if (boxesOverlap(b, o, NOTE_GAP)) cost += 1e5;
