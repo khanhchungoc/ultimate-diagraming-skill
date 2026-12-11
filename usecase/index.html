@@ -118,6 +118,18 @@
       <button id="btn-notes" data-display-option class="btn btn-switch" role="switch" title="Show all notes" aria-label="Notes" aria-checked="false">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 5a2 2 0 0 1 2 -2h10a2 2 0 0 1 2 2v14a2 2 0 0 1 -2 2h-10a2 2 0 0 1 -2 -2l0 -14"/><path d="M9 7l6 0"/><path d="M9 11l6 0"/><path d="M9 15l4 0"/></svg><span class="btn-label">Notes</span><span class="btn-count" hidden></span>
       </button>
+      <button id="btn-clean-lines" data-display-option class="btn btn-switch" role="switch" title="Clean lines: dim background association lines until you hover or select an item" aria-label="Clean lines" aria-checked="false">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0"/><path d="M7 12a5 5 0 1 0 10 0a5 5 0 1 0 -10 0"/><path d="M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0"/></svg><span class="btn-label">Clean lines</span>
+      </button>
+      <button id="btn-compact" data-display-option class="btn btn-switch" role="switch" title="Compact: arrange large subjects in a tighter multi-column layout" aria-label="Compact" aria-checked="false">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 5h8"/><path d="M13 9h5"/><path d="M13 15h8"/><path d="M13 19h5"/><path d="M3 5a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v4a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1l0 -4"/><path d="M3 15a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v4a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1l0 -4"/></svg><span class="btn-label">Compact</span>
+      </button>
+      <button id="btn-collapse-groups" data-display-option class="btn btn-switch" role="switch" title="Collapse groups: summarize each colour group into a single expandable pill" aria-label="Collapse groups" aria-checked="false">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 17a2 2 0 0 1 2 -2h2a2 2 0 0 1 2 2v2a2 2 0 0 1 -2 2h-2a2 2 0 0 1 -2 -2l0 -2"/><path d="M15 17a2 2 0 0 1 2 -2h2a2 2 0 0 1 2 2v2a2 2 0 0 1 -2 2h-2a2 2 0 0 1 -2 -2l0 -2"/><path d="M9 5a2 2 0 0 1 2 -2h2a2 2 0 0 1 2 2v2a2 2 0 0 1 -2 2h-2a2 2 0 0 1 -2 -2l0 -2"/><path d="M6 15v-1a2 2 0 0 1 2 -2h8a2 2 0 0 1 2 2v1"/><path d="M12 9l0 3"/></svg><span class="btn-label">Collapse groups</span>
+      </button>
+      <button id="btn-outline" class="btn btn-switch" role="switch" data-dock-group="layout" data-dock-priority="6" title="Outline: browse use cases by feature group or actor" aria-label="Outline" aria-checked="false">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5h-2a2 2 0 0 0 -2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2 -2v-12a2 2 0 0 0 -2 -2h-2"/><path d="M9 5a2 2 0 0 1 2 -2h2a2 2 0 0 1 2 2a2 2 0 0 1 -2 2h-2a2 2 0 0 1 -2 -2"/><path d="M9 12h6"/><path d="M9 16h6"/></svg><span class="btn-label">Outline</span>
+      </button>
       <!-- Auto-Tidy on/off (see AUTO-TIDY in usecase.js): hidden for now, Auto-Tidy is always on (the code stays for when it returns) -->
       <button id="btn-auto-layout" hidden class="btn btn-switch" role="switch" data-dock-group="layout" title="Auto-Tidy is on: the diagram re-arranges itself after adding, deleting or connecting (click to place things by hand)" aria-label="Auto-Tidy" aria-checked="true">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8.1 8.1 0 0 0 -15.5 -2m-.5 -4v4h4"/><path d="M4 13a8.1 8.1 0 0 0 15.5 2m.5 4v-4h-4"/></svg><span class="btn-label">Auto-Tidy</span>
@@ -148,6 +160,25 @@
   </div>
   </div>
 
+  <!-- Floating filter bar for large diagrams or multi-group colour keys (renderFilterBar in usecase.js) -->
+  <div id="uc-filter-bar" class="uc-filter-bar" role="region" aria-label="Filter diagram" data-overlay-top data-export-skip hidden>
+    <div class="uc-filter-pills" role="group" aria-label="Filter by feature area"></div>
+    <select class="uc-filter-actor" aria-label="Filter by actor"></select>
+    <button type="button" class="uc-filter-isolate" aria-pressed="false" hidden><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0"/><path d="M7 12a5 5 0 1 0 10 0a5 5 0 1 0 -10 0"/><path d="M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0"/></svg><span>Hide others</span></button>
+    <button type="button" class="uc-filter-clear" aria-label="Clear filter" hidden><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6l-12 12"/><path d="M6 6l12 12"/></svg><span>Clear</span></button>
+  </div>
+
+  <!-- Collapsible outline drawer (By Feature / By Actor) -->
+  <aside id="uc-outline" class="uc-outline" data-export-skip hidden aria-label="Diagram outline">
+    <div class="uc-outline-head">
+      <div class="uc-outline-tabs" role="tablist" aria-label="Outline view">
+        <button type="button" class="uc-outline-tab" role="tab" data-outline-mode="feature" aria-selected="true">By Feature</button>
+        <button type="button" class="uc-outline-tab" role="tab" data-outline-mode="actor" aria-selected="false">By Actor</button>
+      </div>
+      <button type="button" class="uc-outline-close" aria-label="Close outline" title="Close (Esc)"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6l-12 12"/><path d="M6 6l12 12"/></svg></button>
+    </div>
+    <div class="uc-outline-body" role="tabpanel"></div>
+  </aside>
 
 
   <!-- Viewport for Pan and Zoom -->
