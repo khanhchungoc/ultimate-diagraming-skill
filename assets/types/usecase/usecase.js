@@ -22,13 +22,13 @@
       const btnNotes = document.getElementById('btn-notes');
       const btnCleanLines = document.getElementById('btn-clean-lines');
       const btnCompact = document.getElementById('btn-compact');
+      const btnCollapseGroups = document.getElementById('btn-collapse-groups');
+      const btnOutline = document.getElementById('btn-outline');
       const btnAutoLayout = document.getElementById('btn-auto-layout');
       const filterBar = document.getElementById('uc-filter-bar');
       const filterPillsEl = filterBar && filterBar.querySelector('.uc-filter-pills');
       const filterActorEl = filterBar && filterBar.querySelector('.uc-filter-actor');
       const filterIsolateEl = filterBar && filterBar.querySelector('.uc-filter-isolate');
-      const filterOverviewEl = filterBar && filterBar.querySelector('.uc-filter-overview');
-      const filterOutlineEl = filterBar && filterBar.querySelector('.uc-filter-outline');
       const filterClearEl = filterBar && filterBar.querySelector('.uc-filter-clear');
       const outlineEl = document.getElementById('uc-outline');
       const outlineTabsEl = outlineEl && outlineEl.querySelector('.uc-outline-tabs');
@@ -954,7 +954,22 @@
         linksOf().forEach((l) => { if (l.from === id || l.to === id) n++; });
         return n;
       }
+      function updateCollapseGroupsButton() {
+        if (!btnCollapseGroups) return;
+        const ov = overviewGroups();
+        const avail = ov.available && ov.keys.length > 0;
+        const cur = new Set(Array.isArray(chartData._collapsedGroups) ? chartData._collapsedGroups : []);
+        const allOn = avail && ov.keys.every((k) => cur.has(k));
+        btnCollapseGroups.disabled = !avail;
+        btnCollapseGroups.setAttribute('aria-checked', String(allOn));
+        btnCollapseGroups.title = !avail
+          ? 'Collapse groups requires a subject with at least two multi-item colour groups'
+          : allOn
+            ? 'Expand groups: show all use cases inside each colour group'
+            : 'Collapse groups: summarize each colour group into a single expandable pill';
+      }
       function syncFilterBarState() {
+        updateCollapseGroupsButton();
         if (!filterBar) return;
         if (filterPillsEl) {
           filterPillsEl.querySelectorAll('.uc-filter-pill').forEach((btn) => {
@@ -964,14 +979,6 @@
         if (filterActorEl && filterActorEl.value !== (activeActorFilter || '')) {
           filterActorEl.value = activeActorFilter || '';
         }
-        const ov = overviewGroups();
-        if (filterOverviewEl) {
-          filterOverviewEl.hidden = !ov.available;
-          const cur = new Set(Array.isArray(chartData._collapsedGroups) ? chartData._collapsedGroups : []);
-          const allOn = ov.available && ov.keys.length > 0 && ov.keys.every((k) => cur.has(k));
-          filterOverviewEl.setAttribute('aria-pressed', String(allOn));
-        }
-        if (filterOutlineEl) filterOutlineEl.setAttribute('aria-pressed', String(outlineOpen));
         const hasFilter = !!(activeColorFilter || activeActorFilter);
         if (filterIsolateEl) {
           filterIsolateEl.hidden = !hasFilter;
@@ -989,7 +996,6 @@
           activeColorFilter = null;
           activeActorFilter = null;
           isolateActive = false;
-          if (outlineOpen) setOutlineOpen(false);
           return;
         }
         filterBar.hidden = false;
@@ -1116,28 +1122,6 @@
           else fitView(true);
         });
       }
-      if (filterOverviewEl) {
-        filterOverviewEl.addEventListener('click', (e) => {
-          e.stopPropagation();
-          const ov = overviewGroups();
-          if (!ov.available) return;
-          const cur = new Set(Array.isArray(chartData._collapsedGroups) ? chartData._collapsedGroups : []);
-          const allOn = ov.keys.length > 0 && ov.keys.every((k) => cur.has(k));
-          const snap = motion.enabled() ? motion.capture(canvas, FLIP_SPECS) : null;
-          const svgSnap = captureSvg();
-          chartData._collapsedGroups = allOn ? [] : ov.keys.slice();
-          layoutDiagram(chartData);
-          selIds = selIds.filter((id) => drawn(id));
-          render({ snap, svgSnap, skipRoute: true, duration: 220 });
-          fitView(true);
-        });
-      }
-      if (filterOutlineEl) {
-        filterOutlineEl.addEventListener('click', (e) => {
-          e.stopPropagation();
-          setOutlineOpen(!outlineOpen);
-        });
-      }
       if (filterClearEl) {
         filterClearEl.addEventListener('click', (e) => {
           e.stopPropagation();
@@ -1152,6 +1136,7 @@
         if (next === outlineOpen) return;
         outlineOpen = next;
         outlineEl.hidden = !next;
+        if (btnOutline) btnOutline.setAttribute('aria-checked', String(outlineOpen));
         syncFilterBarState();
         if (next) {
           renderOutline();
@@ -1368,7 +1353,7 @@
         });
       }
 
-      // --- DOCK BUTTONS: Refs, Levels, Notes, Clean lines, Compact, Auto-Tidy ---
+      // --- DOCK BUTTONS: Refs, Levels, Notes, Clean lines, Compact, Collapse groups, Outline, Auto-Tidy ---
       function updateButtons() {
         btnRefs.setAttribute('aria-checked', String(chartData.showRefs === true));
         const hasSub = cases().some((u) => u.level === 'subfunction');
@@ -1397,6 +1382,8 @@
               ? 'Compact: showing multi-column layout (click for standard layout)'
               : 'Compact: arrange large subjects in a tighter multi-column layout';
         }
+        updateCollapseGroupsButton();
+        if (btnOutline) btnOutline.setAttribute('aria-checked', String(outlineOpen));
         btnAutoLayout.setAttribute('aria-checked', String(autoTidy));
         btnAutoLayout.title = autoTidy
           ? 'Auto-Tidy is on: the diagram re-arranges itself after adding, deleting or connecting (click to place things by hand)'
@@ -1451,6 +1438,27 @@
           layoutDiagram(chartData);
           render({ snap, svgSnap, skipRoute: true, duration: 220 });
           fitView(true);
+        });
+      }
+      if (btnCollapseGroups) {
+        btnCollapseGroups.addEventListener('click', () => {
+          const ov = overviewGroups();
+          if (!ov.available || !ov.keys.length) return;
+          const cur = new Set(Array.isArray(chartData._collapsedGroups) ? chartData._collapsedGroups : []);
+          const allOn = ov.keys.every((k) => cur.has(k));
+          const snap = motion.enabled() ? motion.capture(canvas, FLIP_SPECS) : null;
+          const svgSnap = captureSvg();
+          chartData._collapsedGroups = allOn ? [] : ov.keys.slice();
+          layoutDiagram(chartData);
+          selIds = selIds.filter((id) => drawn(id));
+          render({ snap, svgSnap, skipRoute: true, duration: 220 });
+          fitView(true);
+        });
+      }
+      if (btnOutline) {
+        btnOutline.addEventListener('click', (e) => {
+          e.stopPropagation();
+          setOutlineOpen(!outlineOpen);
         });
       }
       btnAutoLayout.addEventListener('click', () => {

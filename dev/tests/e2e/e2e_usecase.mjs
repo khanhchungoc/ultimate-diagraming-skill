@@ -890,6 +890,10 @@ sys.stdout.write(f.format_json(out))`;
         opts,
         isoHidden: bar.querySelector('.uc-filter-isolate').hidden,
         clrHidden: bar.querySelector('.uc-filter-clear').hidden,
+        isoIcon: !!bar.querySelector('.uc-filter-isolate svg'),
+        clrIcon: !!bar.querySelector('.uc-filter-clear svg'),
+        noOverview: !bar.querySelector('.uc-filter-overview'),
+        noOutline: !bar.querySelector('.uc-filter-outline'),
         hitsHeader: hdr.some((h) => overlaps(r, h)),
         hitsDock: overlaps(r, dock)
       };
@@ -897,7 +901,8 @@ sys.stdout.write(f.format_json(out))`;
     t.check('filter bar shows 6 color pills and sorted actors with connection counts without overlapping header or dock',
       !barInfo.hidden && barInfo.pills.length === 6 && barInfo.pills[0].label === 'Catalogue & Discovery'
       && barInfo.opts[0].text === 'All actors' && barInfo.opts[1].text === 'Member (11)'
-      && barInfo.isoHidden && barInfo.clrHidden && !barInfo.hitsHeader && !barInfo.hitsDock, J(barInfo));
+      && barInfo.isoHidden && barInfo.clrHidden && barInfo.isoIcon && barInfo.clrIcon
+      && barInfo.noOverview && barInfo.noOutline && !barInfo.hitsHeader && !barInfo.hitsDock, J(barInfo));
 
     // Opening search shifts the filter bar clear of #search-bar
     await t.press('/');
@@ -979,14 +984,14 @@ sys.stdout.write(f.format_json(out))`;
       (await t.ev(`document.body.classList.contains('presentation')`)) && (await dimmed()) === '');
   });
 
-  // --- Scale views (Phase 4 & 5): Overview + group pills, Clean lines, Compact, Outline drawer ---
+  // --- Scale views (Phase 4 & 5): Collapse groups + group pills, Clean lines, Compact, Outline drawer ---
   await t.section('scale-views', async () => {
-    // Small diagram: Compact is disabled and Overview stays hidden
+    // Small diagram: Compact and Collapse groups are disabled
     await freshPage(page);
     await t.settle();
-    t.check('small diagram disables Compact and hides Overview',
+    t.check('small diagram disables Compact and Collapse groups',
       (await t.ev(`document.getElementById('btn-compact').disabled === true`))
-      && (await t.ev(`document.querySelector('.uc-filter-overview').hidden === true`)));
+      && (await t.ev(`document.getElementById('btn-collapse-groups').disabled === true`)));
 
     const libHtml = join(work, 'library-platform-scale.html');
     const rLib = spawnSync('python3', [join(root, 'scripts', 'layout_engine.py'), '--layout', join(root, 'dev', 'tests', 'fixtures', 'usecase', 'library-platform.json'), '-o', libHtml], { encoding: 'utf8' });
@@ -994,20 +999,21 @@ sys.stdout.write(f.format_json(out))`;
     await freshPage(libHtml);
     await t.settle();
 
-    // 1. Overview toggle & group pills
+    // 1. Collapse groups toggle & group pills (inside Display menu)
     const totalCases = await count('.uc-case');
-    t.check('large multi-group diagram shows Overview and enables Compact',
-      !(await t.ev(`document.querySelector('.uc-filter-overview').hidden`))
-      && (await t.ev(`document.querySelector('.uc-filter-overview').getAttribute('aria-pressed')`)) === 'false'
+    t.check('large multi-group diagram enables Collapse groups and Compact',
+      (await t.ev(`document.getElementById('btn-collapse-groups').disabled === false`))
+      && (await t.ev(`document.getElementById('btn-collapse-groups').getAttribute('aria-checked')`)) === 'false'
       && (await t.ev(`document.getElementById('btn-compact').disabled === false`))
       && (await count('.uc-group-pill')) === 0);
 
-    await t.clickOn('.uc-filter-overview');
+    await t.clickOn('#btn-collapse-groups');
+    await t.leaveDisplay();
     await t.settle();
     const pillsAfterOverview = await count('.uc-group-pill');
     const casesAfterOverview = await count('.uc-case');
-    t.check('Overview collapses multi-item color groups into .uc-group-pill elements',
-      (await t.ev(`document.querySelector('.uc-filter-overview').getAttribute('aria-pressed')`)) === 'true'
+    t.check('Collapse groups collapses multi-item color groups into .uc-group-pill elements',
+      (await t.ev(`document.getElementById('btn-collapse-groups').getAttribute('aria-checked')`)) === 'true'
       && pillsAfterOverview >= 6 && casesAfterOverview < totalCases,
       `pills=${pillsAfterOverview} cases=${casesAfterOverview}/${totalCases}`);
 
@@ -1016,16 +1022,19 @@ sys.stdout.write(f.format_json(out))`;
     const pillsAfterExpandOne = await count('.uc-group-pill');
     const casesAfterExpandOne = await count('.uc-case');
     t.check('clicking a .uc-group-pill expands that feature group',
-      pillsAfterExpandOne === pillsAfterOverview - 1 && casesAfterExpandOne > casesAfterOverview,
+      pillsAfterExpandOne === pillsAfterOverview - 1 && casesAfterExpandOne > casesAfterOverview
+      && (await t.ev(`document.getElementById('btn-collapse-groups').getAttribute('aria-checked')`)) === 'false',
       `pills=${pillsAfterExpandOne} cases=${casesAfterExpandOne}`);
 
-    // Collapse all again then expand all via Overview
-    await t.clickOn('.uc-filter-overview');
+    // Collapse all again then expand all via Collapse groups
+    await t.clickOn('#btn-collapse-groups');
+    await t.leaveDisplay();
     await t.settle();
-    await t.clickOn('.uc-filter-overview');
+    await t.clickOn('#btn-collapse-groups');
+    await t.leaveDisplay();
     await t.settle();
-    t.check('toggling Overview off expands all groups back',
-      (await t.ev(`document.querySelector('.uc-filter-overview').getAttribute('aria-pressed')`)) === 'false'
+    t.check('toggling Collapse groups off expands all groups back',
+      (await t.ev(`document.getElementById('btn-collapse-groups').getAttribute('aria-checked')`)) === 'false'
       && (await count('.uc-group-pill')) === 0 && (await count('.uc-case')) === totalCases);
 
     // 2. Clean lines switch
@@ -1064,8 +1073,8 @@ sys.stdout.write(f.format_json(out))`;
     await t.leaveDisplay();
     await t.settle();
 
-    // 4. Outline drawer
-    await t.clickOn('.uc-filter-outline');
+    // 4. Outline drawer (direct button in bottom dock)
+    await t.clickOn('#btn-outline');
     await sleep(150);
     const outlineOpenInfo = await t.ev(`(() => {
       const o = document.getElementById('uc-outline');
@@ -1075,7 +1084,7 @@ sys.stdout.write(f.format_json(out))`;
       const overlaps = (a, b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
       return {
         hidden: o.hidden,
-        pressed: document.querySelector('.uc-filter-outline').getAttribute('aria-pressed'),
+        checked: document.getElementById('btn-outline').getAttribute('aria-checked'),
         featSelected: o.querySelector('[data-outline-mode="feature"]').getAttribute('aria-selected'),
         groups: o.querySelectorAll('.uc-outline-group').length,
         toggles: o.querySelectorAll('.uc-outline-group-toggle').length,
@@ -1084,7 +1093,7 @@ sys.stdout.write(f.format_json(out))`;
       };
     })()`);
     t.check('Outline drawer opens in By Feature mode without colliding with filter bar or dock',
-      !outlineOpenInfo.hidden && outlineOpenInfo.pressed === 'true' && outlineOpenInfo.featSelected === 'true'
+      !outlineOpenInfo.hidden && outlineOpenInfo.checked === 'true' && outlineOpenInfo.featSelected === 'true'
       && outlineOpenInfo.groups >= 6 && outlineOpenInfo.toggles >= 6 && !outlineOpenInfo.hitsFilter && !outlineOpenInfo.hitsDock,
       J(outlineOpenInfo));
 
@@ -1113,7 +1122,7 @@ sys.stdout.write(f.format_json(out))`;
     await sleep(120);
     t.check('Escape closes the outline drawer',
       (await t.ev(`document.getElementById('uc-outline').hidden === true`))
-      && (await t.ev(`document.querySelector('.uc-filter-outline').getAttribute('aria-pressed')`)) === 'false');
+      && (await t.ev(`document.getElementById('btn-outline').getAttribute('aria-checked')`)) === 'false');
   });
 
   t.check('no errors in the whole run', t.errors.length === 0, t.errors.join(' | '));
