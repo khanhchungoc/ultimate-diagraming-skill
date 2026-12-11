@@ -14,12 +14,14 @@ const engineSrc = readFileSync(join(ROOT, 'assets/types/gantt/engine.js'), 'utf8
 
 const engine = new Function(
   'TOKENS',
-  `${routerSrc}\n${engineSrc}\nreturn { layoutDiagram, GANTT_ZOOMS, ganttParseDate, ganttFormatDate, ganttAddDays, ganttDiffDays, ganttParentSpan, ganttSpanMismatchText };`
+  `${routerSrc}\n${engineSrc}\nreturn { layoutDiagram, GANTT_ZOOMS, GANTT_PAD_DAYS, normalizeGanttZoom, ganttParseDate, ganttFormatDate, ganttAddDays, ganttDiffDays, ganttParentSpan, ganttSpanMismatchText };`
 )(tokens);
 
 const {
   layoutDiagram,
   GANTT_ZOOMS,
+  GANTT_PAD_DAYS,
+  normalizeGanttZoom,
   ganttParseDate,
   ganttFormatDate,
   ganttAddDays,
@@ -98,20 +100,37 @@ test('determinism: two runs produce identical JSON', () => {
   assert.equal(JSON.stringify(a), JSON.stringify(b));
 });
 
-test('all 7 zoom presets and 1-day bar width', () => {
+test('all 15 zoom presets, pad days, and strictly decreasing bar widths', () => {
+  const canonicalKeys = [
+    'day', 'week', '2week', 'month', '2month', '3month', '4month', '5month',
+    '6month', '7month', '8month', '9month', '10month', '11month', 'year'
+  ];
+  assert.deepEqual(Object.keys(GANTT_ZOOMS), canonicalKeys);
+  assert.deepEqual(Object.keys(GANTT_PAD_DAYS), canonicalKeys);
+
   const expected = {
-    day:      { pxPerDay: 44,  snapDays: 1, showWeekends: true,  label: 'Day' },
-    week:     { pxPerDay: 18,  snapDays: 1, showWeekends: true,  label: 'Week' },
-    '2week':  { pxPerDay: 11,  snapDays: 1, showWeekends: true,  label: '2 Weeks' },
-    month:    { pxPerDay: 6,   snapDays: 1, showWeekends: false, label: 'Month' },
-    quarter:  { pxPerDay: 2.4, snapDays: 7, showWeekends: false, label: 'Quarter' },
-    '6month': { pxPerDay: 1.6, snapDays: 7, showWeekends: false, label: '6 Months' },
-    year:     { pxPerDay: 1.0, snapDays: 7, showWeekends: false, label: 'Year' }
+    day:       { pxPerDay: 44,   snapDays: 1, showWeekends: true,  label: 'Day' },
+    week:      { pxPerDay: 18,   snapDays: 1, showWeekends: true,  label: 'Week' },
+    '2week':   { pxPerDay: 11,   snapDays: 1, showWeekends: true,  label: '2 Weeks' },
+    month:     { pxPerDay: 6,    snapDays: 1, showWeekends: false, label: '1 Month' },
+    '2month':  { pxPerDay: 3.8,  snapDays: 1, showWeekends: false, label: '2 Months' },
+    '3month':  { pxPerDay: 2.6,  snapDays: 7, showWeekends: false, label: '3 Months' },
+    '4month':  { pxPerDay: 2.1,  snapDays: 7, showWeekends: false, label: '4 Months' },
+    '5month':  { pxPerDay: 1.8,  snapDays: 7, showWeekends: false, label: '5 Months' },
+    '6month':  { pxPerDay: 1.6,  snapDays: 7, showWeekends: false, label: '6 Months' },
+    '7month':  { pxPerDay: 1.45, snapDays: 7, showWeekends: false, label: '7 Months' },
+    '8month':  { pxPerDay: 1.33, snapDays: 7, showWeekends: false, label: '8 Months' },
+    '9month':  { pxPerDay: 1.23, snapDays: 7, showWeekends: false, label: '9 Months' },
+    '10month': { pxPerDay: 1.14, snapDays: 7, showWeekends: false, label: '10 Months' },
+    '11month': { pxPerDay: 1.07, snapDays: 7, showWeekends: false, label: '11 Months' },
+    year:      { pxPerDay: 1.0,  snapDays: 7, showWeekends: false, label: '1 Year' }
   };
   assert.deepEqual(GANTT_ZOOMS, expected);
 
-  const widths = {};
-  for (const zoom of ['day', 'week', '2week', 'month', 'quarter', '6month', 'year']) {
+  const pxPerDays = {};
+  const tenDayWidths = {};
+  const timelineWidths = {};
+  for (const zoom of canonicalKeys) {
     const data = {
       diagramType: 'gantt',
       zoom,
@@ -122,16 +141,54 @@ test('all 7 zoom presets and 1-day bar width', () => {
     };
     layoutDiagram(data);
     assert.equal(data._range.pxPerDay, expected[zoom].pxPerDay);
-    assert.equal(data.items[0]._bar.w, expected[zoom].pxPerDay);
+    assert.equal(data._range.start, ganttAddDays('2026-05-10', -GANTT_PAD_DAYS[zoom].before));
+    assert.equal(data._range.end, ganttAddDays('2026-05-19', GANTT_PAD_DAYS[zoom].after));
+    assert.equal(data.items[0]._bar.w, Math.round(expected[zoom].pxPerDay * 10) / 10);
     assert.equal(data.items[1]._bar.w, Math.round(10 * expected[zoom].pxPerDay * 10) / 10);
-    widths[zoom] = data._range.timelineWidth;
+    pxPerDays[zoom] = data._range.pxPerDay;
+    tenDayWidths[zoom] = data.items[1]._bar.w;
+    timelineWidths[zoom] = data._range.timelineWidth;
   }
-  assert.ok(widths.day > widths.week);
-  assert.ok(widths.week > widths['2week']);
-  assert.ok(widths['2week'] > widths.month);
-  assert.ok(widths.month > widths.quarter);
-  assert.ok(widths.quarter > widths['6month']);
-  assert.ok(widths['6month'] > widths.year);
+
+  for (let i = 0; i < canonicalKeys.length - 1; i++) {
+    const a = canonicalKeys[i];
+    const b = canonicalKeys[i + 1];
+    assert.ok(pxPerDays[a] > pxPerDays[b], `expected pxPerDay ${a} (${pxPerDays[a]}) > ${b} (${pxPerDays[b]})`);
+    assert.ok(tenDayWidths[a] > tenDayWidths[b], `expected 10-day bar width ${a} (${tenDayWidths[a]}) > ${b} (${tenDayWidths[b]})`);
+  }
+  // Within equal/monotonic pad tiers, timelineWidth also decreases strictly
+  for (const tier of [
+    ['day', 'week', '2week', 'month', '2month', '3month', '4month', '5month', '6month', '7month', '8month', '9month'],
+    ['10month', '11month', 'year']
+  ]) {
+    for (let i = 0; i < tier.length - 1; i++) {
+      assert.ok(timelineWidths[tier[i]] > timelineWidths[tier[i + 1]], `expected timelineWidth ${tier[i]} > ${tier[i + 1]}`);
+    }
+  }
+});
+
+test('normalizeGanttZoom and quarter backward compatibility', () => {
+  assert.equal(normalizeGanttZoom('quarter'), '3month');
+  assert.equal(normalizeGanttZoom('QUARTER'), '3month');
+  assert.equal(normalizeGanttZoom('3month'), '3month');
+  assert.equal(normalizeGanttZoom('6month'), '6month');
+  assert.equal(normalizeGanttZoom('year'), 'year');
+  assert.equal(normalizeGanttZoom('bogus'), 'month');
+  assert.equal(normalizeGanttZoom(undefined), 'month');
+  assert.equal(normalizeGanttZoom(null), 'month');
+
+  const mkSample = (zoom) => ({
+    diagramType: 'gantt',
+    zoom,
+    items: [
+      { id: 't1', kind: 'task', label: 'Task 1', start: '2026-05-10', end: '2026-05-19' }
+    ]
+  });
+  const legacy = layoutDiagram(mkSample('quarter'));
+  const canonical = layoutDiagram(mkSample('3month'));
+  assert.equal(legacy._range.pxPerDay, 2.6);
+  assert.deepEqual(legacy._range, canonical._range);
+  assert.deepEqual(legacy.items[0]._bar, canonical.items[0]._bar);
 });
 
 test('3+ levels of nesting, DFS order, and bottom-up parent rollup', () => {

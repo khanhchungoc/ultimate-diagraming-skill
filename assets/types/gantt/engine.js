@@ -1,28 +1,51 @@
 // --- GANTT LAYOUT ENGINE ---
 // Pure JS, no DOM access, no ES module imports. Defines layoutDiagram(data), GANTT_ZOOMS,
-// and pure UTC date helpers (ganttParseDate, ganttFormatDate, ganttAddDays, ganttDiffDays).
+// normalizeGanttZoom(zoomKey), and pure UTC date helpers (ganttParseDate, ganttFormatDate, ganttAddDays, ganttDiffDays).
 // Loaded by the page and by scripts/run_engine.mjs with TOKENS in scope and ortho-router.js ahead of it.
 // 100% deterministic: never calls Date.now() or new Date() without an explicit UTC date.
 
 const GANTT_ZOOMS = {
-  day:      { pxPerDay: 44,  snapDays: 1, showWeekends: true,  label: 'Day' },
-  week:     { pxPerDay: 18,  snapDays: 1, showWeekends: true,  label: 'Week' },
-  '2week':  { pxPerDay: 11,  snapDays: 1, showWeekends: true,  label: '2 Weeks' },
-  month:    { pxPerDay: 6,   snapDays: 1, showWeekends: false, label: 'Month' },
-  quarter:  { pxPerDay: 2.4, snapDays: 7, showWeekends: false, label: 'Quarter' },
-  '6month': { pxPerDay: 1.6, snapDays: 7, showWeekends: false, label: '6 Months' },
-  year:     { pxPerDay: 1.0, snapDays: 7, showWeekends: false, label: 'Year' }
+  day:       { pxPerDay: 44,   snapDays: 1, showWeekends: true,  label: 'Day' },
+  week:      { pxPerDay: 18,   snapDays: 1, showWeekends: true,  label: 'Week' },
+  '2week':   { pxPerDay: 11,   snapDays: 1, showWeekends: true,  label: '2 Weeks' },
+  month:     { pxPerDay: 6,    snapDays: 1, showWeekends: false, label: '1 Month' },
+  '2month':  { pxPerDay: 3.8,  snapDays: 1, showWeekends: false, label: '2 Months' },
+  '3month':  { pxPerDay: 2.6,  snapDays: 7, showWeekends: false, label: '3 Months' },
+  '4month':  { pxPerDay: 2.1,  snapDays: 7, showWeekends: false, label: '4 Months' },
+  '5month':  { pxPerDay: 1.8,  snapDays: 7, showWeekends: false, label: '5 Months' },
+  '6month':  { pxPerDay: 1.6,  snapDays: 7, showWeekends: false, label: '6 Months' },
+  '7month':  { pxPerDay: 1.45, snapDays: 7, showWeekends: false, label: '7 Months' },
+  '8month':  { pxPerDay: 1.33, snapDays: 7, showWeekends: false, label: '8 Months' },
+  '9month':  { pxPerDay: 1.23, snapDays: 7, showWeekends: false, label: '9 Months' },
+  '10month': { pxPerDay: 1.14, snapDays: 7, showWeekends: false, label: '10 Months' },
+  '11month': { pxPerDay: 1.07, snapDays: 7, showWeekends: false, label: '11 Months' },
+  year:      { pxPerDay: 1.0,  snapDays: 7, showWeekends: false, label: '1 Year' }
 };
 
 const GANTT_PAD_DAYS = {
-  day:      { before: 90,  after: 180 },
-  week:     { before: 180, after: 365 },
-  '2week':  { before: 240, after: 480 },
-  month:    { before: 365, after: 730 },
-  quarter:  { before: 730, after: 1095 },
-  '6month': { before: 730, after: 1095 },
-  year:     { before: 730, after: 1460 }
+  day:       { before: 90,  after: 180 },
+  week:      { before: 180, after: 365 },
+  '2week':   { before: 240, after: 480 },
+  month:     { before: 365, after: 730 },
+  '2month':  { before: 540, after: 900 },
+  '3month':  { before: 730, after: 1095 },
+  '4month':  { before: 730, after: 1095 },
+  '5month':  { before: 730, after: 1095 },
+  '6month':  { before: 730, after: 1095 },
+  '7month':  { before: 730, after: 1095 },
+  '8month':  { before: 730, after: 1095 },
+  '9month':  { before: 730, after: 1095 },
+  '10month': { before: 730, after: 1460 },
+  '11month': { before: 730, after: 1460 },
+  year:      { before: 730, after: 1460 }
 };
+
+function normalizeGanttZoom(zoomKey) {
+  if (typeof zoomKey !== 'string') return 'month';
+  const key = zoomKey.trim().toLowerCase();
+  if (key === 'quarter') return '3month';
+  return Object.prototype.hasOwnProperty.call(GANTT_ZOOMS, key) ? key : 'month';
+}
 
 const GANTT_FALLBACK_START = '2026-01-01';
 const GANTT_FALLBACK_END   = '2026-03-31';
@@ -171,7 +194,7 @@ function layoutDiagram(data) {
   const markers = Array.isArray(data.markers) ? data.markers : [];
   const holidays = Array.isArray(data.holidays) ? data.holidays : [];
 
-  const zoomKey = Object.prototype.hasOwnProperty.call(GANTT_ZOOMS, data.zoom) ? data.zoom : 'month';
+  const zoomKey = normalizeGanttZoom(data.zoom);
   const zoomCfg = GANTT_ZOOMS[zoomKey];
   const padCfg = GANTT_PAD_DAYS[zoomKey];
   const pxPerDay = zoomCfg.pxPerDay;

@@ -106,10 +106,13 @@ async function scrollBarIntoView(itemId) {
 }
 
 async function selectZoom(preset) {
-  const host = await cdp.at('#gantt-zoom-pills');
-  if (!host) throw new Error('selectZoom: #gantt-zoom-pills not found');
-  await cdp.mouse('mouseMoved', host.x, host.y);
-  await sleep(noAnim ? 30 : 220);
+  const trigger = await cdp.at('#gantt-zoom-trigger');
+  if (!trigger) throw new Error('selectZoom: #gantt-zoom-trigger not found');
+  const isOpen = await cdp.ev(`!document.getElementById('gantt-zoom-pop')?.hidden`);
+  if (!isOpen) {
+    await cdp.clickOn('#gantt-zoom-trigger');
+    await sleep(noAnim ? 20 : 160);
+  }
   await cdp.clickOn(`#gantt-zoom-pills [data-zoom-set="${preset}"]`);
   await cdp.settle();
 }
@@ -137,6 +140,8 @@ try {
       const past = document.querySelectorAll('#gantt-bars [data-time-state="past"]').length;
       const active = document.querySelectorAll('#gantt-bars [data-time-state="active"]').length;
       const upcoming = document.querySelectorAll('#gantt-bars [data-time-state="upcoming"]').length;
+      const grips = document.querySelectorAll('#gantt-tree .gantt-row-grip').length;
+      const parentWeight = Number(getComputedStyle(document.querySelector('#gantt-tree .gantt-tree-row.is-parent .gantt-tree-label')).fontWeight);
       return {
         hasRoot: !!rootEl && rootEl.getBoundingClientRect().width > 0,
         rowCount: rows.length,
@@ -152,6 +157,8 @@ try {
         past,
         active,
         upcoming,
+        grips,
+        parentWeight,
       };
     })()`);
 
@@ -160,17 +167,45 @@ try {
       const layer = document.getElementById('gantt-markers');
       const bars = document.getElementById('gantt-bars');
       const z = (n) => Number(getComputedStyle(n).zIndex);
-      const dateW = () => flag.querySelector('.gantt-marker-flag-date').getBoundingClientRect().width;
-      const before = { zRest: z(layer), dateRest: dateW() };
+      const before = {
+        zRest: z(layer),
+        hasSvg: !!flag.querySelector('svg'),
+        textRest: flag.textContent.trim(),
+        w: Math.round(flag.getBoundingClientRect().width),
+      };
       flag.dispatchEvent(new PointerEvent('pointerover', { bubbles: true }));
-      return { ...before, zHover: z(layer), zBars: z(bars), cls: flag.classList.contains('is-hover') };
+      const tip = document.querySelector('.gantt-hover-tip');
+      const tipText = tip ? tip.textContent.trim() : '';
+      const tipOpen = !!(tip && tip.classList.contains('is-open'));
+      return { ...before, zHover: z(layer), zBars: z(bars), cls: flag.classList.contains('is-hover'), tipOpen, tipText };
     })()`);
-    cdp.check('marker: date hidden at rest', mk.dateRest === 0, JSON.stringify(mk));
-    cdp.check('marker: hover raises line above bars', mk.cls && mk.zHover > mk.zBars && mk.zRest < mk.zBars, JSON.stringify(mk));
+    cdp.check('marker: icon-only circular badge at rest', mk.hasSvg && mk.textRest === '' && mk.w >= 26 && mk.w <= 32, JSON.stringify(mk));
+    cdp.check('marker: hover raises line above bars and shows hover card', mk.cls && mk.zHover > mk.zBars && mk.zRest < mk.zBars && mk.tipOpen && mk.tipText.length > 0, JSON.stringify(mk));
     await cdp.ev(`document.querySelector('#gantt-header-markers .gantt-marker-flag').dispatchEvent(new PointerEvent('pointerout', { bubbles: true }))`);
+
+    const dotLegend = await cdp.ev(`(() => {
+      const dot = document.querySelector('#gantt-tree .gantt-tree-dot');
+      dot.dispatchEvent(new PointerEvent('pointerover', { bubbles: true }));
+      const tip = document.querySelector('.gantt-hover-tip');
+      const leg = tip ? tip.querySelector('.gantt-hover-tip-legend') : null;
+      const open = !!(tip && tip.classList.contains('is-open'));
+      const legVisible = !!(leg && !leg.hidden && getComputedStyle(leg).display !== 'none' && leg.textContent.trim().length > 0);
+      dot.dispatchEvent(new PointerEvent('pointerout', { bubbles: true }));
+      const btn = document.getElementById('btn-legend');
+      btn.setAttribute('aria-expanded', 'true');
+      const bg = getComputedStyle(btn).backgroundColor;
+      btn.setAttribute('aria-expanded', 'false');
+      const alphaMatch = bg.match(/rgba\\([^,]+,[^,]+,[^,]+,\\s*([0-9.]+)\\)/);
+      const opaque = !alphaMatch || Number(alphaMatch[1]) >= 0.99;
+      return { open, legVisible, bg, opaque };
+    })()`);
+    cdp.check('sidebar: hovering row dot shows hover card with legend row', dotLegend.open && dotLegend.legVisible, JSON.stringify(dotLegend));
+    cdp.check('legend: expanded Legend button has opaque background', dotLegend.opaque, JSON.stringify(dotLegend));
 
     cdp.check('initial: #gantt-root rendered', state.hasRoot);
     cdp.check('initial: sidebar #gantt-tree has rows', state.rowCount >= 15, `rows=${state.rowCount}`);
+    cdp.check('initial: no drag grip handle rendered', state.grips === 0, `grips=${state.grips}`);
+    cdp.check('initial: expanded parent row name uses medium weight (500)', state.parentWeight === 500, `weight=${state.parentWeight}`);
     cdp.check('initial: #gantt-bars has task/summary bars', state.barCount >= 12, `bars=${state.barCount}`);
     cdp.check('initial: #gantt-bars has row milestones', state.milestoneCount >= 3, `milestones=${state.milestoneCount}`);
     cdp.check('initial: #gantt-markers has vertical marker line & flag', state.markerCount >= 1 && state.markerFlagCount >= 1, `lines=${state.markerCount} flags=${state.markerFlagCount}`);
@@ -192,24 +227,28 @@ try {
 
     const readZoom = () => cdp.ev(`(() => {
       const activePill = document.querySelector('#gantt-zoom-pills .gantt-zoom-pill.is-active');
+      const current = document.querySelector('#gantt-zoom-trigger .gantt-zoom-current');
       return {
         activeKey: activePill ? activePill.dataset.zoomSet : '',
-        label: activePill ? activePill.textContent.trim() : '',
+        pillLabel: activePill ? activePill.textContent.trim() : '',
+        currentLabel: current ? current.textContent.trim() : '',
         dataZoom: document.getElementById('gantt-root')?.getAttribute('data-zoom') || '',
         weekends: document.querySelectorAll('#gantt-grid .gantt-weekend').length
       };
     })()`);
 
     const steps = [
-      { select: false, label: 'Month', key: 'month', weekends: false },
+      { select: false, label: '1 Month', key: 'month', weekends: false },
       { select: true, label: '2 Weeks', key: '2week', weekends: true },
       { select: true, label: 'Week', key: 'week', weekends: true },
       { select: true, label: 'Day', key: 'day', weekends: true },
       { select: true, label: 'Week', key: 'week', weekends: true },
-      { select: true, label: 'Month', key: 'month', weekends: false },
-      { select: true, label: 'Quarter', key: 'quarter', weekends: false },
+      { select: true, label: '1 Month', key: 'month', weekends: false },
+      { select: true, label: '2 Months', key: '2month', weekends: false },
+      { select: true, label: '3 Months', key: '3month', weekends: false },
       { select: true, label: '6 Months', key: '6month', weekends: false },
-      { select: true, label: 'Year', key: 'year', weekends: false },
+      { select: true, label: '9 Months', key: '9month', weekends: false },
+      { select: true, label: '1 Year', key: 'year', weekends: false },
     ];
 
     // Weekends are hidden by default: Week shows no shading until Weekends is switched on in the Display options
@@ -227,7 +266,7 @@ try {
         await selectZoom(s.key);
       }
       const z = await readZoom();
-      cdp.check(`zoom[${i}] ${s.label}: active pill .is-active matches`, z.activeKey === s.key && z.label === s.label, `got=${z.activeKey}/${z.label}`);
+      cdp.check(`zoom[${i}] ${s.label}: active pill and trigger label match`, z.activeKey === s.key && z.currentLabel === s.label, `got=${z.activeKey}/${z.currentLabel}`);
       cdp.check(`zoom[${i}] ${s.label}: #gantt-root[data-zoom]="${s.key}"`, z.dataZoom === s.key, `got=${z.dataZoom}`);
       cdp.check(
         `zoom[${i}] ${s.label}: weekend shading ${s.weekends ? 'shown' : 'hidden'}`,
@@ -235,6 +274,12 @@ try {
         `weekends=${z.weekends}`
       );
     }
+
+    // Verify stepper button steps one month up from 1 Year -> 11 Months
+    await cdp.clickOn('#gantt-zoom-pills [data-zoom-step="1"]');
+    await cdp.settle();
+    const stepped = await readZoom();
+    cdp.check('zoom: + stepper steps from year to 11month', stepped.activeKey === '11month' && stepped.currentLabel === '11 Months', JSON.stringify(stepped));
     checkNoErrors('zoom-presets');
   });
 
@@ -312,11 +357,18 @@ try {
       const compactBars = [...document.querySelectorAll('#gantt-bars .gantt-bar.is-collapsed-compact')];
       const gaps = document.querySelectorAll('#gantt-bars .gantt-compact-gap').length;
       const overlaps = document.querySelectorAll('#gantt-bars .gantt-compact-overlap').length;
-      return { compactCount: compactBars.length, gaps, overlaps };
+      const parents = [...document.querySelectorAll('#gantt-tree .gantt-tree-row.is-parent')];
+      const allRegular = parents.length > 0 && parents.every((r) => r.classList.contains('is-level-collapsed') && Number(getComputedStyle(r.querySelector('.gantt-tree-label')).fontWeight) === 400);
+      return { compactCount: compactBars.length, gaps, overlaps, parentCount: parents.length, allRegular };
     })()`);
     cdp.check(
       'collapse-all: renders compact child bars with gaps and overlaps across collapsed phases',
       allCollapsed.compactCount >= 6 && allCollapsed.gaps >= 2 && allCollapsed.overlaps >= 2,
+      JSON.stringify(allCollapsed)
+    );
+    cdp.check(
+      'collapse-all: all parents at same level use regular weight (400)',
+      allCollapsed.allRegular,
       JSON.stringify(allCollapsed)
     );
     await cdp.clickOn('#btn-toggle-all');

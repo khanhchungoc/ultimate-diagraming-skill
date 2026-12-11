@@ -1,7 +1,10 @@
 // Gantt diagram <-> Mermaid. Plain script, no DOM, no imports; concatenated after assets/shell/mermaid-flow.js
 // (uses mmdText, mmdSafeId). Spec: dev/plans/plan-gantt.md.
 
-const MMD_GANTT_ZOOMS = ['day', 'week', '2week', 'month', 'quarter', '6month', 'year'];
+const MMD_GANTT_ZOOMS = [
+  'day', 'week', '2week', 'month', '2month', '3month', '4month', '5month',
+  '6month', '7month', '8month', '9month', '10month', '11month', 'year', 'quarter',
+];
 const MMD_GANTT_TAGS = new Set(['done', 'active', 'crit', 'milestone', 'vert']);
 const MMD_GANTT_DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 const MMD_GANTT_COLOR_RE = /^(?:[1-9]|#[0-9a-f]{3,8})$/i;

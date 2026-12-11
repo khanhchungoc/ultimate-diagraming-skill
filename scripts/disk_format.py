@@ -54,7 +54,10 @@ C4_GROUP_KINDS = ("boundary", "system", "container")  # "container" is reserved 
 GANTT_KEYS = ("diagramType", "schemaVersion", "title", "zoom", "showNotes", "showToday", "showWeekends", "colorKey",
               "holidays", "markers", "items", "dependencies", "notes")
 GANTT_SCHEMA_VERSION = 1
-GANTT_ZOOMS = ("day", "week", "2week", "month", "quarter", "6month", "year")
+GANTT_ZOOMS = (
+    "day", "week", "2week", "month", "2month", "3month", "4month", "5month",
+    "6month", "7month", "8month", "9month", "10month", "11month", "year", "quarter",
+)
 NODE_LAYOUT = ("x", "y", "bx", "by")
 LANE_LAYOUT = ("height", "color")
 GENERATED_ID = re.compile(r"^(n|c|e|lane|t|m)_\d{12,}(_\d+)?$")  # editor ids: <prefix>_<Date.now()>[_k]
