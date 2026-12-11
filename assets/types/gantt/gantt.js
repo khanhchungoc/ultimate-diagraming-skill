@@ -6,7 +6,10 @@
   'use strict';
 
   const NS = 'http://www.w3.org/2000/svg';
-  const ZOOM_ORDER = ['day', 'week', '2week', 'month', 'quarter', '6month', 'year'];
+  const ZOOM_ORDER = [
+    'day', 'week', '2week', 'month', '2month', '3month', '4month', '5month',
+    '6month', '7month', '8month', '9month', '10month', '11month', 'year'
+  ];
   const MONTH_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   const MONTH_LONG = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
   const WEEKDAY_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -71,7 +74,23 @@
   const modeSwitchEl = document.getElementById('gantt-mode-switch');
   const tableViewEl = document.getElementById('gantt-table-view');
 
-  const EXTEND_DAYS = { day: 90, week: 180, '2week': 180, month: 180, quarter: 365, '6month': 365, year: 365 };
+  const EXTEND_DAYS = {
+    day: 90,
+    week: 180,
+    '2week': 180,
+    month: 180,
+    '2month': 240,
+    '3month': 365,
+    '4month': 365,
+    '5month': 365,
+    '6month': 365,
+    '7month': 365,
+    '8month': 365,
+    '9month': 365,
+    '10month': 365,
+    '11month': 365,
+    year: 365
+  };
   const VIEW_LABELS = {
     active: 'Active & Upcoming',
     'in-view': 'In View',
@@ -165,7 +184,12 @@
   const noteById = (id) => notesList().find((n) => n && n.id === id) || null;
   const noteForTarget = (targetId) => notesList().find((n) => n && n.target === targetId) || null;
   const depKeyOf = (d) => `${d.from}|${d.to}|${d.type === 'ss' ? 'ss' : 'fs'}`;
-  const currentZoom = () => (Object.prototype.hasOwnProperty.call(GANTT_ZOOMS, chartData.zoom) ? chartData.zoom : 'month');
+  const normalizeZoomKey = (raw) => {
+    if (typeof normalizeGanttZoom === 'function') return normalizeGanttZoom(raw);
+    const mapped = raw === 'quarter' ? '3month' : raw;
+    return Object.prototype.hasOwnProperty.call(GANTT_ZOOMS, mapped) ? mapped : 'month';
+  };
+  const currentZoom = () => normalizeZoomKey(chartData.zoom);
   const isTyping = () => {
     const a = document.activeElement;
     return !!a && (a.isContentEditable || a.tagName === 'INPUT' || a.tagName === 'TEXTAREA');
@@ -704,8 +728,9 @@
       }
     }
 
-    if (zoomKey === 'day') {
-      const showWknd = showWeekendsActive(zoomKey);
+    const zk = normalizeZoomKey(zoomKey);
+    if (zk === 'day') {
+      const showWknd = showWeekendsActive(zk);
       forEachMonth(({ y, m, left, width }) => {
         addTick(headerTop, left, width, `${MONTH_LONG[m]} ${y}`, 'gantt-tick-top');
       });
@@ -724,7 +749,7 @@
         setText(cell.lastChild, WEEKDAY_SHORT[dow]);
         gridLines.push({ x: left, major: dt.getUTCDate() === 1 });
       }
-    } else if (zoomKey === 'week') {
+    } else if (zk === 'week') {
       forEachMonth(({ y, m, left, width }) => {
         addTick(headerTop, left, width, `${MONTH_LONG[m]} ${y}`, 'gantt-tick-top');
       });
@@ -746,7 +771,7 @@
         if (left > 0) gridLines.push({ x: left, major: dt.getUTCDate() <= 7 });
         curIso = ganttAddDays(curIso, 7);
       }
-    } else if (zoomKey === '2week') {
+    } else if (zk === '2week') {
       forEachMonth(({ y, m, left, width }) => {
         addTick(headerTop, left, width, `${MONTH_LONG[m]} ${y}`, 'gantt-tick-top');
       });
@@ -770,7 +795,7 @@
         if (left > 0) gridLines.push({ x: left, major: sDt.getUTCDate() <= 14 });
         curIso = ganttAddDays(curIso, 14);
       }
-    } else if (zoomKey === 'month') {
+    } else if (zk === 'month' || zk === '2month' || zk === '3month' || zk === '4month' || zk === '5month') {
       forEachYear(({ y, left, width }) => {
         addTick(headerTop, left, width, String(y), 'gantt-tick-top');
       });
@@ -778,24 +803,7 @@
         addTick(headerBottom, left, width, MONTH_SHORT[m], 'gantt-tick-bot');
         gridLines.push({ x: left, major: m === 0 });
       });
-    } else if (zoomKey === 'quarter') {
-      forEachYear(({ y, left, width }) => {
-        addTick(headerTop, left, width, String(y), 'gantt-tick-top');
-      });
-      for (let y = startDt.getUTCFullYear(); y <= endDt.getUTCFullYear(); y++) {
-        for (let q = 0; q < 4; q++) {
-          const qStart = new Date(Date.UTC(y, q * 3, 1));
-          const qEnd = new Date(Date.UTC(y, q * 3 + 3, 0));
-          if (qEnd < startDt || qStart > endDt) continue;
-          const cStart = qStart < startDt ? startDt : qStart;
-          const cEnd = qEnd > endDt ? endDt : qEnd;
-          const left = ganttDiffDays(range.start, ganttFormatDate(cStart)) * pxPerDay;
-          const days = ganttDiffDays(ganttFormatDate(cStart), ganttFormatDate(cEnd)) + 1;
-          addTick(headerBottom, left, days * pxPerDay, `Q${q + 1}`, 'gantt-tick-bot');
-          gridLines.push({ x: left, major: q === 0 });
-        }
-      }
-    } else if (zoomKey === '6month') {
+    } else if (zk === '6month') {
       for (let y = startDt.getUTCFullYear(); y <= endDt.getUTCFullYear(); y++) {
         for (let h = 0; h < 2; h++) {
           const hStart = new Date(Date.UTC(y, h * 6, 1));
@@ -812,8 +820,25 @@
         addTick(headerBottom, left, width, MONTH_SHORT[m], 'gantt-tick-bot');
         gridLines.push({ x: left, major: m === 0 || m === 6 });
       });
+    } else if (zk === '7month' || zk === '8month' || zk === '9month') {
+      forEachYear(({ y, left, width }) => {
+        addTick(headerTop, left, width, String(y), 'gantt-tick-top');
+      });
+      for (let y = startDt.getUTCFullYear(); y <= endDt.getUTCFullYear(); y++) {
+        for (let q = 0; q < 4; q++) {
+          const qStart = new Date(Date.UTC(y, q * 3, 1));
+          const qEnd = new Date(Date.UTC(y, q * 3 + 3, 0));
+          if (qEnd < startDt || qStart > endDt) continue;
+          const cStart = qStart < startDt ? startDt : qStart;
+          const cEnd = qEnd > endDt ? endDt : qEnd;
+          const left = ganttDiffDays(range.start, ganttFormatDate(cStart)) * pxPerDay;
+          const days = ganttDiffDays(ganttFormatDate(cStart), ganttFormatDate(cEnd)) + 1;
+          addTick(headerBottom, left, days * pxPerDay, `Q${q + 1}`, 'gantt-tick-bot');
+          gridLines.push({ x: left, major: q === 0 });
+        }
+      }
     } else {
-      // year
+      // 10month, 11month, year
       forEachYear(({ y, left, width }) => {
         addTick(headerTop, left, width, String(y), 'gantt-tick-top');
       });
@@ -941,10 +966,6 @@
     if (isParent) row.classList.add('is-parent');
     if (edit) {
       row.draggable = false; // pointer-based row drag
-      const grip = htmlEl('span', 'gantt-row-grip', '⋮⋮');
-      grip.setAttribute('aria-hidden', 'true');
-      grip.setAttribute('data-export-skip', '');
-      row.appendChild(grip);
     }
 
     // Collapse/expand chevron (its rotation follows aria-expanded, patched in renderSidebar)
@@ -977,6 +998,12 @@
     const edit = !presenting();
     const order = [];
     const seen = new Set();
+    const levelHasExpanded = new Set();
+    visItems.forEach((it) => {
+      if ((it._hasChildren || it.kind === 'group') && !(it.collapsed || it._collapsed)) {
+        levelHasExpanded.add(it._depth || 0);
+      }
+    });
 
     visItems.forEach((it, idx) => {
       const shape = treeRowShape(it, edit);
@@ -992,11 +1019,12 @@
       row.classList.toggle('is-alt', idx % 2 === 1);
       row.classList.toggle('selected', selItems.has(it.id));
       row.classList.toggle('is-hovered', hoveredRowId === it.id);
+      row.classList.toggle('is-level-collapsed', isParent && !levelHasExpanded.has(it._depth || 0));
       row.setAttribute('aria-level', String((it._depth || 0) + 1));
       row.setAttribute('aria-selected', String(selItems.has(it.id)));
       if (isParent) row.setAttribute('aria-expanded', String(!it.collapsed));
       setStyle(row, 'height', `${rowH}px`);
-      setStyle(row, 'paddingLeft', `${6 + (it._depth || 0) * 14}px`);
+      setStyle(row, 'paddingLeft', `${8 + (it._depth || 0) * 14}px`);
 
       const chev = row.querySelector(':scope > .chevron');
       if (chev) {
@@ -1010,7 +1038,9 @@
       if (!lbl.isContentEditable) setText(lbl, name);
       const mismatch = spanMismatchText(it);
       row.classList.toggle('has-span-mismatch', Boolean(mismatch));
-      setTip(lbl, mismatch ? `${name}\nOut of step: ${mismatch}` : name);
+      const lblTip = mismatch ? `${name}\nOut of step: ${mismatch}` : name;
+      if (lbl.dataset.tip !== lblTip) lbl.dataset.tip = lblTip;
+      if (lbl.hasAttribute('title')) lbl.removeAttribute('title');
       let fit = row.querySelector(':scope > .gantt-row-fit');
       if (mismatch && edit && !fit) {
         fit = htmlEl('button', 'gantt-row-fit');
@@ -1296,13 +1326,24 @@
     setStyle(rec.line, 'left', `${m.x}px`);
     setStyle(rec.flag, 'left', `${m.x}px`);
     rec.flag.dataset.anchorX = String(m.x);
-    if (!rec.flag.firstChild) {
-      rec.labelEl = htmlEl('span', 'gantt-marker-flag-label');
-      rec.dateEl = htmlEl('span', 'gantt-marker-flag-date');
-      rec.flag.append(rec.labelEl, rec.dateEl);
+    if (!rec.iconEl) {
+      rec.flag.textContent = '';
+      const icon = svgEl('svg', { viewBox: '0 0 16 16', width: '14', height: '14', 'aria-hidden': 'true' });
+      icon.appendChild(svgEl('path', {
+        d: 'M3.5 2.25v11.5M3.5 3h8.25l-1.8 2.75 1.8 2.75H3.5',
+        fill: 'currentColor',
+        'fill-opacity': '0.22',
+        stroke: 'currentColor',
+        'stroke-width': '1.6',
+        'stroke-linecap': 'round',
+        'stroke-linejoin': 'round'
+      }));
+      rec.iconEl = icon;
+      rec.flag.appendChild(icon);
     }
-    setText(rec.labelEl, m.label || 'Milestone');
-    setText(rec.dateEl, m.date ? ` · ${formatShortDate(m.date)}` : '');
+    const ariaText = m.date ? `${m.label || 'Milestone'} — ${formatShortDate(m.date)}` : (m.label || 'Milestone');
+    if (rec.flag.getAttribute('aria-label') !== ariaText) rec.flag.setAttribute('aria-label', ariaText);
+    if (rec.flag.hasAttribute('title')) rec.flag.removeAttribute('title');
   }
 
   function renderMarkers(visItems) {
@@ -1373,7 +1414,10 @@
     const items = pills.map((el) => {
       const rawX = Number(el.dataset.anchorX);
       const x = Number.isFinite(rawX) ? rawX : parseFloat(el.style.left) || 0;
-      const w = el.offsetWidth || Math.max(72, (el.textContent || '').length * 7 + 18);
+      const fallbackW = el.classList.contains('gantt-marker-flag')
+        ? 28
+        : Math.max(72, (el.textContent || '').length * 7 + 18);
+      const w = el.offsetWidth || fallbackW;
       return { el, x, w };
     });
     items.sort((a, b) => a.x - b.x);
@@ -1895,14 +1939,83 @@
     }
   }
 
-  function syncZoomPills(zoomKey) {
+  let zoomPopOpen = false;
+  let zoomPopSeq = 0;
+  let zoomPopRaf = 0;
+  let zoomPopCloseTimer = 0;
+
+  function isNoAnimMode() {
+    return document.documentElement.hasAttribute('data-noanim')
+      || (typeof motion !== 'undefined' && typeof motion.enabled === 'function' && !motion.enabled());
+  }
+
+  function toggleZoomPop(open) {
+    const host = zoomPills || document.getElementById('gantt-zoom-pills');
+    const trigger = (host && host.querySelector('#gantt-zoom-trigger')) || document.getElementById('gantt-zoom-trigger');
+    const pop = (host && host.querySelector('#gantt-zoom-pop')) || document.getElementById('gantt-zoom-pop');
+    if (!pop) return;
+
+    const show = typeof open === 'boolean' ? open : !zoomPopOpen;
+    if (trigger) trigger.setAttribute('aria-expanded', String(show));
+    if (show === zoomPopOpen && (show ? !pop.hidden : pop.hidden)) return;
+    zoomPopOpen = show;
+
+    zoomPopSeq++;
+    const seq = zoomPopSeq;
+    if (zoomPopRaf) { cancelAnimationFrame(zoomPopRaf); zoomPopRaf = 0; }
+    if (zoomPopCloseTimer) { clearTimeout(zoomPopCloseTimer); zoomPopCloseTimer = 0; }
+
+    if (show) {
+      pop.hidden = false;
+      if (isNoAnimMode()) {
+        pop.classList.add('is-open');
+      } else {
+        pop.classList.remove('is-open');
+        zoomPopRaf = requestAnimationFrame(() => {
+          zoomPopRaf = 0;
+          if (seq !== zoomPopSeq) return;
+          pop.classList.add('is-open');
+        });
+      }
+    } else {
+      pop.classList.remove('is-open');
+      if (isNoAnimMode()) {
+        pop.hidden = true;
+      } else {
+        const finishClose = () => {
+          if (seq !== zoomPopSeq) return;
+          if (zoomPopCloseTimer) { clearTimeout(zoomPopCloseTimer); zoomPopCloseTimer = 0; }
+          pop.removeEventListener('transitionend', onEnd);
+          pop.hidden = true;
+        };
+        const onEnd = (ev) => {
+          if (ev.target === pop) finishClose();
+        };
+        pop.addEventListener('transitionend', onEnd);
+        zoomPopCloseTimer = setTimeout(finishClose, 240);
+      }
+    }
+  }
+
+  function syncZoomPills(active) {
+    const zoomKey = normalizeZoomKey(active);
     const host = zoomPills || document.getElementById('gantt-zoom-pills');
     if (!host) return;
-    host.querySelectorAll('[data-zoom-set]').forEach((btn) => {
-      const active = btn.dataset.zoomSet === zoomKey;
-      btn.setAttribute('aria-pressed', String(active));
-      btn.classList.toggle('is-active', active);
+    host.querySelectorAll('.gantt-zoom-pill[data-zoom-set], [data-zoom-set]').forEach((btn) => {
+      const isCurrent = btn.dataset.zoomSet === zoomKey;
+      btn.setAttribute('aria-pressed', String(isCurrent));
+      btn.classList.toggle('is-active', isCurrent);
     });
+    const curEl = host.querySelector('.gantt-zoom-current');
+    if (curEl) {
+      const lbl = (GANTT_ZOOMS[zoomKey] && GANTT_ZOOMS[zoomKey].label) || zoomKey;
+      setText(curEl, lbl);
+    }
+    const idx = ZOOM_ORDER.indexOf(zoomKey);
+    const stepOutBtn = host.querySelector('.gantt-zoom-step[data-zoom-step="-1"], [data-zoom-step="-1"]');
+    if (stepOutBtn) stepOutBtn.disabled = zoomKey === 'year' || idx >= ZOOM_ORDER.length - 1;
+    const stepInBtn = host.querySelector('.gantt-zoom-step[data-zoom-step="1"], [data-zoom-step="1"]');
+    if (stepInBtn) stepInBtn.disabled = zoomKey === 'day' || idx <= 0;
   }
 
   function syncWeekendsButton() {
@@ -3851,6 +3964,109 @@
     window.addEventListener('pointercancel', onUp);
   }
 
+  let hoverTipEl = null;
+  let hoverTipTitle = null;
+  let hoverTipDot = null;
+  let hoverTipText = null;
+  let hoverTipMeta = null;
+  let hoverTipLegend = null;
+  let hoverTipLegendDot = null;
+  let hoverTipLegendText = null;
+  let hoverTipTarget = null;
+
+  function legendLabelForColor(slot) {
+    if (!slot) return '';
+    return ((chartData.colorKey && chartData.colorKey[slot]) || '').trim();
+  }
+
+  function ensureHoverTip() {
+    if (hoverTipEl) return hoverTipEl;
+    hoverTipEl = htmlEl('div', 'gantt-hover-tip');
+    hoverTipEl.setAttribute('role', 'tooltip');
+    hoverTipTitle = htmlEl('div', 'gantt-hover-tip-title');
+    hoverTipDot = htmlEl('span', 'gantt-hover-tip-dot');
+    hoverTipText = htmlEl('span', '');
+    hoverTipTitle.append(hoverTipDot, hoverTipText);
+    hoverTipMeta = htmlEl('div', 'gantt-hover-tip-meta');
+    hoverTipLegend = htmlEl('div', 'gantt-hover-tip-legend');
+    hoverTipLegendDot = htmlEl('span', 'gantt-hover-tip-legend-dot');
+    hoverTipLegendText = htmlEl('span', '');
+    hoverTipLegend.append(hoverTipLegendDot, hoverTipLegendText);
+    hoverTipLegend.hidden = true;
+    hoverTipLegend.style.display = 'none';
+    hoverTipEl.append(hoverTipTitle, hoverTipMeta, hoverTipLegend);
+    document.body.appendChild(hoverTipEl);
+    return hoverTipEl;
+  }
+
+  function hideHoverTip() {
+    hoverTipTarget = null;
+    if (hoverTipEl) hoverTipEl.classList.remove('is-open');
+  }
+
+  function showHoverTip(anchor, opts) {
+    if (!anchor || activeDrag || connectState) { hideHoverTip(); return; }
+    let title = '';
+    let meta = '';
+    let color = '';
+    if (opts && (opts.title !== undefined || opts.meta !== undefined || opts.color !== undefined)) {
+      title = opts.title || '';
+      meta = opts.meta || '';
+      color = opts.color || '';
+    } else if (anchor.dataset.hoverTitle) {
+      title = anchor.dataset.hoverTitle;
+      meta = anchor.dataset.hoverMeta || '';
+      color = anchor.dataset.hoverColor || '';
+    } else if (anchor.dataset.itemId) {
+      const it = itemById(anchor.dataset.itemId);
+      if (!it) { hideHoverTip(); return; }
+      title = it.label || it.id;
+      if (it._start && it._end) {
+        if (it.kind === 'milestone' && !it._hasChildren) {
+          meta = formatShortDate(it._start);
+        } else {
+          const dur = Math.max(1, ganttDiffDays(it._start, it._end) + 1);
+          meta = `${formatShortDate(it._start)} – ${formatShortDate(it._end)} (${dur}d)`;
+        }
+      }
+      color = effectiveColor(it);
+    }
+    if (!title) { hideHoverTip(); return; }
+
+    const tip = ensureHoverTip();
+    hoverTipTarget = anchor;
+    setText(hoverTipText, title);
+    setText(hoverTipMeta, meta);
+    hoverTipMeta.hidden = !meta;
+    hoverTipDot.hidden = !color;
+    if (color) setSwatch(hoverTipDot, color);
+
+    const legendLabel = legendLabelForColor(color);
+    if (legendLabel) {
+      setText(hoverTipLegendText, legendLabel);
+      setSwatch(hoverTipLegendDot, color);
+      hoverTipLegend.hidden = false;
+      hoverTipLegend.style.display = '';
+    } else {
+      setText(hoverTipLegendText, '');
+      hoverTipLegend.hidden = true;
+      hoverTipLegend.style.display = 'none';
+    }
+
+    const rect = anchor.getBoundingClientRect();
+    if (!rect.width && !rect.height) { hideHoverTip(); return; }
+    tip.style.left = '0px';
+    tip.style.top = '0px';
+    tip.classList.add('is-open');
+    const tr = tip.getBoundingClientRect();
+    const cx = rect.left + rect.width / 2;
+    const left = Math.max(8, Math.min(window.innerWidth - tr.width - 8, Math.round(cx - tr.width / 2)));
+    let top = Math.round(rect.top - tr.height - 8);
+    if (top < 8) top = Math.round(rect.bottom + 8);
+    tip.style.left = `${left}px`;
+    tip.style.top = `${top}px`;
+  }
+
   function wireLayerEvents() {
     if (gridEl) {
       gridEl.addEventListener('pointerenter', (e) => {
@@ -3883,8 +4099,11 @@
       });
     }
 
+    if (timeline) timeline.addEventListener('scroll', hideHoverTip, { passive: true });
+
     if (treeEl) {
       treeEl.addEventListener('pointerdown', (e) => {
+        hideHoverTip();
         const row = rowElAt(e.target);
         if (!row) return;
         if (e.target.closest('.chevron, .gantt-row-add, .gantt-row-fit')) { e.stopPropagation(); return; }
@@ -3910,6 +4129,37 @@
         if (!row || presenting()) return;
         e.stopPropagation();
         startInlineRename(row.dataset.itemId, row.querySelector(':scope > .gantt-tree-label'));
+      });
+      treeEl.addEventListener('pointerover', (e) => {
+        if (activeDrag || connectState) return;
+        const target = e.target && e.target.closest ? e.target.closest('.gantt-tree-dot, .gantt-tree-label') : null;
+        if (!target || !treeEl.contains(target) || target.isContentEditable) { hideHoverTip(); return; }
+        const row = rowElAt(target);
+        const it = row ? itemById(row.dataset.itemId) : null;
+        if (!it) { hideHoverTip(); return; }
+        if (target === hoverTipTarget) return;
+        let meta = '';
+        const mismatch = row.classList.contains('has-span-mismatch') ? spanMismatchText(it) : '';
+        if (mismatch) {
+          meta = `Out of step: ${mismatch}`;
+        } else if (it._start && it._end) {
+          if (it.kind === 'milestone' && !it._hasChildren) {
+            meta = formatShortDate(it._start);
+          } else {
+            const dur = Math.max(1, ganttDiffDays(it._start, it._end) + 1);
+            meta = `${formatShortDate(it._start)} – ${formatShortDate(it._end)} (${dur}d)`;
+          }
+        }
+        showHoverTip(target, {
+          title: it.label || it.id,
+          meta,
+          color: effectiveColor(it)
+        });
+      });
+      treeEl.addEventListener('pointerout', (e) => {
+        const next = e.relatedTarget;
+        if (next && treeEl.contains(next) && next.closest && next.closest('.gantt-tree-dot, .gantt-tree-label')) return;
+        hideHoverTip();
       });
       treeEl.addEventListener('pointerenter', (e) => {
         const row = rowElAt(e.target);
@@ -3950,81 +4200,7 @@
         const lbl = row ? row.querySelector(':scope > .gantt-tree-label') : null;
         startInlineRename(id, lbl || (el.classList.contains('gantt-milestone') ? el.querySelector(':scope > .gantt-ms-label') : null));
       });
-      let hoverTipEl = null;
-      let hoverTipTitle = null;
-      let hoverTipDot = null;
-      let hoverTipText = null;
-      let hoverTipMeta = null;
-      let hoverTipTarget = null;
-
-      function ensureHoverTip() {
-        if (hoverTipEl) return hoverTipEl;
-        hoverTipEl = htmlEl('div', 'gantt-hover-tip');
-        hoverTipEl.setAttribute('role', 'tooltip');
-        hoverTipTitle = htmlEl('div', 'gantt-hover-tip-title');
-        hoverTipDot = htmlEl('span', 'gantt-hover-tip-dot');
-        hoverTipText = htmlEl('span', '');
-        hoverTipTitle.append(hoverTipDot, hoverTipText);
-        hoverTipMeta = htmlEl('div', 'gantt-hover-tip-meta');
-        hoverTipEl.append(hoverTipTitle, hoverTipMeta);
-        document.body.appendChild(hoverTipEl);
-        return hoverTipEl;
-      }
-
-      function hideHoverTip() {
-        hoverTipTarget = null;
-        if (hoverTipEl) hoverTipEl.classList.remove('is-open');
-      }
-
-      function showHoverTip(anchor) {
-        if (!anchor || activeDrag || connectState) { hideHoverTip(); return; }
-        let title = '';
-        let meta = '';
-        let color = '';
-        if (anchor.dataset.hoverTitle) {
-          title = anchor.dataset.hoverTitle;
-          meta = anchor.dataset.hoverMeta || '';
-          color = anchor.dataset.hoverColor || '';
-        } else if (anchor.dataset.itemId) {
-          const it = itemById(anchor.dataset.itemId);
-          if (!it) { hideHoverTip(); return; }
-          title = it.label || it.id;
-          if (it._start && it._end) {
-            if (it.kind === 'milestone' && !it._hasChildren) {
-              meta = formatShortDate(it._start);
-            } else {
-              const dur = Math.max(1, ganttDiffDays(it._start, it._end) + 1);
-              meta = `${formatShortDate(it._start)} – ${formatShortDate(it._end)} (${dur}d)`;
-            }
-          }
-          color = effectiveColor(it);
-        }
-        if (!title) { hideHoverTip(); return; }
-
-        const tip = ensureHoverTip();
-        hoverTipTarget = anchor;
-        setText(hoverTipText, title);
-        setText(hoverTipMeta, meta);
-        hoverTipMeta.hidden = !meta;
-        hoverTipDot.hidden = !color;
-        if (color) setSwatch(hoverTipDot, color);
-
-        const rect = anchor.getBoundingClientRect();
-        if (!rect.width && !rect.height) { hideHoverTip(); return; }
-        tip.style.left = '0px';
-        tip.style.top = '0px';
-        tip.classList.add('is-open');
-        const tr = tip.getBoundingClientRect();
-        const cx = rect.left + rect.width / 2;
-        const left = Math.max(8, Math.min(window.innerWidth - tr.width - 8, Math.round(cx - tr.width / 2)));
-        let top = Math.round(rect.top - tr.height - 8);
-        if (top < 8) top = Math.round(rect.bottom + 8);
-        tip.style.left = `${left}px`;
-        tip.style.top = `${top}px`;
-      }
-
       barsEl.addEventListener('pointerdown', hideHoverTip, true);
-      if (timeline) timeline.addEventListener('scroll', hideHoverTip, { passive: true });
       barsEl.addEventListener('pointerover', (e) => {
         if (activeDrag || connectState) return;
         const part = e.target && e.target.closest ? e.target.closest('.gantt-compact-seg, .gantt-compact-ms, .gantt-compact-gap') : null;
@@ -4051,15 +4227,30 @@
       }, true);
     }
 
-    // Hovering a milestone pill or line raises its line above the bars and expands the pill.
+    // Hovering a milestone pill or line raises its line above the bars and shows the hover tooltip.
     const setMarkerHover = (e, on) => {
       const t = e.target.closest ? e.target.closest('.gantt-marker-flag, .gantt-marker-line') : null;
       if (!t) return;
       const rec = els.markers.get(t.dataset.markerId);
       if (!rec) return;
+      if (!on && e.relatedTarget && (rec.flag.contains(e.relatedTarget) || rec.line.contains(e.relatedTarget))) return;
       rec.line.classList.toggle('is-hover', on);
       rec.flag.classList.toggle('is-hover', on);
       if (markersEl) markersEl.classList.toggle('is-raised', on);
+      if (on) {
+        if (!activeDrag && !connectState) {
+          const m = markerById(t.dataset.markerId);
+          if (m && rec.flag !== hoverTipTarget) {
+            showHoverTip(rec.flag, {
+              title: m.label || 'Milestone',
+              meta: m.date ? formatShortDate(m.date) : '',
+              color: m.color || '4'
+            });
+          }
+        }
+      } else {
+        hideHoverTip();
+      }
     };
     [markersEl, headerMarkers].forEach((host) => {
       if (!host) return;
@@ -4068,12 +4259,14 @@
     });
     if (markersEl) {
       markersEl.addEventListener('pointerdown', (e) => {
+        hideHoverTip();
         const line = markerRecAt(e.target, '.gantt-marker-line');
         if (line && !presenting()) onMarkerPointerDown(e, line.dataset.markerId);
       });
     }
     if (headerMarkers) {
       headerMarkers.addEventListener('pointerdown', (e) => {
+        hideHoverTip();
         const flag = markerRecAt(e.target, '.gantt-marker-flag');
         if (flag && !presenting()) onMarkerPointerDown(e, flag.dataset.markerId);
       });
@@ -4560,9 +4753,12 @@
   }
 
   function setZoomPreset(nextZoom) {
-    if (!Object.prototype.hasOwnProperty.call(GANTT_ZOOMS, nextZoom)) return;
+    const mapped = typeof normalizeGanttZoom === 'function'
+      ? normalizeGanttZoom(nextZoom)
+      : (nextZoom === 'quarter' ? '3month' : nextZoom);
+    if (!Object.prototype.hasOwnProperty.call(GANTT_ZOOMS, mapped)) return;
     const prevZoom = currentZoom();
-    if (prevZoom === nextZoom) return;
+    if (prevZoom === mapped) return;
 
     // 1. Anchor viewport center date before changing zoom
     const prevRange = chartData._range;
@@ -4577,7 +4773,7 @@
     const oldRects = motion.enabled() ? captureBarRects() : null;
 
     // 3. Apply new zoom & re-render
-    chartData.zoom = nextZoom;
+    chartData.zoom = mapped;
     render();
 
     // 4. Restore scroll position to keep centerDate anchored
@@ -4619,7 +4815,7 @@
         chosen = 'year';
         for (let i = 0; i < ZOOM_ORDER.length; i++) {
           const z = ZOOM_ORDER[i];
-          if (contentDays * GANTT_ZOOMS[z].pxPerDay <= availW) {
+          if (GANTT_ZOOMS[z] && contentDays * GANTT_ZOOMS[z].pxPerDay <= availW) {
             chosen = z;
             break;
           }
@@ -4998,10 +5194,25 @@
       else zoomDock.appendChild(zoomPills);
     }
     zoomPills.addEventListener('click', (e) => {
-      const btn = e.target.closest('[data-zoom-set]');
+      const trigger = e.target.closest('#gantt-zoom-trigger');
+      if (trigger && zoomPills.contains(trigger)) {
+        e.stopPropagation();
+        toggleZoomPop();
+        return;
+      }
+      const stepBtn = e.target.closest('.gantt-zoom-step[data-zoom-step], [data-zoom-step]');
+      if (stepBtn && zoomPills.contains(stepBtn)) {
+        e.stopPropagation();
+        const step = Number(stepBtn.dataset.zoomStep);
+        if (step < 0) zoomController.zoomOut();
+        else if (step > 0) zoomController.zoomIn();
+        return;
+      }
+      const btn = e.target.closest('.gantt-zoom-pill[data-zoom-set], [data-zoom-set]');
       if (!btn || !zoomPills.contains(btn)) return;
       const preset = btn.dataset.zoomSet;
       if (preset) setZoomPreset(preset);
+      toggleZoomPop(false);
     });
   }
   if (treeEl) treeEl.addEventListener('pointerleave', () => setHoveredRow(null));
@@ -5012,8 +5223,21 @@
     });
   }
 
-  // Keyboard shortcuts: F2 inline rename, Alt+ArrowUp / Alt+ArrowDown reorder siblings
+  // Keyboard shortcuts: Escape closes hover tip & zoom popover; F2 inline rename; Alt+ArrowUp/Down reorder siblings
   window.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      hideHoverTip();
+      const zoomHost = zoomPills || document.getElementById('gantt-zoom-pills');
+      const zoomPop = (zoomHost && zoomHost.querySelector('#gantt-zoom-pop')) || document.getElementById('gantt-zoom-pop');
+      if (zoomPop && !zoomPop.hidden) {
+        toggleZoomPop(false);
+        const trigger = (zoomHost && zoomHost.querySelector('#gantt-zoom-trigger')) || document.getElementById('gantt-zoom-trigger');
+        if (trigger && zoomHost && zoomHost.contains(document.activeElement)) {
+          try { trigger.focus({ preventScroll: true }); } catch (_) { trigger.focus(); }
+        }
+      }
+      return;
+    }
     if (presenting() || isTyping()) return;
     if (e.key === 'F2') {
       if (selItems.size === 1) {
@@ -5047,10 +5271,16 @@
     if (colorKeyHost && !colorKeyHost.hidden && !colorKeyHost.contains(e.target) && (!btnLegend || !btnLegend.contains(e.target))) {
       toggleLegendPop(false, false);
     }
+    const zoomHost = zoomPills || document.getElementById('gantt-zoom-pills');
+    const zoomPop = (zoomHost && zoomHost.querySelector('#gantt-zoom-pop')) || document.getElementById('gantt-zoom-pop');
+    if (zoomPop && !zoomPop.hidden && zoomHost && !zoomHost.contains(e.target)) {
+      toggleZoomPop(false);
+    }
   }, true);
 
   function cancelInteraction() {
     let cancelled = false;
+    hideHoverTip();
     if (connectState) {
       connectState = null;
       if (root) root.classList.remove('is-connecting');
@@ -5070,6 +5300,11 @@
     }
     if (colorKeyHost && !colorKeyHost.hidden) {
       toggleLegendPop(false);
+      cancelled = true;
+    }
+    const zoomPop = document.getElementById('gantt-zoom-pop');
+    if (zoomPop && !zoomPop.hidden) {
+      toggleZoomPop(false);
       cancelled = true;
     }
     return cancelled;
@@ -5421,6 +5656,7 @@
     lastScrollLeft = null;
     const d = JSON.parse(JSON.stringify(data));
     delete d.layout;
+    if (d.zoom != null) d.zoom = normalizeZoomKey(d.zoom);
     slotColors(d, 'items', 'markers');
     return d;
   }

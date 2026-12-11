@@ -149,7 +149,10 @@ def test_audit_rules():
 
     # Zoom presets
     err("unknown zoom preset", lambda d: d.update(zoom="decade"), "Unknown zoom 'decade'")
-    for preset in ("day", "week", "2week", "month", "quarter", "6month", "year"):
+    for preset in (
+        "day", "week", "2week", "month", "2month", "3month", "4month", "5month",
+        "6month", "7month", "8month", "9month", "10month", "11month", "year", "quarter",
+    ):
         no_err(f"valid zoom '{preset}'", lambda d, p=preset: d.update(zoom=p), "Unknown zoom")
 
     # Dates and end >= start

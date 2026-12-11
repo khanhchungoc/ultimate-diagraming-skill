@@ -9,7 +9,10 @@ import datetime
 import re
 from typing import Any, Dict, List, Optional, Set, Tuple
 
-ZOOM_PRESETS = ("day", "week", "2week", "month", "quarter", "6month", "year")
+ZOOM_PRESETS = (
+    "day", "week", "2week", "month", "2month", "3month", "4month", "5month",
+    "6month", "7month", "8month", "9month", "10month", "11month", "year", "quarter",
+)
 ITEM_KINDS = ("group", "task", "milestone")
 DEP_TYPES = ("fs", "ss")
 MAX_LABEL = 60  # characters; longer labels truncate on bars and in the sidebar
