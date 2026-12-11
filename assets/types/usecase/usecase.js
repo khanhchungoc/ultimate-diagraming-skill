@@ -21,6 +21,11 @@
       const btnLevels = document.getElementById('btn-levels');
       const btnNotes = document.getElementById('btn-notes');
       const btnAutoLayout = document.getElementById('btn-auto-layout');
+      const filterBar = document.getElementById('uc-filter-bar');
+      const filterPillsEl = filterBar && filterBar.querySelector('.uc-filter-pills');
+      const filterActorEl = filterBar && filterBar.querySelector('.uc-filter-actor');
+      const filterIsolateEl = filterBar && filterBar.querySelector('.uc-filter-isolate');
+      const filterClearEl = filterBar && filterBar.querySelector('.uc-filter-clear');
 
       const LINK_TYPES = ['association', 'include', 'extend'];
       const KIND_ICON = { human: 'user', system: 'server', time: 'clock' };   // drawn in a round avatar
@@ -39,6 +44,11 @@
       let actorSw = new Map();    // actor id -> its colour slot (its own colour, else one picked for it; see actorSlots)
       let levelsOn = true;        // view only: off hides the subfunction use cases
       let autoTidy = true;        // always on for now (the Auto-Tidy button is hidden), so a saved 'off' is not read
+      let activeColorFilter = null;
+      let activeActorFilter = null;
+      let isolateActive = false;
+      let filterPillsSig = '';
+      let filterActorsSig = '';
       let uidCounter = 0;
       const uid = (prefix) => `${prefix}_${Date.now()}_${uidCounter++}`;
       const els = { items: new Map(), links: new Map(), subjects: new Map(), parents: [] };
@@ -214,8 +224,8 @@
       }
 
       // --- RENDERING ---
-      function ensureLayout() {
-        routeDiagram(chartData);   // lays out afresh by itself when an actor or use case has no x/y
+      function ensureLayout(skipRoute) {
+        if (!skipRoute) routeDiagram(chartData);   // lays out afresh by itself when an actor or use case has no x/y
       }
 
       // What the last render built into an element: sig (everything the builder reads except the position, which is set in
@@ -284,8 +294,8 @@
       }
 
       function render(motionOpts) {
-        const useMotion = motionOpts !== false && motion.enabled();
         const mOpts = typeof motionOpts === 'object' && motionOpts ? motionOpts : {};
+        const useMotion = motionOpts !== false && mOpts.motion !== false && motion.enabled();
         let snap = mOpts.snap || null, svgSnap = mOpts.svgSnap || null;
         if (useMotion && !snap) {
           cancelUcGhosts();
@@ -294,7 +304,7 @@
         }
         html.querySelectorAll('.uc-actionbar').forEach((el) => motion.hideBar(el));
         motion.tweenSvg([]);   // a line tween still running would write its old end points onto the lines kept below
-        ensureLayout();
+        ensureLayout(mOpts.skipRoute);
         const C = chartData.canvas || { width: 800, height: 400 };
         canvas.style.width = px(C.width);
         canvas.style.height = px(C.height);
@@ -338,6 +348,7 @@
         pruneKeyed(els.items, seenItems);
         pruneKeyed(els.subjects, seenSubjects);
         renderLegend();
+        renderFilterBar();
         renderNotes(true);
         updateButtons();
         applySelection();
@@ -709,11 +720,47 @@
         }
         return lit;
       }
+      function colorReach(color) {
+        const lit = new Set();
+        cases().forEach((u) => { if (u.color === color && drawn(u.id)) lit.add(u.id); });
+        actors().forEach((a) => { if (a.color === color && drawn(a.id)) lit.add(a.id); });
+        linksOf().forEach((l) => {
+          if (l.type === 'association') {
+            if (lit.has(l.from) && actorOf(l.to)) lit.add(l.to);
+            if (lit.has(l.to) && actorOf(l.from)) lit.add(l.from);
+          }
+        });
+        return lit;
+      }
+      function filterLit() {
+        if (!activeColorFilter && !activeActorFilter) return null;
+        if (activeActorFilter && !activeColorFilter) return reach(activeActorFilter);
+        if (activeColorFilter && !activeActorFilter) return colorReach(activeColorFilter);
+        const aLit = reach(activeActorFilter);
+        const lit = new Set([activeActorFilter]);
+        actorFamily(activeActorFilter).forEach((id) => lit.add(id));
+        const matchCases = new Set();
+        cases().forEach((u) => {
+          if (u.color === activeColorFilter && aLit.has(u.id) && drawn(u.id)) {
+            lit.add(u.id);
+            matchCases.add(u.id);
+          }
+        });
+        linksOf().forEach((l) => {
+          if (l.type === 'association') {
+            if (matchCases.has(l.from) && actorOf(l.to) && aLit.has(l.to)) lit.add(l.to);
+            if (matchCases.has(l.to) && actorOf(l.from) && aLit.has(l.from)) lit.add(l.from);
+          }
+        });
+        return lit;
+      }
       function applyFocus() {
         if (hoverItemId && !itemOf(hoverItemId)) hoverItemId = null;
         const hover = hoverItemId && !drag ? hoverItemId : null;
         const selId = selIds.length === 1 && !selOther ? selIds[0] : null;
-        const lit = selId ? reach(selId) : null;   // only a click dims the rest; hover highlights without dimming
+        const fLit = filterLit();
+        const lit = selId ? reach(selId) : fLit;   // only a click or filter dims the rest; hover highlights without dimming
+        const isolate = !!(isolateActive && fLit);
         const focusId = hover || selId;
         const dirOf = (from, to) => !focusId ? null : from === focusId ? 'out' : to === focusId ? 'in' : null;
         const peerDir = new Map();
@@ -722,20 +769,23 @@
           const peer = dir === 'out' ? to : from;
           if (peer !== focusId && (!peerDir.has(peer) || dir === 'out')) peerDir.set(peer, dir);
         };
-        const lineLit = (from, to) => !!lit && lit.has(from) && lit.has(to);
+        const lineLit = (set, from, to) => !!set && set.has(from) && set.has(to);
         const linkById = new Map(linksOf().map((x) => [x.id, x]));
         els.links.forEach((rec, id) => {
           const l = linkById.get(id);
           if (!l) return;
-          const on = lineLit(l.from, l.to);
+          const on = lineLit(lit, l.from, l.to);
+          const isoHide = isolate && !lineLit(fLit, l.from, l.to);
           const dir = dirOf(l.from, l.to);
           notePeer(l.from, l.to, dir);
           rec.g.classList.toggle('is-dim', !!lit && !on && !dir);
+          rec.g.classList.toggle('uc-isolated-hide', isoHide);
           rec.g.classList.toggle('hl', on);
           rec.g.classList.toggle('hl-in', dir === 'in');
           rec.g.classList.toggle('hl-out', dir === 'out');
           if (rec.label) {
             rec.label.classList.toggle('is-dim', !!lit && !on && !dir);
+            rec.label.classList.toggle('uc-isolated-hide', isoHide);
             rec.label.classList.toggle('hl', on);
             rec.label.classList.toggle('hl-in', dir === 'in');
             rec.label.classList.toggle('hl-out', dir === 'out');
@@ -743,10 +793,12 @@
         });
         els.parents.forEach((g) => {
           const from = g.dataset.from, to = g.dataset.to;
-          const on = lineLit(from, to);
+          const on = lineLit(lit, from, to);
+          const isoHide = isolate && !lineLit(fLit, from, to);
           const dir = dirOf(from, to);
           notePeer(from, to, dir);
           g.classList.toggle('is-dim', !!lit && !on && !dir);
+          g.classList.toggle('uc-isolated-hide', isoHide);
           g.classList.toggle('hl', on);
           g.classList.toggle('hl-in', dir === 'in');
           g.classList.toggle('hl-out', dir === 'out');
@@ -754,11 +806,190 @@
         els.items.forEach((el, id) => {
           const dir = peerDir.get(id) || null;
           el.classList.toggle('is-dim', !!lit && !lit.has(id) && !dir && id !== hover);
+          el.classList.toggle('uc-isolated-hide', isolate && !fLit.has(id));
           el.classList.toggle('hl-in', dir === 'in');
           el.classList.toggle('hl-out', dir === 'out');
         });
-        els.subjects.forEach((el) => el.classList.remove('is-dim'));
+        const visSubjects = new Set();
+        if (isolate) {
+          cases().forEach((u) => { if (drawn(u.id) && fLit.has(u.id)) visSubjects.add(caseSubjectId(u)); });
+        }
+        els.subjects.forEach((el, id) => {
+          el.classList.remove('is-dim');
+          el.classList.toggle('uc-isolated-hide', isolate && !visSubjects.has(id));
+        });
+        if (notesLayer) {
+          [...notesLayer.children].forEach((card) => {
+            const n = noteOf(card.dataset.noteId);
+            const hide = isolate && n && !isFreeNote(n) && !linkedItems(n).some((id) => fLit.has(id));
+            card.classList.toggle('uc-isolated-hide', !!hide);
+          });
+          [...leadersG.children].forEach((l) => {
+            l.classList.toggle('uc-isolated-hide', isolate && !fLit.has(l.dataset.itemId));
+          });
+        }
         document.body.classList.toggle('uc-has-match', !!lit);
+      }
+
+      // --- FLOATING FILTER BAR (large diagrams / multi-group colour keys) ---
+      function actorConnCount(id) {
+        let n = 0;
+        linksOf().forEach((l) => { if (l.from === id || l.to === id) n++; });
+        return n;
+      }
+      function syncFilterBarState() {
+        if (!filterBar) return;
+        if (filterPillsEl) {
+          filterPillsEl.querySelectorAll('.uc-filter-pill').forEach((btn) => {
+            btn.setAttribute('aria-pressed', String(btn.dataset.color === activeColorFilter));
+          });
+        }
+        if (filterActorEl && filterActorEl.value !== (activeActorFilter || '')) {
+          filterActorEl.value = activeActorFilter || '';
+        }
+        const hasFilter = !!(activeColorFilter || activeActorFilter);
+        if (filterIsolateEl) {
+          filterIsolateEl.hidden = !hasFilter;
+          filterIsolateEl.setAttribute('aria-pressed', String(hasFilter && isolateActive));
+        }
+        if (filterClearEl) filterClearEl.hidden = !hasFilter;
+      }
+      function renderFilterBar() {
+        if (!filterBar) return;
+        const keyColors = ucKeyColors();
+        const show = cases().length >= 8 || keyColors.length >= 2;
+        if (!show) {
+          filterBar.hidden = true;
+          activeColorFilter = null;
+          activeActorFilter = null;
+          isolateActive = false;
+          return;
+        }
+        filterBar.hidden = false;
+        if (activeColorFilter && !keyColors.includes(activeColorFilter)) activeColorFilter = null;
+        if (activeActorFilter && !actorOf(activeActorFilter)) activeActorFilter = null;
+        if (!activeColorFilter && !activeActorFilter) isolateActive = false;
+
+        const colorKey = chartData.colorKey || {};
+        const pillsSig = keyColors.map((c, i) => `${c}:${colorKey[c] || `Group ${/^\d+$/.test(c) ? c : i + 1}`}`).join('|');
+        if (pillsSig !== filterPillsSig) {
+          filterPillsSig = pillsSig;
+          filterPillsEl.textContent = '';
+          keyColors.forEach((c, i) => {
+            const label = colorKey[c] || `Group ${/^\d+$/.test(c) ? c : i + 1}`;
+            const btn = htmlEl('button', 'uc-filter-pill');
+            btn.type = 'button';
+            btn.dataset.color = c;
+            btn.setAttribute('aria-pressed', String(activeColorFilter === c));
+            const dot = htmlEl('span', 'uc-filter-dot');
+            dot.setAttribute('aria-hidden', 'true');
+            setSwatch(dot, c);
+            btn.append(dot, htmlEl('span', 'uc-filter-pill-label', label));
+            filterPillsEl.appendChild(btn);
+          });
+        }
+        filterPillsEl.hidden = !keyColors.length;
+
+        const actorRows = actors()
+          .map((a) => ({ id: a.id, name: nameOf(a) || a.id, count: actorConnCount(a.id) }))
+          .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+        const actorsSig = actorRows.map((r) => `${r.id}:${r.name}:${r.count}`).join('|');
+        if (actorsSig !== filterActorsSig) {
+          filterActorsSig = actorsSig;
+          filterActorEl.textContent = '';
+          const allOpt = htmlEl('option', '', 'All actors');
+          allOpt.value = '';
+          filterActorEl.appendChild(allOpt);
+          actorRows.forEach((r) => {
+            const opt = htmlEl('option', '', `${r.name} (${r.count})`);
+            opt.value = r.id;
+            filterActorEl.appendChild(opt);
+          });
+        }
+        filterActorEl.hidden = !actorRows.length;
+        syncFilterBarState();
+      }
+      function fitIsolated(fLit) {
+        const set = fLit || filterLit();
+        if (!set) { fitView(true); return; }
+        const boxes = [];
+        actors().forEach((a) => { if (drawn(a.id) && set.has(a.id) && a.w) boxes.push(boxOf(a)); });
+        cases().forEach((u) => { if (drawn(u.id) && set.has(u.id) && u.w) boxes.push(boxOf(u)); });
+        linksOf().forEach((l) => { if (l.labelBox && set.has(l.from) && set.has(l.to)) boxes.push(l.labelBox); });
+        if (!boxes.length) { fitView(true); return; }
+        const pad = 24;
+        const minX = Math.min(...boxes.map((b) => b.x)) - pad;
+        const minY = Math.min(...boxes.map((b) => b.y)) - pad;
+        const maxX = Math.max(...boxes.map((b) => b.x + b.w)) + pad;
+        const maxY = Math.max(...boxes.map((b) => b.y + b.h)) + pad;
+        const bw = Math.max(1, maxX - minX);
+        const bh = Math.max(1, maxY - minY);
+        const { vpRect, dockBand, topBand } = fitMetrics();
+        const vpPad = (plugin.fitPad && plugin.fitPad(vpRect.width)) || 80;
+        const availW = Math.max(80, vpRect.width - vpPad);
+        const availH = Math.max(80, vpRect.height - dockBand - topBand - vpPad);
+        const nextScale = Math.min(Math.max(Math.min(availW / bw, availH / bh), 0.25), 1.0);
+        const ox = canvas.offsetLeft, oy = canvas.offsetTop;
+        const nextPanX = (vpRect.width - bw * nextScale) / 2 - (ox + minX) * nextScale;
+        const nextPanY = topBand + (vpRect.height - dockBand - topBand - bh * nextScale) / 2 - (oy + minY) * nextScale;
+        animateViewport(nextPanX, nextPanY, nextScale, { duration: motion.dur('dur-camera', 240), easing: 'curve-out' });
+      }
+      function clearFilters() {
+        if (!activeColorFilter && !activeActorFilter && !isolateActive) return false;
+        const wasIsolated = isolateActive;
+        activeColorFilter = null;
+        activeActorFilter = null;
+        isolateActive = false;
+        syncFilterBarState();
+        applyFocus();
+        if (wasIsolated) fitView(true);
+        return true;
+      }
+      if (filterPillsEl) {
+        filterPillsEl.addEventListener('click', (e) => {
+          const btn = e.target instanceof Element && e.target.closest('.uc-filter-pill');
+          if (!btn) return;
+          e.stopPropagation();
+          const c = btn.dataset.color || null;
+          const wasIsolated = isolateActive;
+          activeColorFilter = activeColorFilter === c ? null : c;
+          if (!activeColorFilter && !activeActorFilter) isolateActive = false;
+          syncFilterBarState();
+          applyFocus();
+          const fLit = filterLit();
+          if (isolateActive && fLit) fitIsolated(fLit);
+          else if (wasIsolated && !fLit) fitView(true);
+        });
+      }
+      if (filterActorEl) {
+        filterActorEl.addEventListener('change', () => {
+          const wasIsolated = isolateActive;
+          activeActorFilter = filterActorEl.value || null;
+          if (!activeColorFilter && !activeActorFilter) isolateActive = false;
+          syncFilterBarState();
+          applyFocus();
+          const fLit = filterLit();
+          if (isolateActive && fLit) fitIsolated(fLit);
+          else if (wasIsolated && !fLit) fitView(true);
+        });
+      }
+      if (filterIsolateEl) {
+        filterIsolateEl.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const fLit = filterLit();
+          if (!fLit) return;
+          isolateActive = !isolateActive;
+          syncFilterBarState();
+          applyFocus();
+          if (isolateActive) fitIsolated(fLit);
+          else fitView(true);
+        });
+      }
+      if (filterClearEl) {
+        filterClearEl.addEventListener('click', (e) => {
+          e.stopPropagation();
+          clearFilters();
+        });
       }
 
       // --- DOCK BUTTONS: Refs, Levels, Notes, Auto-Tidy ---
@@ -841,8 +1072,12 @@
           mOpts.snap = motion.capture(canvas, FLIP_SPECS, mOpts.captureOpts);
           mOpts.svgSnap = captureSvg();
         }
-        if (relayout && autoTidy) layoutDiagram(chartData);
-        render(motionOpts === false ? false : mOpts);
+        if (relayout && autoTidy) {
+          layoutDiagram(chartData);
+          mOpts.skipRoute = true;
+        }
+        if (motionOpts === false) mOpts.motion = false;
+        render(motionOpts === false && !mOpts.skipRoute ? false : mOpts);
         updateStatus(true);
       }
 
@@ -1416,6 +1651,20 @@
       // --- Move actors and use cases (one or the whole selection) ---
       function itemDrag(ids, keepSubject) {   // keepSubject: the id of a frame being dragged by its title; it moves with its use cases
         const targetSubjects = allSubjects();
+        const hasCase = !keepSubject && ids.some((id) => kindOf(id) === 'case');
+        let dragRect = null, dragScale = 1, dragCL = 0, dragCT = 0;
+        const dragPoint = (e) => {
+          if (!dragRect) {
+            dragRect = canvas.getBoundingClientRect();
+            dragScale = scale;
+            dragCL = canvas.clientLeft;
+            dragCT = canvas.clientTop;
+          }
+          return {
+            x: (e.clientX - dragRect.left) / dragScale - dragCL,
+            y: (e.clientY - dragRect.top) / dragScale - dragCT
+          };
+        };
         // Lines (and labels) of the moved items fade while they move, as they would lag behind; the drop re-routes them
         let faded = null;
         const fade = (on) => {
@@ -1432,22 +1681,22 @@
           (faded || []).forEach((x) => x.classList.toggle('drag-fade', on));
         };
         return {
-          cleanup() { fade(false); const f = keepSubject && els.subjects.get(keepSubject); if (f) f.style.translate = ''; },
+          cleanup() { dragRect = null; fade(false); const f = keepSubject && els.subjects.get(keepSubject); if (f) f.style.translate = ''; },
           move(e, d) {
             fade(true);
             const frame = keepSubject && els.subjects.get(keepSubject);
             if (frame) frame.style.translate = `${d.dx}px ${d.dy}px`;   // the frame travels with them
             ids.forEach((id) => { const el = els.items.get(id); if (el) { el.classList.add('is-dragging'); el.style.translate = `${d.dx}px ${d.dy}px`; } });
             let over = null;
-            if (!keepSubject && ids.some((id) => kindOf(id) === 'case') && realSubjects().length) {
-              const s = subjectAt(canvasPoint(e));
+            if (hasCase && realSubjects().length) {
+              const s = subjectAt(dragPoint(e));
               over = s && els.subjects.get(s.id);
             }
             setMarks(d, [[over, 'drop-target']]);
           },
           drop(e, d) {
             const dx = Math.round(d.dx), dy = Math.round(d.dy);
-            const s = !keepSubject && realSubjects().length ? subjectAt(canvasPoint(e)) : null;
+            const s = !keepSubject && realSubjects().length ? subjectAt(dragPoint(e)) : null;
             let moved = false;
             ids.forEach((id) => {
               const o = itemOf(id);
@@ -1720,7 +1969,7 @@
         if (!s) return;
         cancelUcGhosts();
         const wasCollapsed = s.collapsed === true;
-        const snap = motion.capture(canvas, FLIP_SPECS, { ghosts: !wasCollapsed });
+        const snap = motion.capture(canvas, FLIP_SPECS, { ghosts: !wasCollapsed && (cases().length + actors().length) <= 30 });
         const svgSnap = captureSvg();
         const prevSub = snap && snap._raw ? snap._raw.get(id) : null;
         const memberIds = cases().filter((u) => caseSubjectId(u) === id).map((u) => u.id);
@@ -2310,9 +2559,15 @@
         if (e.key !== 'Escape') return;
         const a = document.activeElement;
         if (a && a.isContentEditable) return;
-        if (a && a.tagName === 'INPUT') return;
+        if (a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA')) return;
         if (cancelInteraction()) return;
+        if (document.getElementById('help-drawer')?.classList.contains('open')) return;
+        if (document.getElementById('search-bar')?.hidden === false) return;
         if (selIds.length || selOther) { clearSelectionNow(); return; }
+        if (activeColorFilter || activeActorFilter) {
+          if (presenting()) { e.stopPropagation(); e.preventDefault(); }
+          clearFilters();
+        }
       }, true);
       window.addEventListener('keydown', (e) => {
         if (presenting() ? !(e.key.startsWith('Arrow')) : false) return;
@@ -2332,7 +2587,7 @@
       const typingInField = () => { const a = document.activeElement; return !!a && (a.isContentEditable || a.tagName === 'INPUT' || a.tagName === 'TEXTAREA'); };
       // Arrow keys: the nearest drawn item in that direction
       function walk(key) {
-        const all = [...actors(), ...cases()].filter((o) => drawn(o.id) && o.w);
+        const all = [...actors(), ...cases()].filter((o) => drawn(o.id) && o.w && !els.items.get(o.id)?.classList.contains('uc-isolated-hide'));
         if (!all.length) return;
         const cur = itemOf(primaryId());
         if (!cur) { selectItem(all[0].id); focusItem(all[0].id); return; }
@@ -2448,6 +2703,7 @@
           if (presenting()) return;
           if (start) selectInRect.base = selOther ? [] : selIds.slice();
           const hit = [...els.items.entries()].filter(([, el]) => {
+            if (el.classList.contains('uc-isolated-hide')) return false;
             const b = el.getBoundingClientRect();
             return b.left < r.right && b.right > r.left && b.top < r.bottom && b.bottom > r.top;
           }).map(([id]) => id);
@@ -2456,7 +2712,7 @@
           if (next.length === selIds.length && next.every((id) => selIds.includes(id)) && !selOther) return;
           setSel(next, null);
         },
-        selectAll() { if (!presenting()) setSel([...actors(), ...cases()].filter((o) => drawn(o.id)).map((o) => o.id), null); },
+        selectAll() { if (!presenting()) setSel([...actors(), ...cases()].filter((o) => drawn(o.id) && !els.items.get(o.id)?.classList.contains('uc-isolated-hide')).map((o) => o.id), null); },
         deleteSelection,
         // Search: read the live DOM; ordered top to bottom, then left to right. A hidden note card (Notes off) has no box,
         // so its match rings the first linked item instead.
@@ -2464,7 +2720,7 @@
           const out = [], clean = (t) => (t || '').replace(/\s+/g, ' ').trim();
           const add = (id, el, text, at) => {
             text = clean(text);
-            if (!text || !el) return;
+            if (!text || !el || el.classList.contains('uc-isolated-hide')) return;
             const b = at || el;
             out.push({ id, text, el, y: parseFloat(b.style.top) || 0, x: parseFloat(b.style.left) || 0 });
           };

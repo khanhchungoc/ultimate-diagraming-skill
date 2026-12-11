@@ -104,7 +104,62 @@ for (const file of readdirSync(DIR).filter((f) => f.endsWith('.json')).sort()) {
     problems.forEach((p) => console.log('     ' + p));
   }
 }
+const LAYOUT_CEILING_MS = 400, ROUTE_CEILING_MS = 200;
+function bestTiming(fn, buildInput, runs = 3) {
+  let best = Infinity, lastOut = null;
+  for (let i = 0; i < runs; i++) {
+    const d = buildInput();
+    const t0 = performance.now();
+    fn(d);
+    const dt = performance.now() - t0;
+    if (dt < best) best = dt;
+    lastOut = d;
+  }
+  return { ms: best, out: lastOut };
+}
+const syn45 = {
+  title: 'Scale Benchmark',
+  subjects: [{ id: 's1', name: 'Main Platform' }],
+  actors: [
+    { id: 'a1', name: 'Primary User' },
+    { id: 'a2', name: 'Staff' },
+    { id: 'a3', name: 'Auditor', side: 'right' }
+  ],
+  useCases: Array.from({ length: 45 }, (_, i) => ({
+    id: `uc${i + 1}`,
+    name: `Use Case ${i + 1}`,
+    subject: 's1'
+  })),
+  links: []
+};
+for (let i = 0; i < 20; i++) syn45.links.push({ id: `l${syn45.links.length}`, type: 'association', from: 'a1', to: `uc${i + 1}` });
+for (let i = 20; i < 35; i++) syn45.links.push({ id: `l${syn45.links.length}`, type: 'association', from: 'a2', to: `uc${i + 1}` });
+for (let i = 35; i < 45; i++) syn45.links.push({ id: `l${syn45.links.length}`, type: 'association', from: `uc${i + 1}`, to: 'a3' });
+for (let i = 0; i < 5; i++) syn45.links.push({ id: `l${syn45.links.length}`, type: 'include', from: `uc${i * 2 + 1}`, to: `uc${i * 2 + 21}` });
+for (let i = 0; i < 5; i++) syn45.links.push({ id: `l${syn45.links.length}`, type: 'extend', from: `uc${i * 2 + 31}`, to: `uc${i * 2 + 2}` });
+
+const libRaw = JSON.parse(readFileSync(join(DIR, 'library-platform.json'), 'utf8'));
+const libLayout = bestTiming(engine.layoutDiagram, () => clone(libRaw));
+const libRoute = bestTiming(engine.routeDiagram, () => clone(libLayout.out));
+const libColRaw = clone(libRaw);
+libColRaw.subjects[0].collapsed = true;
+const libColLayout = bestTiming(engine.layoutDiagram, () => clone(libColRaw));
+const synLayout = bestTiming(engine.layoutDiagram, () => clone(syn45));
+const synRoute = bestTiming(engine.routeDiagram, () => clone(synLayout.out));
+
+const perfFails = [];
+if (libLayout.ms > LAYOUT_CEILING_MS) perfFails.push(`library-platform layoutDiagram ${libLayout.ms.toFixed(1)} ms > ${LAYOUT_CEILING_MS} ms`);
+if (libRoute.ms > ROUTE_CEILING_MS) perfFails.push(`library-platform routeDiagram ${libRoute.ms.toFixed(1)} ms > ${ROUTE_CEILING_MS} ms`);
+if (libColLayout.ms > LAYOUT_CEILING_MS) perfFails.push(`library-platform collapsed layoutDiagram ${libColLayout.ms.toFixed(1)} ms > ${LAYOUT_CEILING_MS} ms`);
+if (synLayout.ms > LAYOUT_CEILING_MS) perfFails.push(`synthetic-45-20fanout layoutDiagram ${synLayout.ms.toFixed(1)} ms > ${LAYOUT_CEILING_MS} ms`);
+if (synRoute.ms > ROUTE_CEILING_MS) perfFails.push(`synthetic-45-20fanout routeDiagram ${synRoute.ms.toFixed(1)} ms > ${ROUTE_CEILING_MS} ms`);
+if (!isDeepStrictEqual(synLayout.out, synRoute.out)) perfFails.push('synthetic-45-20fanout routeDiagram moved something');
+
+console.log(`perf: library-platform layout ${libLayout.ms.toFixed(1)} ms, route ${libRoute.ms.toFixed(1)} ms; collapsed layout ${libColLayout.ms.toFixed(1)} ms; synthetic-45-20fanout layout ${synLayout.ms.toFixed(1)} ms, route ${synRoute.ms.toFixed(1)} ms`);
+perfFails.forEach((p) => console.log('FAIL perf: ' + p));
+
 console.log(update
   ? `${total} usecase fixture(s) updated${failed ? ` (${failed} failed)` : ''}`
-  : `${okCount}/${total} usecase fixtures passed${failed || mismatched ? ` (${failed} failed, ${mismatched} mismatched)` : ''}`);
-process.exit(failed || mismatched ? 2 : 0);
+  : `${okCount}/${total} usecase fixtures passed${failed || mismatched || perfFails.length ? ` (${failed} failed, ${mismatched} mismatched, ${perfFails.length} perf failed)` : ''}`);
+process.exit(failed || mismatched || perfFails.length ? 2 : 0);
+

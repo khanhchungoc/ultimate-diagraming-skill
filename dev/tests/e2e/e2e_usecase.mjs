@@ -862,6 +862,123 @@ sys.stdout.write(f.format_json(out))`;
     t.check('dragging a kept use case moves it and preserves element identity', Math.abs(p1.x - p0.x) > 10 && !k3.lost.length, `dx=${Math.round(p1.x - p0.x)} lost=${J(k3.lost)}`);
   });
 
+  // --- Floating filter bar (Phase 3): hidden on small uncolored diagrams, active on large/colored ones ---
+  await t.section('filter-bar', async () => {
+    const plainHtml = join(work, 'no-subjects.html');
+    const rPlain = spawnSync('python3', [join(root, 'scripts', 'layout_engine.py'), '--layout', join(root, 'dev', 'tests', 'fixtures', 'usecase', 'no-subjects.json'), '-o', plainHtml], { encoding: 'utf8' });
+    t.check('small plain fixture builds', rPlain.status === 0, rPlain.stderr);
+    await freshPage(plainHtml);
+    t.check('filter bar stays hidden on small uncolored diagram', await t.ev(`document.getElementById('uc-filter-bar').hidden === true`));
+
+    const libHtml = join(work, 'library-platform.html');
+    const rLib = spawnSync('python3', [join(root, 'scripts', 'layout_engine.py'), '--layout', join(root, 'dev', 'tests', 'fixtures', 'usecase', 'library-platform.json'), '-o', libHtml], { encoding: 'utf8' });
+    t.check('library-platform fixture builds', rLib.status === 0, rLib.stderr);
+    await freshPage(libHtml);
+    await t.settle();
+
+    const barInfo = await t.ev(`(() => {
+      const bar = document.getElementById('uc-filter-bar');
+      const pills = [...bar.querySelectorAll('.uc-filter-pill')].map((b) => ({ color: b.dataset.color, label: b.textContent.trim(), pressed: b.getAttribute('aria-pressed') }));
+      const opts = [...bar.querySelectorAll('.uc-filter-actor option')].map((o) => ({ value: o.value, text: o.textContent.trim() }));
+      const r = bar.getBoundingClientRect();
+      const hdr = [...document.querySelectorAll('header .toolbar-left, header .toolbar-right')].map((e) => e.getBoundingClientRect());
+      const dock = document.querySelector('.dock-area .toolbar-center').getBoundingClientRect();
+      const overlaps = (a, b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+      return {
+        hidden: bar.hidden,
+        pills,
+        opts,
+        isoHidden: bar.querySelector('.uc-filter-isolate').hidden,
+        clrHidden: bar.querySelector('.uc-filter-clear').hidden,
+        hitsHeader: hdr.some((h) => overlaps(r, h)),
+        hitsDock: overlaps(r, dock)
+      };
+    })()`);
+    t.check('filter bar shows 6 color pills and sorted actors with connection counts without overlapping header or dock',
+      !barInfo.hidden && barInfo.pills.length === 6 && barInfo.pills[0].label === 'Catalogue & Discovery'
+      && barInfo.opts[0].text === 'All actors' && barInfo.opts[1].text === 'Member (11)'
+      && barInfo.isoHidden && barInfo.clrHidden && !barInfo.hitsHeader && !barInfo.hitsDock, J(barInfo));
+
+    // Opening search shifts the filter bar clear of #search-bar
+    await t.press('/');
+    await sleep(220);
+    const searchClear = await t.ev(`(() => {
+      const a = document.getElementById('uc-filter-bar').getBoundingClientRect();
+      const b = document.getElementById('search-bar').getBoundingClientRect();
+      return !(a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top);
+    })()`);
+    t.check('filter bar does not overlap #search-bar when search opens', searchClear);
+    await t.press('Escape');
+    await sleep(150);
+
+    // Click color pill 1: focuses matching use cases and connected actors
+    await t.clickOn('.uc-filter-pill[data-color="1"]');
+    await sleep(100);
+    const colState = await t.ev(`(() => ({
+      pressed: document.querySelector('.uc-filter-pill[data-color="1"]').getAttribute('aria-pressed'),
+      hasMatch: document.body.classList.contains('uc-has-match'),
+      litSearch: !document.querySelector('.uc-case[data-node-id="search_catalogue"]').classList.contains('is-dim'),
+      litVisitor: !document.querySelector('.uc-actor[data-node-id="visitor"]').classList.contains('is-dim'),
+      dimPayFines: document.querySelector('.uc-case[data-node-id="pay_fines_online"]').classList.contains('is-dim'),
+      isoShown: !document.querySelector('.uc-filter-isolate').hidden,
+      clrShown: !document.querySelector('.uc-filter-clear').hidden
+    }))()`);
+    t.check('clicking a color pill focuses matching use cases and connected actors and reveals Isolate/Clear',
+      colState.pressed === 'true' && colState.hasMatch && colState.litSearch && colState.litVisitor && colState.dimPayFines && colState.isoShown && colState.clrShown, J(colState));
+
+    // Clicking active pill again clears it
+    await t.clickOn('.uc-filter-pill[data-color="1"]');
+    await sleep(100);
+    t.check('clicking active color pill again clears the filter',
+      (await dimmed()) === '' && !(await t.ev(`document.body.classList.contains('uc-has-match')`)) && (await t.ev(`document.querySelector('.uc-filter-clear').hidden`)));
+
+    // Choose an actor in the dropdown, then toggle Isolate ON
+    const beforeStage = await t.ev(`document.getElementById('stage').style.transform`);
+    await t.ev(`(() => { const s = document.querySelector('.uc-filter-actor'); s.value = 'cataloguer'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+    await sleep(100);
+    t.check('actor filter focuses reachable subgraph and dims unrelated items',
+      !(await dimmed()).includes('cataloguer') && (await dimmed()).includes('search_catalogue') && (await t.ev(`document.body.classList.contains('uc-has-match')`)));
+
+    await t.clickOn('.uc-filter-isolate');
+    await t.settle();
+    const isoState = await t.ev(`(() => ({
+      pressed: document.querySelector('.uc-filter-isolate').getAttribute('aria-pressed'),
+      hiddenCases: document.querySelectorAll('.uc-case.uc-isolated-hide').length,
+      visibleCataloguer: !document.querySelector('.uc-actor[data-node-id="cataloguer"]').classList.contains('uc-isolated-hide'),
+      hiddenPortal: document.querySelector('.uc-subject[data-subject-id="portal"]').classList.contains('uc-isolated-hide'),
+      transform: document.getElementById('stage').style.transform
+    }))()`);
+    t.check('Isolate hides dimmed items/subjects and fits visible slice into the viewport',
+      isoState.pressed === 'true' && isoState.hiddenCases >= 35 && isoState.visibleCataloguer && isoState.hiddenPortal && isoState.transform !== beforeStage, J(isoState));
+
+    // Escape clears active filter and restores view
+    await t.press('Escape');
+    await t.settle();
+    t.check('Escape clears active filter and removes isolation',
+      (await dimmed()) === '' && (await count('.uc-isolated-hide')) === 0 && (await t.ev(`document.querySelector('.uc-filter-actor').value`)) === '' && (await t.ev(`document.querySelector('.uc-filter-clear').hidden`)));
+
+    // Clear button works too
+    await t.clickOn('.uc-filter-pill[data-color="2"]');
+    await sleep(80);
+    await t.clickOn('.uc-filter-clear');
+    await sleep(80);
+    t.check('Clear button resets active filter', (await dimmed()) === '' && (await t.ev(`document.querySelector('.uc-filter-clear').hidden`)));
+
+    // ?present mode: filter pills work and first Esc clears filter before second Esc exits present
+    await freshPage(libHtml, '?present');
+    await t.settle();
+    await t.clickOn('.uc-filter-pill[data-color="5"]');
+    await sleep(80);
+    t.check('?present: clicking a filter pill focuses matching group in read-only mode',
+      (await t.ev(`document.body.classList.contains('presentation')`))
+      && (await t.ev(`document.querySelector('.uc-filter-pill[data-color="5"]').getAttribute('aria-pressed')`)) === 'true'
+      && (await dimmed()).includes('search_catalogue'));
+    await t.press('Escape');
+    await sleep(80);
+    t.check('?present: first Escape clears active filter while staying in presentation mode',
+      (await t.ev(`document.body.classList.contains('presentation')`)) && (await dimmed()) === '');
+  });
+
   t.check('no errors in the whole run', t.errors.length === 0, t.errors.join(' | '));
 } catch (err) {
   console.error('[ERROR]', err.stack || err.message);

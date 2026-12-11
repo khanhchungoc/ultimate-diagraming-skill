@@ -172,5 +172,45 @@ check("lane icons: --layout prints the [INFO] line and no 'has no icon' [WARN]",
 unknown = {"diagramType": "flowchart", "lanes": [{"id": "a", "name": "A", "icon": "nope"}], "nodes": [], "edges": []}
 check("lane icons: an unknown icon is still a [WARN]", any("unknown icon 'nope'" in w for w in le.FlowchartAudit(unknown)._lane_icon_warnings()))
 
+# 5. failed validation run must not overwrite an existing target.html
+valid_uc = tmp / "valid_uc.mmd"
+valid_uc.write_text('flowchart LR\n  %% @type usecase\n  customer["Customer"]\n  subgraph portal["Customer Portal"]\n    login(["Log in"])\n  end\n  customer --- login\n', encoding="utf-8")
+protected_html = tmp / "protected.html"
+r_ok = cli("--layout", valid_uc, "-o", protected_html)
+check("protected setup: valid usecase diagram builds", r_ok.returncode == 0 and "[DONE]" in r_ok.stdout and protected_html.is_file(), r_ok.stdout + r_ok.stderr)
+original_bytes = protected_html.read_bytes()
+
+bad_mmd_uc = tmp / "bad_uc_note.mmd"
+bad_mmd_uc.write_text('flowchart LR\n  %% @type usecase\n  customer["Customer"]\n  subgraph portal["Customer Portal"]\n    login(["Log in"])\n  end\n  customer --- login\n  n1>"Boundary note"] -.- portal\n', encoding="utf-8")
+r_mmd_fail = cli("--layout", bad_mmd_uc, "--keep-from", protected_html, "-o", protected_html)
+out_mmd_fail = r_mmd_fail.stdout
+info_pos = out_mmd_fail.find(f"[INFO] Kept existing {protected_html} untouched because validation failed.")
+warn_pos = out_mmd_fail.find("[WARN]")
+next_pos = out_mmd_fail.find("[NEXT]")
+check("failed Mermaid validation keeps existing target.html untouched",
+      r_mmd_fail.returncode == 0 and info_pos >= 0 and next_pos > info_pos and warn_pos >= 0
+      and protected_html.read_bytes() == original_bytes, out_mmd_fail)
+
+bad_json_uc = tmp / "bad_uc_cycle.json"
+bad_json_uc.write_text(json.dumps({
+    "diagramType": "usecase",
+    "subjects": [{"id": "portal", "name": "Customer Portal"}],
+    "actors": [{"id": "customer", "name": "Customer"}],
+    "useCases": [{"id": "a", "name": "Do A", "subject": "portal"}, {"id": "b", "name": "Do B", "subject": "portal"}],
+    "links": [
+        {"id": "l1", "type": "association", "from": "customer", "to": "a"},
+        {"id": "l2", "type": "include", "from": "a", "to": "b"},
+        {"id": "l3", "type": "include", "from": "b", "to": "a"},
+    ],
+}), encoding="utf-8")
+r_data_fail = cli("--layout", bad_json_uc, "-o", protected_html)
+out_data_fail = r_data_fail.stdout
+d_info_pos = out_data_fail.find(f"[INFO] Kept existing {protected_html} untouched because validation failed.")
+d_warn_pos = out_data_fail.find("[WARN]")
+d_next_pos = out_data_fail.find("[NEXT]")
+check("failed data_issues validation keeps existing target.html untouched",
+      r_data_fail.returncode != 0 and 0 <= d_info_pos < d_warn_pos < d_next_pos
+      and protected_html.read_bytes() == original_bytes, out_data_fail)
+
 print(f"{total - failures}/{total} checks passed" + (f" ({failures} failed)" if failures else ""))
 sys.exit(2 if failures else 0)

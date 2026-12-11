@@ -2336,19 +2336,23 @@ def main():
             external_refs = _artifact_external_refs(render_target)
         else:
             out_path = Path(args.output) if args.output else in_p.with_suffix(".html")
-            if is_feature_enabled():
-                for candidate in (Path(args.keep_from) if args.keep_from else None, in_p, out_path):
-                    if candidate and candidate.is_file() and candidate.suffix.lower() in (".html", ".htm"):
-                        try:
-                            save_id = extract_save_id(candidate.read_text(encoding="utf-8"))
-                        except OSError:
-                            save_id = None
-                        if save_id:
-                            break
-                if not save_id:
-                    save_id = generate_save_id()
-            scaffold_html(page_data, out_path, "file", tokens, theme, save_id=save_id)
-            external_refs = find_external_refs(out_path.read_text(encoding="utf-8"))
+            if (mermaid_bad or report["data_issues"]) and out_path.is_file():
+                print(f"[INFO] Kept existing {out_path} untouched because validation failed.")
+                external_refs = []
+            else:
+                if is_feature_enabled():
+                    for candidate in (Path(args.keep_from) if args.keep_from else None, in_p, out_path):
+                        if candidate and candidate.is_file() and candidate.suffix.lower() in (".html", ".htm"):
+                            try:
+                                save_id = extract_save_id(candidate.read_text(encoding="utf-8"))
+                            except OSError:
+                                save_id = None
+                            if save_id:
+                                break
+                    if not save_id:
+                        save_id = generate_save_id()
+                scaffold_html(page_data, out_path, "file", tokens, theme, save_id=save_id)
+                external_refs = find_external_refs(out_path.read_text(encoding="utf-8"))
             render_target = out_path
 
         # DATA problems (the agent fixes the JSON) are [WARN]/[ERROR] and the only reason for [NEXT]; LAYOUT problems
