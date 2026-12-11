@@ -84,7 +84,7 @@ Use when the user saved edits in the browser, or asks to change a diagram that a
    python "<skill-dir>/scripts/layout_engine.py" --extract <target.html> -o <scratch.mmd>
    ```
    If the task is only to read the diagram, use *Procedure: Read an Existing Diagram* instead; do not re-layout.
-2. **Edit the Mermaid**, then run:
+2. **Edit the `.mmd` file** with your file-edit tool. Never use shell text rewrites because they can corrupt UTF-8 characters such as `«»`. Then run:
    ```shell
    python "<skill-dir>/scripts/layout_engine.py" --layout <scratch.mmd> -o <target.html> --keep-from <target.html> --rm-input
    ```

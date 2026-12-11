@@ -267,6 +267,72 @@
             bottomEdgeId = downCands[0].id;
           }
 
+          // When a decision has 3+ forward branches and top (or bottom) is unused while 'right' still has
+          // multiple branches going to different rows, promote the extreme target onto the free vertex if
+          // a forward, non-crossing route is clear.
+          const promotedToPort = {};
+          if (uNode && uNode.type === 'decision' && fwdOuts.length >= 3) {
+            const rightCands = fwdOuts.filter(e => e.id !== topEdgeId && e.id !== bottomEdgeId);
+            const rightYs = rightCands.map(e => rects[e.to].cy);
+            const hasDiffRows = rightCands.length >= 2 && (
+              rightCands.some(e => Math.abs(rects[e.to].cy - f.cy) > 30) ||
+              (Math.max(...rightYs) - Math.min(...rightYs) > 30)
+            );
+            if (hasDiffRows) {
+              const portInUsed = (side) => (inEdges[uId] || []).some(ie => {
+                if (edgePorts[ie.id]) return edgePorts[ie.id].toPort === side;
+                const s = rects[ie.from];
+                return s && (side === 'top' ? s.cy < f.cy - 30 : s.cy > f.cy + 30) && s.cx <= f.cx + 30;
+              });
+              const canUseFreeSide = (cand, side) => {
+                const t = rects[cand.to];
+                if (!t || t.x < f.x + f.w + 16 || portInUsed(side)) return null;
+                if (tb && side === 'top' && f.y < 48 && Math.abs(t.cy - f.cy) < 30) return null;
+                if (side === 'top' && f.y < 20) return null;
+                const ids = [uId, cand.to];
+                const sy = side === 'top' ? f.y : f.y + f.h;
+                const ey = side === 'top' ? t.y : t.y + t.h;
+                const gArch = side === 'top' ? Math.max(8, Math.min(f.y, t.y) - 24) : Math.max(f.y + f.h, t.y + t.h) + 24;
+                const decBranchOnT = nodeMap[cand.to] && nodeMap[cand.to].type === 'decision'
+                  && (outEdges[cand.to] || []).some(o => rects[o.to]
+                    && (side === 'top' ? rects[o.to].cy < t.cy - 30 : rects[o.to].cy > t.cy + 30));
+                if (!verticalEntryUsed[cand.to + ':' + side] && !decBranchOnT
+                    && (side === 'top' ? gArch <= f.y - 12 : gArch >= f.y + f.h + 12)
+                    && segmentClear(f.cx, sy, f.cx, gArch, ids)
+                    && segmentClear(f.cx, gArch, t.cx, gArch, ids)
+                    && segmentClear(t.cx, gArch, t.cx, ey, ids)) {
+                  return side;
+                }
+                const gSide = side === 'top' ? Math.max(8, sy - 16) : sy + 16;
+                const midX = t.x - Math.min(24, (t.x - (f.x + f.w)) * 0.3);
+                if ((side === 'top' ? gSide <= f.y - 10 : gSide >= f.y + f.h + 10)
+                    && midX > f.x + f.w + 12
+                    && segmentClear(f.cx, sy, f.cx, gSide, ids)
+                    && segmentClear(f.cx, gSide, midX, gSide, ids)
+                    && segmentClear(midX, gSide, midX, t.cy, ids)
+                    && segmentClear(midX, t.cy, t.x, t.cy, ids)) {
+                  return 'left';
+                }
+                return null;
+              };
+              if (!topEdgeId && !backTaken.has('top')) {
+                const cand = [...rightCands].sort((a, b) => rects[a.to].cy - rects[b.to].cy || rects[a.to].cx - rects[b.to].cx)[0];
+                const tp = canUseFreeSide(cand, 'top');
+                if (tp) {
+                  topEdgeId = cand.id;
+                  if (tp !== 'left') promotedToPort[cand.id] = tp;
+                }
+              } else if (!bottomEdgeId && !backTaken.has('bottom')) {
+                const cand = [...rightCands].sort((a, b) => rects[b.to].cy - rects[a.to].cy || rects[a.to].cx - rects[b.to].cx)[0];
+                const tp = canUseFreeSide(cand, 'bottom');
+                if (tp) {
+                  bottomEdgeId = cand.id;
+                  if (tp !== 'left') promotedToPort[cand.id] = tp;
+                }
+              }
+            }
+          }
+
           fwdOuts.forEach(e => {
             const t = rects[e.to];
             const inFork = (upFork && upCands.includes(e)) || (downFork && downCands.includes(e));
@@ -277,8 +343,10 @@
               fromPort = 'bottom';
             }
 
-            let toPort = 'left';
-            if (hasLeftLoopback.has(e.to) && fromPort === 'right' && Math.abs(t.cy - f.cy) > 30) {
+            let toPort = promotedToPort[e.id] || 'left';
+            if (promotedToPort[e.id]) {
+              verticalEntryUsed[e.to + ':' + toPort] = true;
+            } else if (hasLeftLoopback.has(e.to) && fromPort === 'right' && Math.abs(t.cy - f.cy) > 30) {
               toPort = (t.cy < f.cy) ? 'bottom' : 'top';
             } else if (fromPort === 'right' && fwdOuts.length === 1 && uNode && uNode.type !== 'decision') {
               // One step into another lane: leave via top/bottom for a single bend instead of a Z,
@@ -420,9 +488,12 @@
             const ex = rects[e.to].x;
             channelXMap[e.id] = sx + (ex - sx) * 0.5;
           } else {
-            // Sort upward edges by startY ascending, downward edges by startY descending for planar nesting
-            const goingUp = group.filter(e => rects[e.to].cy < rects[e.from].cy).sort((a, b) => rects[a.from].cy - rects[b.from].cy);
-            const goingDown = group.filter(e => rects[e.to].cy >= rects[e.from].cy).sort((a, b) => rects[b.from].cy - rects[a.from].cy);
+            // Sort upward edges by startY ascending, downward edges by startY descending for planar nesting;
+            // when startY matches (e.g. one decision's 'right' port), order by targetY so deeper turns sit closer to source.
+            const goingUp = group.filter(e => rects[e.to].cy < rects[e.from].cy)
+              .sort((a, b) => rects[a.from].cy - rects[b.from].cy || rects[a.to].cy - rects[b.to].cy);
+            const goingDown = group.filter(e => rects[e.to].cy >= rects[e.from].cy)
+              .sort((a, b) => rects[b.from].cy - rects[a.from].cy || rects[b.to].cy - rects[a.to].cy);
             const ordered = [...goingUp, ...goingDown];
 
             // Unlabelled same-source same-direction fork branches share one channel slot so they form a single fork bus
@@ -443,14 +514,31 @@
               }
             });
 
-            slots.forEach((slot, idx) => {
-              const sx = rects[slot[0].from].x + rects[slot[0].from].w;
-              const ex = Math.min(...slot.map(e => rects[e.to].x));
+            const allSameDec = slots.length >= 2
+              && slots.every(s => s.length === 1 && s[0].from === slots[0][0].from)
+              && nodeMap[slots[0][0].from] && nodeMap[slots[0][0].from].type === 'decision'
+              && slots.filter(s => (s[0].label || '').trim()).length >= 2;
+            if (allSameDec) {
+              const sx = rects[slots[0][0].from].x + rects[slots[0][0].from].w;
+              const ex = Math.min(...slots.map(s => rects[s[0].to].x));
               const gap = ex - sx;
-              const frac = (idx + 1) / (slots.length + 1);
-              const cx = sx + Math.max(24, Math.min(gap - 24, gap * frac));
-              slot.forEach(e => { channelXMap[e.id] = cx; });
-            });
+              const usable = Math.max(0, gap - 44);
+              const step = Math.min(32, Math.max(20, usable / (slots.length - 1)));
+              const startX = sx + Math.min(36, Math.max(24, (gap - step * (slots.length - 1)) * 0.38));
+              slots.forEach((slot, idx) => {
+                const cx = Math.min(ex - 24, startX + idx * step);
+                slot.forEach(e => { channelXMap[e.id] = cx; });
+              });
+            } else {
+              slots.forEach((slot, idx) => {
+                const sx = rects[slot[0].from].x + rects[slot[0].from].w;
+                const ex = Math.min(...slot.map(e => rects[e.to].x));
+                const gap = ex - sx;
+                const frac = (idx + 1) / (slots.length + 1);
+                const cx = sx + Math.max(24, Math.min(gap - 24, gap * frac));
+                slot.forEach(e => { channelXMap[e.id] = cx; });
+              });
+            }
           }
         });
 
@@ -516,6 +604,9 @@
               // U-turn: below both nodes, or above them when it leaves and enters through their tops
               const gutterY = p.fromPort === 'top' && p.toPort === 'top' ? Math.min(sy, ey) - 36 : Math.max(sy, ey) + 36;
               points = [[sx, sy], [sx, gutterY], [ex, gutterY], [ex, ey]];
+            } else if (p.fromPort === p.toPort) {
+              const gutterY = p.fromPort === 'top' ? Math.max(8, Math.min(sy, ey) - 24) : Math.max(sy, ey) + 24;
+              points = [[sx, sy], [sx, gutterY], [ex, gutterY], [ex, ey]];
             } else if (Math.abs(sx - ex) < 1) {
               points = [[sx, sy], [ex, ey]];
             } else {
@@ -534,7 +625,13 @@
             const sy = (p.fromPort === 'top') ? f.y : (f.y + f.h);
             const ex = t.x;
             const ey = t.cy + offsetY;
-            points = [[sx, sy], [sx, ey], [ex, ey]];
+            if ((p.fromPort === 'top' && ey > sy - 8) || (p.fromPort === 'bottom' && ey < sy + 8)) {
+              const gutterY = p.fromPort === 'top' ? Math.max(8, sy - 16) : sy + 16;
+              const midX = ex - Math.min(24, (ex - (f.x + f.w)) * 0.3);
+              points = [[sx, sy], [sx, gutterY], [midX, gutterY], [midX, ey], [ex, ey]];
+            } else {
+              points = [[sx, sy], [sx, ey], [ex, ey]];
+            }
           } else {
             const sx = f.x + f.w;
             const sy = f.cy + srcOffY;
@@ -695,7 +792,7 @@
             }
             let minX = Infinity;
             for (let i = 0; i < pts.length; i++) if (pts[i][0] < minX) minX = pts[i][0];
-            const upLimit = Math.min(f.x, t.x) - 16;
+            const upLimit = t.x >= f.x + f.w ? f.x - 4 : Math.min(f.x, t.x) - 16;
             if (minX < upLimit) defect += COST.upstreamDetour + (upLimit - minX) * 4;
           }
           if (fp !== tp) {
@@ -1216,6 +1313,38 @@
           });
         }
 
+        // 5a7. Opposite-direction U-turns leaving the same top/bottom port (e.g. a backward loop left and a
+        // forward bypass right) never overlap horizontally; align them to one shared gutter when clear so they
+        // form a clean T-junction instead of staggering at two different heights.
+        [1, -1].forEach(dir => {
+          const isU = pts => pts && pts.length === 4 && Math.abs(pts[1][1] - pts[2][1]) < 1 &&
+            Math.abs(pts[0][0] - pts[1][0]) < 1 && Math.abs(pts[2][0] - pts[3][0]) < 1 &&
+            (pts[1][1] - pts[0][1]) * dir > 0 && (pts[2][1] - pts[3][1]) * dir > 0;
+          const us = validEdges.filter(e => isU(edgePolylines[e.id]));
+          for (let i = 0; i < us.length; i++) {
+            for (let j = i + 1; j < us.length; j++) {
+              const a = us[i], b = us[j];
+              if (a.from !== b.from) continue;
+              const pa = edgePolylines[a.id], pb = edgePolylines[b.id];
+              if (Math.abs(pa[0][0] - pb[0][0]) >= 1 || Math.abs(pa[1][1] - pb[1][1]) < 1) continue;
+              if ((pa[3][0] - pa[0][0]) * (pb[3][0] - pb[0][0]) >= 0) continue;
+              const ya = pa[1][1], yb = pb[1][1];
+              const closer = dir === 1 ? Math.min(ya, yb) : Math.max(ya, yb);
+              const farther = dir === 1 ? Math.max(ya, yb) : Math.min(ya, yb);
+              const fits = (y) => {
+                if ((y - pa[0][1]) * dir < 14 || (y - pa[3][1]) * dir < 14 || (y - pb[3][1]) * dir < 14) return false;
+                return segmentClear(pa[0][0], y, pa[3][0], y, [a.from, a.to]) &&
+                  segmentClear(pb[0][0], y, pb[3][0], y, [b.from, b.to]);
+              };
+              const target = fits(closer) ? closer : (fits(farther) ? farther : null);
+              if (target !== null) {
+                pa[1][1] = pa[2][1] = target;
+                pb[1][1] = pb[2][1] = target;
+              }
+            }
+          }
+        });
+
         // 5b. De-overlap: unrelated edges must not share a collinear stretch. Spread interior
         // segments (never the port-attached first/last ones) onto parallel tracks.
         // Edges sharing a source or a target may still merge/fork on purpose.
@@ -1286,6 +1415,7 @@
         // decision node and share parallel interior segments within 20px, spread those interior legs
         // apart by 20px (after clearing the vertex stub) so multi-branch fans read cleanly.
         const DECISION_TRACK_GAP = 20;
+        const DECISION_LABELLED_TRACK_GAP = 32;
         ['v', 'h'].forEach(orient => {
           const k = orient === 'v' ? 0 : 1; // fixed axis
           const m = 1 - k;                  // running axis
@@ -1314,7 +1444,8 @@
             for (let b = a + 1; b < segs.length; b++) {
               const A = segs[a], B = segs[b];
               if (A.e.id === B.e.id || !sameDecisionSide(A, B)) continue;
-              if (Math.abs(A.pos - B.pos) >= DECISION_TRACK_GAP - 0.5) continue;
+              const pairGap = ((A.e.label || '').trim() && (B.e.label || '').trim()) ? DECISION_LABELLED_TRACK_GAP : DECISION_TRACK_GAP;
+              if (Math.abs(A.pos - B.pos) >= pairGap - 0.5) continue;
               if (Math.min(A.hi, B.hi) - Math.max(A.lo, B.lo) <= 2) continue;
               parent[find(a)] = find(b);
             }
@@ -1331,39 +1462,47 @@
               return orient === 'v' ? nodeP.cx - nodeQ.cx : nodeP.cy - nodeQ.cy;
             });
             const meanPos = cl.reduce((sum, s) => sum + s.pos, 0) / cl.length;
-            let minBase = -Infinity, maxBase = Infinity;
-            cl.forEach((s, idx) => {
-              const pts = edgePolylines[s.e.id];
-              const off = (idx - (cl.length - 1) / 2) * DECISION_TRACK_GAP;
-              const prev = pts[s.i - 1][k], next = pts[s.i + 2][k];
-              const old = s.pos;
-              const dPrev = Math.sign(old - prev);
-              if (dPrev > 0) minBase = Math.max(minBase, prev + 8 - off);
-              else if (dPrev < 0) maxBase = Math.min(maxBase, prev - 8 - off);
-              const dNext = Math.sign(next - old);
-              if (dNext > 0) maxBase = Math.min(maxBase, next - 8 - off);
-              else if (dNext < 0) minBase = Math.max(minBase, next + 8 - off);
-            });
-            const basePos = minBase <= maxBase ? Math.max(minBase, Math.min(maxBase, meanPos)) : meanPos;
-            const saved = cl.map(s => [edgePolylines[s.e.id][s.i][k], edgePolylines[s.e.id][s.i + 1][k]]);
-            let allValid = true;
-            cl.forEach((s, idx) => {
-              const pts = edgePolylines[s.e.id];
-              const target = basePos + (idx - (cl.length - 1) / 2) * DECISION_TRACK_GAP;
-              const prev = pts[s.i - 1][k], next = pts[s.i + 2][k], old = saved[idx][0];
-              if ((old !== prev && (Math.sign(target - prev) !== Math.sign(old - prev) || Math.abs(target - prev) < 8)) ||
-                  (next !== old && (Math.sign(next - target) !== Math.sign(next - old) || Math.abs(next - target) < 8))) {
-                allValid = false;
+            const labelledCount = cl.filter(s => (s.e.label || '').trim()).length;
+            const tryGap = (gap) => {
+              let minBase = -Infinity, maxBase = Infinity;
+              cl.forEach((s, idx) => {
+                const pts = edgePolylines[s.e.id];
+                const off = (idx - (cl.length - 1) / 2) * gap;
+                const prev = pts[s.i - 1][k], next = pts[s.i + 2][k];
+                const old = s.pos;
+                const dPrev = Math.sign(old - prev);
+                if (dPrev > 0) minBase = Math.max(minBase, prev + 8 - off);
+                else if (dPrev < 0) maxBase = Math.min(maxBase, prev - 8 - off);
+                const dNext = Math.sign(next - old);
+                if (dNext > 0) maxBase = Math.min(maxBase, next - 8 - off);
+                else if (dNext < 0) minBase = Math.max(minBase, next + 8 - off);
+              });
+              const basePos = minBase <= maxBase ? Math.max(minBase, Math.min(maxBase, meanPos)) : meanPos;
+              const saved = cl.map(s => [edgePolylines[s.e.id][s.i][k], edgePolylines[s.e.id][s.i + 1][k]]);
+              let allValid = true;
+              cl.forEach((s, idx) => {
+                const pts = edgePolylines[s.e.id];
+                const target = basePos + (idx - (cl.length - 1) / 2) * gap;
+                const prev = pts[s.i - 1][k], next = pts[s.i + 2][k], old = saved[idx][0];
+                if ((old !== prev && (Math.sign(target - prev) !== Math.sign(old - prev) || Math.abs(target - prev) < 8)) ||
+                    (next !== old && (Math.sign(next - target) !== Math.sign(next - old) || Math.abs(next - target) < 8))) {
+                  allValid = false;
+                }
+                pts[s.i][k] = target;
+                pts[s.i + 1][k] = target;
+              });
+              if (allValid && cl.every(s => polyClear(edgePolylines[s.e.id], [s.e.from, s.e.to]) && ownBodyClear(edgePolylines[s.e.id], s.e))) {
+                return true;
               }
-              pts[s.i][k] = target;
-              pts[s.i + 1][k] = target;
-            });
-            if (!allValid || !cl.every(s => polyClear(edgePolylines[s.e.id], [s.e.from, s.e.to]) && ownBodyClear(edgePolylines[s.e.id], s.e))) {
               cl.forEach((s, idx) => {
                 const pts = edgePolylines[s.e.id];
                 pts[s.i][k] = saved[idx][0];
                 pts[s.i + 1][k] = saved[idx][1];
               });
+              return false;
+            };
+            if (labelledCount < 2 || !tryGap(DECISION_LABELLED_TRACK_GAP)) {
+              tryGap(DECISION_TRACK_GAP);
             }
           });
         });
@@ -1607,7 +1746,11 @@
           const otherSegsNear = (x1, y1, x2, y2) => segGrid.near([x1, y1, x2, y2])
             .filter(k => validEdges[segs[k][0]].id !== e.id).map(k => segs[k]);
 
-          const labelPos = pickClearLabelPosition(points, p.fromPort, e.label, nodesNear, placedLabels, otherSegsNear, labelMaxW);
+          const isSharedDecisionFan = Boolean(
+            nodeMap[e.from] && nodeMap[e.from].type === 'decision' && (e.label || '').trim()
+            && outEdges[e.from].some(o => o !== e && (o.label || '').trim() && edgePorts[o.id] && edgePorts[o.id].fromPort === p.fromPort)
+          );
+          const labelPos = pickClearLabelPosition(points, p.fromPort, e.label, nodesNear, placedLabels, otherSegsNear, labelMaxW, isSharedDecisionFan);
           if (e.label && e.label.trim()) {
             // Reserve the box the label is drawn in: one line is estimated generously; a wrapped label is as wide
             // as its wrap width and as tall as its lines (a 28px box let the next label sit on its second line)
@@ -1634,8 +1777,35 @@
       // nodesNear(x1, y1, x2, y2): node boxes that may touch that box, in the router's node order.
       // otherSegsNear(x1, y1, x2, y2): other arrows' segments [_, start, end] that may touch it, in arrow then segment order.
       // Both may return extra items (every test below is exact); they keep the search off a scan of the whole diagram.
-      function pickClearLabelPosition(points, fromPort, labelText, nodesNear, placedLabels, otherSegsNear, labelMaxW) {
+      function pickClearLabelPosition(points, fromPort, labelText, nodesNear, placedLabels, otherSegsNear, labelMaxW, isSharedDecisionFan = false) {
         const FONT_M = TOKENS.font.metrics;
+        const textLen = labelText ? labelText.trim().length : 0;
+        const singleLineWidth = Math.max(40, textLen * FONT_M.edgeWrap + 18);
+        let lw = singleLineWidth;
+        let lh = 24;
+
+        // Check horizontal span of edge points to determine available gap
+        let horizClearance = null;
+        if (points.length >= 2) {
+          const minX = Math.min(...points.map(p => p[0]));
+          const maxX = Math.max(...points.map(p => p[0]));
+          if (maxX - minX > 50) {
+            horizClearance = maxX - minX - 16;
+          }
+        }
+
+        // Allow arrow labels to drop into multiple lines if 1 line exceeds the horizontal gap
+        // Labels also never grow past LABEL_MAX_W (matches the CSS max-width); longer text wraps
+        const wrapAt = Math.min(horizClearance || Infinity, labelMaxW);
+        if (singleLineWidth > wrapAt) {
+          // Never narrower than the longest word, so words are not split mid-word
+          const longestWord = Math.max(0, ...String(labelText || '').trim().split(/\s+/).map(w => w.length));
+          const minWordW = Math.max(40, longestWord * FONT_M.label + 20);
+          lw = Math.max(minWordW, Math.min(singleLineWidth, wrapAt));
+          const lines = Math.ceil(singleLineWidth / lw);
+          lh = Math.max(24, lines * 15 + 8);
+        }
+
         const candidates = [];
 
         if (points.length === 2) {
@@ -1678,6 +1848,28 @@
           const p1 = points[1];
           const p2 = points[2];
           const p3 = points[3];
+          const seg2Len = Math.hypot(p3[0] - p2[0], p3[1] - p2[1]) || 1;
+          const t2 = points.length === 4 ? Math.max(0, seg2Len - ARROWHEAD_LEN) * 0.5 / seg2Len : 0.5;
+          const pushPostBendHoriz = () => {
+            const dirX = Math.sign(p3[0] - p2[0]);
+            const free2 = Math.max(0, seg2Len - (ARROWHEAD_LEN + 11));
+            if (free2 >= 24) {
+              candidates.push({ x: p2[0] + dirX * free2 * 0.5, y: p2[1] });
+              if (dirX && free2 >= lw * 0.6) {
+                candidates.push({ x: p3[0] - dirX * (ARROWHEAD_LEN + 11 + lw / 2), y: p2[1] });
+              }
+              if (free2 >= 36) {
+                candidates.push({ x: p2[0] + dirX * free2 * 0.35, y: p2[1] });
+                candidates.push({ x: p2[0] + dirX * free2 * 0.65, y: p2[1] });
+              }
+            }
+          };
+
+          if (isSharedDecisionFan && Math.abs(p1[0] - p2[0]) < 2 && Math.abs(p2[1] - p3[1]) < 2) {
+            // Multiple labelled branches share a decision's side port: prefer each branch's own horizontal
+            // leg after the bend so labels sit on separate rows rather than stacking in the vertical gap.
+            pushPostBendHoriz();
+          }
 
           if (Math.abs(p1[0] - p2[0]) < 2) {
             for (const t of [0.5, 0.22, 0.78, 0.35, 0.65]) {
@@ -1687,14 +1879,20 @@
               });
             }
           } else {
+            if (isSharedDecisionFan && points.length === 4 && Math.abs(p2[0] - p3[0]) < 2 && seg2Len >= 48) {
+              candidates.push({ x: p2[0] + (p3[0] - p2[0]) * t2, y: p2[1] + (p3[1] - p2[1]) * t2 });
+            }
             candidates.push({
               x: (p1[0] + p2[0]) / 2,
               y: (p1[1] + p2[1]) / 2
             });
+            if (isSharedDecisionFan) {
+              for (const t of [0.72, 0.3, 0.85]) {
+                candidates.push({ x: p1[0] + (p2[0] - p1[0]) * t, y: p1[1] + (p2[1] - p1[1]) * t });
+              }
+            }
           }
           candidates.push({ x: (p0[0] + p1[0]) / 2, y: (p0[1] + p1[1]) / 2 });
-          const seg2Len = Math.hypot(p3[0] - p2[0], p3[1] - p2[1]) || 1;
-          const t2 = points.length === 4 ? Math.max(0, seg2Len - ARROWHEAD_LEN) * 0.5 / seg2Len : 0.5;
           candidates.push({ x: p2[0] + (p3[0] - p2[0]) * t2, y: p2[1] + (p3[1] - p2[1]) * t2 });
           if (points.length >= 5) {
             const p4 = points[4];
@@ -1760,33 +1958,6 @@
             const len = Math.abs(q[0] - p[0]) + Math.abs(q[1] - p[1]);
             if (len >= 26 && len < 56) candidates.push({ x: (p[0] + q[0]) / 2, y: (p[1] + q[1]) / 2, pad: -2 });
           }
-        }
-
-        const textLen = labelText ? labelText.trim().length : 0;
-        const singleLineWidth = Math.max(40, textLen * FONT_M.edgeWrap + 18);
-        let lw = singleLineWidth;
-        let lh = 24;
-
-        // Check horizontal span of edge points to determine available gap
-        let horizClearance = null;
-        if (points.length >= 2) {
-          const minX = Math.min(...points.map(p => p[0]));
-          const maxX = Math.max(...points.map(p => p[0]));
-          if (maxX - minX > 50) {
-            horizClearance = maxX - minX - 16;
-          }
-        }
-
-        // Allow arrow labels to drop into multiple lines if 1 line exceeds the horizontal gap
-        // Labels also never grow past LABEL_MAX_W (matches the CSS max-width); longer text wraps
-        const wrapAt = Math.min(horizClearance || Infinity, labelMaxW);
-        if (singleLineWidth > wrapAt) {
-          // Never narrower than the longest word, so words are not split mid-word
-          const longestWord = Math.max(0, ...String(labelText || '').trim().split(/\s+/).map(w => w.length));
-          const minWordW = Math.max(40, longestWord * FONT_M.label + 20);
-          lw = Math.max(minWordW, Math.min(singleLineWidth, wrapAt));
-          const lines = Math.ceil(singleLineWidth / lw);
-          lh = Math.max(24, lines * 15 + 8);
         }
 
         function BoxOverlap(bx, by, bw, bh, ox, oy, ow, oh, pad) {

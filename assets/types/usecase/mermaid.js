@@ -56,10 +56,27 @@ function fromMermaidAst(ast) {
   const edgesOf = new Map();
   ast.edges.forEach(e => [e.from, e.to].forEach(id => { if (!edgesOf.has(id)) edgesOf.set(id, []); edgesOf.get(id).push(e); }));
 
+  const topSubs = subs.filter(g => g.parent == null);
+  const subjects = topSubs.map(g => {
+    const o = { id: sid(g.id), name: g.title || g.id };
+    if (g.classes.includes('collapsed')) o.collapsed = true;
+    return o;
+  });
+  const subjectOf = new Map(subjects.map((s, i) => [topSubs[i].id, s]));
+  const topSubIds = new Set(topSubs.map(g => g.id));
+  const subjectIds = new Set(subjects.map(s => s.id));
+  const isBoundaryId = id => topSubIds.has(id) || subjectIds.has(id);
+
   // Notes: a flag-shaped node whose edges are all unlabelled and dotted.
   const isNote = n => n.shape === 'odd' && (edgesOf.get(n.id) || []).every(e => !e.label && e.stroke === 'dotted');
+  const isSyntheticBoundary = n => !nodeSub.has(n.id) && n.shape === 'rect' && n.label === n.id && !n.classes.length
+    && isBoundaryId(n.id) && (edgesOf.get(n.id) || []).some(e => {
+      const other = nodeById.get(e.from === n.id ? e.to : e.from);
+      return other && isNote(other);
+    });
   const kind = new Map();   // Mermaid id -> 'note' | 'uc' | 'actor'
   ast.nodes.forEach(n => {
+    if (isSyntheticBoundary(n)) return;
     kind.set(n.id, isNote(n) ? 'note' : (hasSub ? nodeSub.has(n.id) : ['stadium', 'circle', 'ellipse'].includes(n.shape)) ? 'uc' : 'actor');
   });
   if (!hasSub && ast.nodes.length && ![...kind.values()].includes('actor')) {
@@ -73,18 +90,12 @@ function fromMermaidAst(ast) {
     data.title = t;
   }
 
-  const subjects = subs.filter(g => g.parent == null).map(g => {
-    const o = { id: sid(g.id), name: g.title || g.id };
-    if (g.classes.includes('collapsed')) o.collapsed = true;
-    return o;
-  });
-  const subjectOf = new Map(subjects.map((s, i) => [subs.filter(g => g.parent == null)[i].id, s]));
   const byId = new Map();   // JSON id -> actor or use case object
   const actors = [], useCases = [];
   const slot = n => { const c = n.classes.find(x => /^c[1-8]$/.test(x)); return c ? c.slice(1) : null; };
   ast.nodes.forEach(n => {
     const k = kind.get(n.id);
-    if (k === 'note') return;
+    if (!k || k === 'note') return;
     const o = { id: sid(n.id), name: n.label };
     if (k === 'actor') {
       if (n.classes.includes('system')) o.kind = 'system'; else if (n.classes.includes('time')) o.kind = 'time';
@@ -104,14 +115,19 @@ function fromMermaidAst(ast) {
   const links = [];
   const EXT = /^(?:(?:<<|«)\s*extend\s*(?:>>|»)\s*(?:\(([^)]*)\))?|(?:<<|«)?\s*extend\s*(?:\(([^)]*)\))?\s*(?:>>|»)?)\s*(?::\s*([\s\S]*))?$/i;
   const INC = /^(?:<<|«)?\s*include\s*(?:>>|»)?(?:\s*:\s*([\s\S]*))?$/i;
+  const CORRUPT_MARKER = /^(?:[^\x00-\x7F]*[^\x00-\x7F\u00AB\u00BB][^\x00-\x7F]*\s*(include|extend)\b|(?:<<|«)?\s*(include|extend)\s*(?:\([^)]*\))?\s*[^\x00-\x7F]*[^\x00-\x7F\u00AB\u00BB][^\x00-\x7F]*)/i;
   ast.edges.forEach(e => {
     const kf = kind.get(e.from), kt = kind.get(e.to);
-    if (!kf || !kt) { warnings.push('[WARN] line ' + e.line + ': edge ends at a subgraph or unknown node, ignored'); return; }
+    if (!kf || !kt) {
+      if ((kf === 'note' && !kt && isBoundaryId(e.to)) || (kt === 'note' && !kf && isBoundaryId(e.from))) return;
+      warnings.push('[WARN] line ' + e.line + ': edge ends at a subgraph or unknown node, ignored');
+      return;
+    }
     if (kf === 'note' || kt === 'note' || e.stroke === 'invisible') return;
     const label = String(e.label || '').trim();
     const from = sid(e.from), to = sid(e.to);
     const where = 'line ' + e.line + ': ' + e.from + ' -> ' + e.to;
-    let m, mi;
+    let m, mi, mc;
     if (/^is\s+an?$/i.test(label)) {
       if (kf !== kt) warnings.push('[WARN] ' + where + ' "is a" joins an actor and a use case; use two actors or two use cases');
       else if (byId.get(from).parent) warnings.push('[WARN] ' + where + ' "is a": ' + e.from + ' already has a parent');
@@ -125,6 +141,9 @@ function fromMermaidAst(ast) {
       if (cond) l.condition = cond;
       if (ep) l.extensionPoint = ep;
       links.push(l);
+    } else if ((mc = CORRUPT_MARKER.exec(label))) {
+      const marker = (mc[1] || mc[2]).toLowerCase();
+      warnings.push('[WARN] ' + where + ' has a corrupted «' + marker + '» marker "' + label + '" because UTF-8 encoding broke the guillemets. Replace it with «' + marker + '» using a file-edit tool.');
     } else if (kf === kt) {
       warnings.push('[WARN] ' + where + ' joins two ' + (kf === 'uc' ? 'use cases' : 'actors') + ' without "include", "extend" or "is a"; label it or remove it');
     } else {
@@ -137,14 +156,20 @@ function fromMermaidAst(ast) {
   ast.nodes.forEach(n => {
     if (kind.get(n.id) !== 'note') return;
     const note = { id: sid(n.id), text: n.label, useCases: [], actors: [] };
+    let hitBoundary = false;
     (edgesOf.get(n.id) || []).forEach(e => {
       const other = e.from === n.id ? e.to : e.from;
-      if (isUc(other)) note.useCases.push(sid(other)); else if (isActor(other)) note.actors.push(sid(other));
+      if (isUc(other)) note.useCases.push(sid(other));
+      else if (isActor(other)) note.actors.push(sid(other));
+      else if (!kind.has(other) && isBoundaryId(other)) {
+        hitBoundary = true;
+        warnings.push('[WARN] line ' + e.line + ': notes attach to actors or use cases, not to the boundary "' + other + '"');
+      }
     });
-    if (!note.useCases.length && !note.actors.length) warnings.push('[WARN] line ' + n.line + ': note "' + n.id + '" is linked to nothing');
+    if (!note.useCases.length && !note.actors.length && !hitBoundary) warnings.push('[WARN] line ' + n.line + ': note "' + n.id + '" is linked to nothing');
     if (!note.useCases.length) delete note.useCases;
     if (!note.actors.length) delete note.actors;
-    notes.push(note);
+    if (note.useCases || note.actors) notes.push(note);
   });
 
   // Directives.
@@ -193,8 +218,12 @@ function fromMermaidAst(ast) {
         break;
       case 'note':
         if ((m = /^(\S+?):\s*([\s\S]+)$/.exec(a))) {
-          const o = target(m[1], 'note', d.line);
-          if (o) notes.push(kind.get(m[1]) === 'uc' ? { id: 'n' + (notes.length + 1), text: m[2].trim(), useCases: [o.id] } : { id: 'n' + (notes.length + 1), text: m[2].trim(), actors: [o.id] });
+          if (!kind.has(m[1]) && isBoundaryId(m[1])) {
+            warnings.push('[WARN] line ' + d.line + ': notes attach to actors or use cases, not to the boundary "' + m[1] + '"');
+          } else {
+            const o = target(m[1], 'note', d.line);
+            if (o) notes.push(kind.get(m[1]) === 'uc' ? { id: 'n' + (notes.length + 1), text: m[2].trim(), useCases: [o.id] } : { id: 'n' + (notes.length + 1), text: m[2].trim(), actors: [o.id] });
+          }
         }
         break;
       default: infos.push('[INFO] line ' + d.line + ': unknown directive @' + d.key + ' ignored');

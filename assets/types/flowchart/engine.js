@@ -154,7 +154,7 @@
             const without = Math.max(...others.map(x => ranks0[x.from] + 1));
             if (ranks0[e.from] + 1 <= without) return;
             const rest = forwardEdges.filter(x => x !== e);
-            if (!bo.some(w => w === e.from || reaches(w, e.from, rest))) return;
+            if (!bo.some(w => w === e.from || (reaches(w, e.from, rest) && !others.some(o => w === o.from || reaches(w, o.from, rest))))) return;
             back.add(KEY(e.from, e.to));
             forwardEdges = rest;
           });
@@ -165,13 +165,21 @@
         edges.forEach(e => {
           const t = String(e.label || '').trim();
           if (!t) return;
-          const longest = Math.max(...t.split(/\s+/).map(w => w.length));
-          // Wraps at LABEL_MAX_W, but a single long word cannot wrap, so it sets the floor
-          const w = Math.max(longest * FONT_M.label + 20, Math.min(t.length * FONT_M.edgeWrap + 18, LE.LABEL_MAX_W));
+          const words = t.split(/\s+/);
+          const longest = Math.max(...words.map(w => w.length));
+          const singleW = t.length * FONT_M.detail + 16;
+          // Edge labels render at 12px (detail size) and wrap at LABEL_MAX_W; multi-word labels wrap onto 2 lines
+          // narrower than the full cap when they just cross LABEL_MAX_W, while single long words cannot wrap.
+          const wrappedW = (words.length > 1 && singleW > LE.LABEL_MAX_W)
+            ? Math.min(singleW * 0.65, LE.LABEL_MAX_W)
+            : Math.min(singleW, LE.LABEL_MAX_W);
+          const w = Math.max(longest * FONT_M.detail + 18, wrappedW);
           // Top-to-bottom: the label wraps at LABEL_MAX_W and sits on the vertical arrow, so it needs its height
-          const lines = Math.ceil((t.length * FONT_M.edgeWrap + 18) / LE.LABEL_MAX_W);
+          const lines = Math.ceil(singleW / LE.LABEL_MAX_W);
           labelW[KEY(e.from, e.to)] = w;
-          labelGap[KEY(e.from, e.to)] = (LE.LABEL_ACROSS ? 8 + 17 * Math.min(lines, 3) : w) + 2 * LE.LABEL_STUB;
+          labelGap[KEY(e.from, e.to)] = LE.LABEL_ACROSS
+            ? 8 + 17 * Math.min(lines, 3) + 2 * LE.LABEL_STUB
+            : w + LE.LABEL_STUB + 8;
         });
 
         // Horizontal step an arrow needs: normal = column width, zero = 0, tight = node width; a labelled
@@ -227,8 +235,21 @@
           if (nodeMap[e.from] && nodeMap[e.to] && e.from !== e.to) (outLanes[e.from] = outLanes[e.from] || []).push(laneIdx[nodeMap[e.to].laneId] || 0);
         });
         const successorPull = (id, laneId) => {
+          const myL = laneIdx[laneId] || 0;
           const ls = outLanes[id];
-          return ls ? ls.reduce((s, l) => s + l, 0) / ls.length : (laneIdx[laneId] || 0);
+          if (ls && ls.some(l => l !== myL)) return ls.reduce((s, l) => s + l, 0) / ls.length;
+          const seen = new Set([id]), q = [id], ext = [];
+          while (q.length) {
+            const cur = q.shift();
+            (outLanes[cur] || []).forEach(l => { if (l !== myL) ext.push(l); });
+            forwardEdges.forEach(e => {
+              if (e.from === cur && !seen.has(e.to) && nodeMap[e.to] && nodeMap[e.to].laneId === laneId) {
+                seen.add(e.to); q.push(e.to);
+              }
+            });
+          }
+          if (ext.length) return ext.reduce((s, l) => s + l, 0) / ext.length;
+          return myL;
         };
 
         // Predecessor track barycenter (lane + sub-row, excluding rank) so a terminal node merged from an
@@ -263,7 +284,17 @@
           });
           const hasOut = new Set(edges.filter(e => nodeMap[e.from] && nodeMap[e.to] && e.from !== e.to).map(e => e.from));
           const isTerminal = (n) => !hasOut.has(n.id);
+          const fwdOut = {}, fwdIn = {};
+          forwardEdges.forEach(e => {
+            (fwdOut[e.from] = fwdOut[e.from] || []).push(e.to);
+            (fwdIn[e.to] = fwdIn[e.to] || []).push(e.from);
+          });
+          const maxSubInLane = {};
+          groups.forEach(g => {
+            maxSubInLane[g.laneId] = Math.max(maxSubInLane[g.laneId] || 0, g.list.length - 1);
+          });
           const sub = {};
+          const keptTrack = new Set();
           [...groups.values()].sort((a, b) => a.r - b.r).forEach(g => {
             if (g.list.length > 1) {
               const tbc = new Map(g.list.map(n => [n.id, trackBarycenter(n.id, sub)]));
@@ -279,8 +310,63 @@
                   : (isTerminal(a) ? 1 : 0) - (isTerminal(b) ? 1 : 0)
                   || (Math.abs(bc.get(a.id) - bc.get(b.id)) > 1e-9 ? bc.get(a.id) - bc.get(b.id) : 0)));
             }
-            g.list.forEach((n, i) => { sub[n.id] = i; });
+            const maxSub = maxSubInLane[g.laneId] || 0;
+            const prefOf = (n) => {
+              const preds = fwdIn[n.id] || [];
+              if (!preds.length || !preds.every(p => p === preds[0])) return null;
+              const p = preds[0];
+              if (!nodeMap[p] || nodeMap[p].laneId !== g.laneId) return null;
+              const ps = sub[p];
+              return (ps !== undefined && ps <= maxSub) ? ps : null;
+            };
+            const used = new Set();
+            const prefs = new Map();
+            g.list.forEach(n => {
+              const ps = prefOf(n);
+              prefs.set(n.id, ps);
+              if (ps !== null && !used.has(ps)) {
+                sub[n.id] = ps;
+                used.add(ps);
+                keptTrack.add(n.id);
+              }
+            });
+            let prevSub = -1;
+            g.list.forEach((n, idx) => {
+              if (sub[n.id] !== undefined) { prevSub = sub[n.id]; return; }
+              const ps = prefs.get(n.id);
+              let nextSub = maxSub + 1;
+              for (let j = idx + 1; j < g.list.length; j++) {
+                if (sub[g.list[j].id] !== undefined) { nextSub = sub[g.list[j].id]; break; }
+              }
+              const start = Math.max(ps !== null ? ps : 0, prevSub + 1);
+              let s = start;
+              while (s < nextSub && used.has(s)) s += 1;
+              if (s >= nextSub) {
+                s = 0;
+                while (used.has(s)) s += 1;
+              }
+              sub[n.id] = s;
+              used.add(s);
+              prevSub = s;
+            });
           });
+          // Center single-node hubs that fan out to 3+ same-lane tracks (and their linear entry prefix)
+          lanes.forEach(l => {
+            const laneNodes = nodes.filter(n => n.laneId === l.id);
+            const byRank = {};
+            laneNodes.forEach(n => { (byRank[ranks[n.id] || 0] = byRank[ranks[n.id] || 0] || []).push(n); });
+            const rankKeys = Object.keys(byRank).map(Number).sort((a, b) => a - b);
+            const fanRank = rankKeys.find(r => byRank[r].length >= 4 || byRank[r].filter(n => !isTerminal(n)).length >= 3);
+            if (fanRank !== undefined && rankKeys[0] < fanRank) {
+              const prefix = rankKeys.filter(r => r < fanRank);
+              if (prefix.every(r => byRank[r].length === 1)) {
+                const fanSubs = byRank[fanRank].map(n => sub[n.id]).sort((a, b) => a - b);
+                const midSub = fanSubs[Math.floor((fanSubs.length - 1) / 2)];
+                prefix.forEach(r => { sub[byRank[r][0].id] = midSub; });
+              }
+            }
+          });
+
           const X = {};
           nodes.forEach(n => { X[n.id] = LE.START_X + (xs ? xs[n.id] : (ranks[n.id] || 0) * LE.COL_WIDTH); });
 
@@ -288,19 +374,17 @@
           // branches of the same parent (a fork reads as one); any other node moves right into a free row-0 slot,
           // within its slack only (before its successors' required x), so nothing downstream moves. It may move at
           // most 1.5 columns (an end node, with nothing downstream, never slides: it stacks beside its predecessor's column instead, so its arrow does not wrap past the nodes in between) and never onto a straight same-lane arrow or a vertical arrow crossing the lane.
-          const fwdOut = {}, fwdIn = {};
-          forwardEdges.forEach(e => {
-            (fwdOut[e.from] = fwdOut[e.from] || []).push(e.to);
-            (fwdIn[e.to] = fwdIn[e.to] || []).push(e.from);
-          });
           const siblings = (a, b) => (fwdIn[a.id] || []).some(p => (fwdIn[b.id] || []).includes(p));
           const clear = (xa, xb) => Math.abs(xa - xb) >= LE.NODE_W + LE.MIN_GAP;
           const lastX = Math.max(...nodes.map(n => X[n.id]));
           const slid = new Set();
           groups.forEach(g => {
             if (g.list.length < 2) return;
-            let next = 1;
+            const usedAtRank = new Set(g.list.map(m => sub[m.id]));
             g.list.slice(1).forEach(n => {
+              if (sub[n.id] === 0 || keptTrack.has(n.id)) return;
+              const hasSameLanePredSub = (fwdIn[n.id] || []).some(p => nodeMap[p] && nodeMap[p].laneId === n.laneId && (sub[p] || 0) > 0);
+              if (isTerminal(n) && hasSameLanePredSub) return;
               if (!g.list.some(m => m !== n && siblings(m, n))) {
                 const succ = fwdOut[n.id] || [];
                 const maxX = succ.length
@@ -325,9 +409,23 @@
                 const maxSlide = (!succ.length && hasSameLanePred) ? 0 : 1.5 * LE.COL_WIDTH;
                 const slot = slots.find(x => x - X[n.id] <= maxSlide
                   && row0.every(m => clear(x, X[m.id])) && !blocked(x));
-                if (slot !== undefined) { X[n.id] = slot; sub[n.id] = 0; slid.add(n.id); return; }
+                if (slot !== undefined) {
+                  usedAtRank.delete(sub[n.id]);
+                  X[n.id] = slot;
+                  sub[n.id] = 0;
+                  slid.add(n.id);
+                  return;
+                }
               }
-              sub[n.id] = next++;
+              if (sub[n.id] > 0) {
+                let s = 1;
+                while (s < sub[n.id] && usedAtRank.has(s)) s += 1;
+                if (s < sub[n.id]) {
+                  usedAtRank.delete(sub[n.id]);
+                  sub[n.id] = s;
+                  usedAtRank.add(s);
+                }
+              }
             });
           });
           // Wrap terminal-node fan-outs that exceed the lane's track cap: up to 2 sub-tracks for <= 3 stacked
@@ -343,8 +441,8 @@
             const stacked = g.list.filter(n => !slid.has(n.id));
             const branchCap = narrowLanes ? Math.min(4, Math.max(2, stacked.length)) : (stacked.length > 3 ? 3 : 2);
             const cap = Math.max(branchCap, nonEndSubrows[g.laneId] || 1);
-            const terms = stacked.filter(isTerminal);
-            const maxSub = stacked.reduce((m, n) => Math.max(m, sub[n.id]), 0);
+            const terms = stacked.filter(n => isTerminal(n) && !keptTrack.has(n.id));
+            const maxSub = terms.reduce((m, n) => Math.max(m, sub[n.id]), 0);
             if (!terms.length || maxSub < cap) return;
             const termSet = new Set(terms.map(n => n.id));
             const laneNodes = nodes.filter(m => m.laneId === g.laneId && !termSet.has(m.id));
@@ -394,17 +492,18 @@
             // the arrows around them sit centred in the lane (the renderer sizes the lane's far side with the same rule)
             const loopSpace = Math.max(rooms.far, rooms.near);
             const topPad = Math.max((rows > 1 && !LE.LABEL_ACROSS && lanes.length > 1) ? 56 : LE.TOP_PAD, rows > 1 ? loopSpace : 0);
+            const extraRowGap = (!LE.LABEL_ACROSS && rows >= 3 && loopSpace) ? 28 : 0;
             const req = rows === 1 && (rooms.far || rooms.near)
               ? (rooms.near || LE.NEAR_MIN) + maxH + (rooms.far || LE.NEAR_MIN)
-              : topPad + (rows - 1) * LE.ROW_HEIGHT + maxH + Math.max(LE.BOTTOM_PAD, rows > 1 ? loopSpace : 0);
+              : topPad + (rows - 1) * (LE.ROW_HEIGHT + extraRowGap) + maxH + Math.max(LE.BOTTOM_PAD, rows > 1 ? loopSpace : 0);
             const inner = Math.max(LE.LANE_MIN, req);
             l.height = inner;
-            lanePos[l.id] = { top: curY, h: l.height, inner, maxH, topPad, rooms };
+            lanePos[l.id] = { top: curY, h: l.height, inner, maxH, topPad, rooms, extraRowGap };
             curY += l.height;
           });
 
           nodes.forEach(n => {
-            const lp = lanePos[n.laneId] || { top: 0, h: LE.LANE_MIN, topPad: LE.TOP_PAD };
+            const lp = lanePos[n.laneId] || { top: 0, h: LE.LANE_MIN, topPad: LE.TOP_PAD, extraRowGap: 0 };
             n.x = X[n.id];
             if ((subrows[n.laneId] || 1) === 1) {
               const inner = lp.inner || lp.h;
@@ -419,7 +518,7 @@
                 n.y = Math.max(LE.NEAR_MIN, blockTop + Math.floor((lp.maxH - nodeH(n)) / 8) * 4);
               }
             } else {
-              n.y = (lp.topPad || LE.TOP_PAD) + sub[n.id] * LE.ROW_HEIGHT;
+              n.y = (lp.topPad || LE.TOP_PAD) + sub[n.id] * (LE.ROW_HEIGHT + (lp.extraRowGap || 0));
             }
           });
 

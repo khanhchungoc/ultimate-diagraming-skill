@@ -20,7 +20,20 @@
       const btnRefs = document.getElementById('btn-refs');
       const btnLevels = document.getElementById('btn-levels');
       const btnNotes = document.getElementById('btn-notes');
+      const btnCleanLines = document.getElementById('btn-clean-lines');
+      const btnCompact = document.getElementById('btn-compact');
+      const btnCollapseGroups = document.getElementById('btn-collapse-groups');
+      const btnOutline = document.getElementById('btn-outline');
       const btnAutoLayout = document.getElementById('btn-auto-layout');
+      const filterBar = document.getElementById('uc-filter-bar');
+      const filterPillsEl = filterBar && filterBar.querySelector('.uc-filter-pills');
+      const filterActorEl = filterBar && filterBar.querySelector('.uc-filter-actor');
+      const filterIsolateEl = filterBar && filterBar.querySelector('.uc-filter-isolate');
+      const filterClearEl = filterBar && filterBar.querySelector('.uc-filter-clear');
+      const outlineEl = document.getElementById('uc-outline');
+      const outlineTabsEl = outlineEl && outlineEl.querySelector('.uc-outline-tabs');
+      const outlineCloseEl = outlineEl && outlineEl.querySelector('.uc-outline-close');
+      const outlineBodyEl = outlineEl && outlineEl.querySelector('.uc-outline-body');
 
       const LINK_TYPES = ['association', 'include', 'extend'];
       const KIND_ICON = { human: 'user', system: 'server', time: 'clock' };   // drawn in a round avatar
@@ -34,22 +47,32 @@
       let selOther = null;        // { kind: 'link' | 'subject' | 'note' | 'key', id }
       let hoverLinkId = null;
       let linkBarAvoid = null;    // { id, x, y }: pointer position of the press that selected a link, so the bar flips away from it
-      let hoverItemId = null;     // the actor or use case under the pointer: what it connects to directly stays lit, the rest dims
+      let hoverItemId = null;     // the actor, use case or pill under the pointer: what it connects to directly stays lit, the rest dims
       let hoverSubjectId = null;  // the subject frame under the pointer (tracked in JS so the frame keeps pointer-events: none)
       let actorSw = new Map();    // actor id -> its colour slot (its own colour, else one picked for it; see actorSlots)
       let levelsOn = true;        // view only: off hides the subfunction use cases
+      let cleanLinesOn = false;   // view only: dims non-highlighted association lines
       let autoTidy = true;        // always on for now (the Auto-Tidy button is hidden), so a saved 'off' is not read
+      let activeColorFilter = null;
+      let activeActorFilter = null;
+      let isolateActive = false;
+      let outlineOpen = false;
+      let outlineMode = 'feature';
+      let filterPillsSig = '';
+      let filterActorsSig = '';
       let uidCounter = 0;
       const uid = (prefix) => `${prefix}_${Date.now()}_${uidCounter++}`;
-      const els = { items: new Map(), links: new Map(), subjects: new Map(), parents: [] };
+      const els = { items: new Map(), pills: new Map(), links: new Map(), subjects: new Map(), parents: [] };
 
       // --- MODEL ACCESS ---
       const actors = () => chartData.actors || [];
       const cases = () => chartData.useCases || [];
       const linksOf = () => chartData.links || [];
       const notesList = () => (Array.isArray(chartData.notes) ? chartData.notes : []);
+      const groupPills = () => (Array.isArray(chartData._groupPills) ? chartData._groupPills : []);
       const actorOf = (id) => actors().find((a) => a.id === id);
       const caseOf = (id) => cases().find((u) => u.id === id);
+      const pillOf = (id) => groupPills().find((p) => p.id === id);
       const itemOf = (id) => actorOf(id) || caseOf(id);
       const kindOf = (id) => (actorOf(id) ? 'actor' : caseOf(id) ? 'case' : null);
       const linkOf = (id) => linksOf().find((l) => l.id === id);
@@ -124,6 +147,7 @@
       const FLIP_SPECS = [
         { selector: '.uc-actor[data-node-id]', key: 'nodeId' },
         { selector: '.uc-case[data-node-id]', key: 'nodeId', mode: 'size' },
+        { selector: '.uc-group-pill[data-pill-id]', key: 'pillId', mode: 'size' },
         { selector: '.uc-subject[data-subject-id]', key: 'subjectId', mode: 'clip' },
         { selector: '.uc-label[data-edge-id]', key: 'edgeId' },
         { selector: '.note[data-note-id]', key: 'noteId' }
@@ -214,8 +238,8 @@
       }
 
       // --- RENDERING ---
-      function ensureLayout() {
-        routeDiagram(chartData);   // lays out afresh by itself when an actor or use case has no x/y
+      function ensureLayout(skipRoute) {
+        if (!skipRoute) routeDiagram(chartData);   // lays out afresh by itself when an actor or use case has no x/y
       }
 
       // What the last render built into an element: sig (everything the builder reads except the position, which is set in
@@ -284,8 +308,8 @@
       }
 
       function render(motionOpts) {
-        const useMotion = motionOpts !== false && motion.enabled();
         const mOpts = typeof motionOpts === 'object' && motionOpts ? motionOpts : {};
+        const useMotion = motionOpts !== false && mOpts.motion !== false && motion.enabled();
         let snap = mOpts.snap || null, svgSnap = mOpts.svgSnap || null;
         if (useMotion && !snap) {
           cancelUcGhosts();
@@ -294,7 +318,8 @@
         }
         html.querySelectorAll('.uc-actionbar').forEach((el) => motion.hideBar(el));
         motion.tweenSvg([]);   // a line tween still running would write its old end points onto the lines kept below
-        ensureLayout();
+        ensureLayout(mOpts.skipRoute);
+        canvas.classList.toggle('uc-clean-lines', cleanLinesOn);
         const C = chartData.canvas || { width: 800, height: 400 };
         canvas.style.width = px(C.width);
         canvas.style.height = px(C.height);
@@ -311,7 +336,7 @@
         // Items, subjects, lines and labels are kept from one render to the next and updated in place (element identity is
         // what the motion morphs follow); only what changed is built again. Everything else in #uc-html (legend, notes,
         // the action bar) is dropped and drawn anew.
-        const notesBy = notesByItem(), place = layerCursor(html), seenItems = new Set(), seenSubjects = new Set();
+        const notesBy = notesByItem(), place = layerCursor(html), seenItems = new Set(), seenPills = new Set(), seenSubjects = new Set();
         allSubjects().forEach((s) => {
           const el = keyed(els.subjects, s.id, subjectSig(s), () => buildSubject(s));
           setBox(el, typeof s.x === 'number' ? s : { x: 0, y: 0, w: 200, h: 100 });
@@ -333,11 +358,20 @@
           setBox(el, u);
           place(el); seenItems.add(u.id);
         });
+        groupPills().forEach((p) => {
+          if (!placed(p)) return;
+          const el = keyed(els.pills, p.id, pillSig(p), () => buildGroupPill(p));
+          setBox(el, p);
+          place(el); seenPills.add(p.id);
+        });
         renderLabels(place);
         place.sweep();
         pruneKeyed(els.items, seenItems);
+        pruneKeyed(els.pills, seenPills);
         pruneKeyed(els.subjects, seenSubjects);
         renderLegend();
+        renderFilterBar();
+        if (outlineOpen) renderOutline();
         renderNotes(true);
         updateButtons();
         applySelection();
@@ -349,6 +383,25 @@
           playSvg(svgSnap, mOpts);
           if (mOpts.afterPlay) mOpts.afterPlay();
         }
+      }
+      const pillSig = (p) => `${p.id}|${p.name}|${p.color || ''}|${p._count}|${p._groupKey || ''}|${p.w}|${p.h}`;
+      function buildGroupPill(p) {
+        const el = htmlEl('button', 'uc-item uc-group-pill');
+        el.type = 'button';
+        el.dataset.pillId = p.id;
+        el.dataset.groupKey = p._groupKey || '';
+        const count = Number(p._count || 0);
+        const rawName = nameOf(p), suffix = ` (${count})`;
+        const label = count && rawName.endsWith(suffix) ? rawName.slice(0, -suffix.length) : rawName;
+        el.setAttribute('aria-label', `${label} (${count} use cases) — expand feature group`);
+        if (p.color) setSwatch(el, p.color);
+        const icon = htmlEl('span', 'uc-group-pill-icon');
+        icon.setAttribute('aria-hidden', 'true');
+        icon.innerHTML = ui.icon('chevron-down', { size: 'sm' });
+        const name = htmlEl('span', 'uc-group-pill-name t-label', label);
+        const badge = htmlEl('span', 'uc-group-pill-count t-caption', String(count));
+        el.append(icon, name, badge);
+        return el;
       }
       function otherExists(o) {
         if (o.kind === 'link') return !!linkOf(o.id);
@@ -508,14 +561,16 @@
       function renderLinks() {
         const place = layerCursor(linksG), seen = new Set(), seenParents = new Set(), parents = [];
         linksOf().forEach((l) => {
-          if (!LINK_TYPES.includes(l.type) || !l.points || l.points.length < 2) return;
-          if (isHiddenByLevel(l.from) || isHiddenByLevel(l.to)) return;
-          const d = pathOf(l.points), sig = `${l.type}|${l.navigable === true}|${l.from}|${l.to}`;
+          if (l._hidden || !LINK_TYPES.includes(l.type) || !l.points || l.points.length < 2) return;
+          const effFrom = l._effFrom || l.from, effTo = l._effTo || l.to;
+          if ((!l._effFrom && isHiddenByLevel(l.from)) || (!l._effTo && isHiddenByLevel(l.to))) return;
+          if ((l._effFrom && !pillOf(l._effFrom)) || (l._effTo && !pillOf(l._effTo))) return;
+          const d = pathOf(l.points), sig = `${l.type}|${l.navigable === true}|${effFrom}|${effTo}`;
           let rec = els.links.get(l.id), st = rec && elState.get(rec.g);
           const label = rec ? rec.label : null;   // renderLabels judges it
           if (rec && st.sig !== sig) { rec.g.remove(); rec = null; }
           if (!rec) {
-            const g = svgEl('g', { class: `uc-link${l.type !== 'association' ? ' is-dashed' : ''}`, 'data-edge-id': l.id, 'data-from': l.from, 'data-to': l.to, 'data-type': l.type });
+            const g = svgEl('g', { class: `uc-link${l.type !== 'association' ? ' is-dashed' : ''}`, 'data-edge-id': l.id, 'data-from': effFrom, 'data-to': effTo, 'data-type': l.type });
             const line = svgEl('path', { class: 'edge-line', d });
             setMarkers(line, l.type === 'association' ? (l.navigable === true ? 'open' : null) : 'open');
             g.append(svgEl('path', { class: 'edge-hit', d }), line);
@@ -531,11 +586,12 @@
           place(rec.g); seen.add(l.id);
         });
         (chartData._parents || []).forEach((p) => {
-          if (!p.points || p.points.length < 2 || !drawn(p.from) || !drawn(p.to)) return;
-          const key = `${p.from}->${p.to}`, d = p.ortho ? roundedPath(p.points, 10) : pathOf(p.points);
+          const pf = p._effFrom || p.from, pt = p._effTo || p.to;
+          if (p._hidden || !p.points || p.points.length < 2 || (!drawn(pf) && !pillOf(pf)) || (!drawn(pt) && !pillOf(pt))) return;
+          const key = `${pf}->${pt}`, d = p.ortho ? roundedPath(p.points, 10) : pathOf(p.points);
           let g = parentEls.get(key);
           if (!g) {
-            g = svgEl('g', { class: 'uc-link uc-parent', 'data-from': p.from, 'data-to': p.to, 'data-parent': '1' });
+            g = svgEl('g', { class: 'uc-link uc-parent', 'data-from': pf, 'data-to': pt, 'data-parent': '1' });
             const line = svgEl('path', { class: 'edge-line', d });
             setMarkers(line, 'tri');
             g.append(line);
@@ -665,11 +721,18 @@
         applyLinkState();
         applyNoteSelection();
         applyFocus();
+        syncOutlineSelection();
         drawSelectionTools();
         if (typeof queueDeleteRefresh === 'function') queueDeleteRefresh();
       }
 
       // --- EXPLORE: what is reachable from the selected actor or use case dims everything else; search lights its matches ---
+      function expandLitToPills(lit) {
+        groupPills().forEach((p) => {
+          if ((p._memberIds || []).some((mid) => lit.has(mid))) lit.add(p.id);
+        });
+        return lit;
+      }
       function actorFamily(id) {   // the actor and every ancestor (a specialised actor can do all its parents do)
         const out = [], seen = new Set();
         for (let a = actorOf(id); a && !seen.has(a.id); a = actorOf(a.parent)) { seen.add(a.id); out.push(a.id); }
@@ -707,13 +770,50 @@
           // an actor lit through an association also lights the actors that specialise it
           actors().forEach((a) => { if (actorFamily(a.id).some((x) => lit.has(x) && actorOf(x))) lit.add(a.id); });
         }
-        return lit;
+        return expandLitToPills(lit);
+      }
+      function colorReach(color) {
+        const lit = new Set();
+        cases().forEach((u) => { if (u.color === color && drawn(u.id)) lit.add(u.id); });
+        actors().forEach((a) => { if (a.color === color && drawn(a.id)) lit.add(a.id); });
+        groupPills().forEach((p) => { if (p.color === color) { lit.add(p.id); (p._memberIds || []).forEach((mid) => lit.add(mid)); } });
+        linksOf().forEach((l) => {
+          if (l.type === 'association') {
+            if (lit.has(l.from) && actorOf(l.to)) lit.add(l.to);
+            if (lit.has(l.to) && actorOf(l.from)) lit.add(l.from);
+          }
+        });
+        return expandLitToPills(lit);
+      }
+      function filterLit() {
+        if (!activeColorFilter && !activeActorFilter) return null;
+        if (activeActorFilter && !activeColorFilter) return reach(activeActorFilter);
+        if (activeColorFilter && !activeActorFilter) return colorReach(activeColorFilter);
+        const aLit = reach(activeActorFilter);
+        const lit = new Set([activeActorFilter]);
+        actorFamily(activeActorFilter).forEach((id) => lit.add(id));
+        const matchCases = new Set();
+        cases().forEach((u) => {
+          if (u.color === activeColorFilter && aLit.has(u.id) && (drawn(u.id) || !!u._hidden)) {
+            lit.add(u.id);
+            matchCases.add(u.id);
+          }
+        });
+        linksOf().forEach((l) => {
+          if (l.type === 'association') {
+            if (matchCases.has(l.from) && actorOf(l.to) && aLit.has(l.to)) lit.add(l.to);
+            if (matchCases.has(l.to) && actorOf(l.from) && aLit.has(l.from)) lit.add(l.from);
+          }
+        });
+        return expandLitToPills(lit);
       }
       function applyFocus() {
-        if (hoverItemId && !itemOf(hoverItemId)) hoverItemId = null;
+        if (hoverItemId && !itemOf(hoverItemId) && !pillOf(hoverItemId)) hoverItemId = null;
         const hover = hoverItemId && !drag ? hoverItemId : null;
         const selId = selIds.length === 1 && !selOther ? selIds[0] : null;
-        const lit = selId ? reach(selId) : null;   // only a click dims the rest; hover highlights without dimming
+        const fLit = filterLit();
+        const lit = selId ? reach(selId) : fLit;   // only a click or filter dims the rest; hover highlights without dimming
+        const isolate = !!(isolateActive && fLit);
         const focusId = hover || selId;
         const dirOf = (from, to) => !focusId ? null : from === focusId ? 'out' : to === focusId ? 'in' : null;
         const peerDir = new Map();
@@ -722,20 +822,24 @@
           const peer = dir === 'out' ? to : from;
           if (peer !== focusId && (!peerDir.has(peer) || dir === 'out')) peerDir.set(peer, dir);
         };
-        const lineLit = (from, to) => !!lit && lit.has(from) && lit.has(to);
+        const lineLit = (set, from, to) => !!set && set.has(from) && set.has(to);
         const linkById = new Map(linksOf().map((x) => [x.id, x]));
         els.links.forEach((rec, id) => {
           const l = linkById.get(id);
           if (!l) return;
-          const on = lineLit(l.from, l.to);
-          const dir = dirOf(l.from, l.to);
-          notePeer(l.from, l.to, dir);
+          const effFrom = l._effFrom || l.from, effTo = l._effTo || l.to;
+          const on = lineLit(lit, effFrom, effTo);
+          const isoHide = isolate && !lineLit(fLit, effFrom, effTo);
+          const dir = dirOf(effFrom, effTo);
+          notePeer(effFrom, effTo, dir);
           rec.g.classList.toggle('is-dim', !!lit && !on && !dir);
+          rec.g.classList.toggle('uc-isolated-hide', isoHide);
           rec.g.classList.toggle('hl', on);
           rec.g.classList.toggle('hl-in', dir === 'in');
           rec.g.classList.toggle('hl-out', dir === 'out');
           if (rec.label) {
             rec.label.classList.toggle('is-dim', !!lit && !on && !dir);
+            rec.label.classList.toggle('uc-isolated-hide', isoHide);
             rec.label.classList.toggle('hl', on);
             rec.label.classList.toggle('hl-in', dir === 'in');
             rec.label.classList.toggle('hl-out', dir === 'out');
@@ -743,10 +847,12 @@
         });
         els.parents.forEach((g) => {
           const from = g.dataset.from, to = g.dataset.to;
-          const on = lineLit(from, to);
+          const on = lineLit(lit, from, to);
+          const isoHide = isolate && !lineLit(fLit, from, to);
           const dir = dirOf(from, to);
           notePeer(from, to, dir);
           g.classList.toggle('is-dim', !!lit && !on && !dir);
+          g.classList.toggle('uc-isolated-hide', isoHide);
           g.classList.toggle('hl', on);
           g.classList.toggle('hl-in', dir === 'in');
           g.classList.toggle('hl-out', dir === 'out');
@@ -754,14 +860,500 @@
         els.items.forEach((el, id) => {
           const dir = peerDir.get(id) || null;
           el.classList.toggle('is-dim', !!lit && !lit.has(id) && !dir && id !== hover);
+          el.classList.toggle('uc-isolated-hide', isolate && !fLit.has(id));
           el.classList.toggle('hl-in', dir === 'in');
           el.classList.toggle('hl-out', dir === 'out');
         });
-        els.subjects.forEach((el) => el.classList.remove('is-dim'));
+        els.pills.forEach((el, id) => {
+          const dir = peerDir.get(id) || null;
+          el.classList.toggle('is-dim', !!lit && !lit.has(id) && !dir && id !== hover);
+          el.classList.toggle('uc-isolated-hide', isolate && !fLit.has(id));
+          el.classList.toggle('hl-in', dir === 'in');
+          el.classList.toggle('hl-out', dir === 'out');
+        });
+        const visSubjects = new Set();
+        if (isolate) {
+          cases().forEach((u) => { if (drawn(u.id) && fLit.has(u.id)) visSubjects.add(caseSubjectId(u)); });
+          groupPills().forEach((p) => { if (fLit.has(p.id) && p.subject) visSubjects.add(p.subject); });
+        }
+        els.subjects.forEach((el, id) => {
+          el.classList.remove('is-dim');
+          el.classList.toggle('uc-isolated-hide', isolate && !visSubjects.has(id));
+        });
+        if (notesLayer) {
+          [...notesLayer.children].forEach((card) => {
+            const n = noteOf(card.dataset.noteId);
+            const hide = isolate && n && !isFreeNote(n) && !linkedItems(n).some((id) => fLit.has(id));
+            card.classList.toggle('uc-isolated-hide', !!hide);
+          });
+          [...leadersG.children].forEach((l) => {
+            l.classList.toggle('uc-isolated-hide', isolate && !fLit.has(l.dataset.itemId));
+          });
+        }
         document.body.classList.toggle('uc-has-match', !!lit);
       }
 
-      // --- DOCK BUTTONS: Refs, Levels, Notes, Auto-Tidy ---
+      // --- GROUP COLLAPSE / OVERVIEW ---
+      function overviewGroups() {
+        const keys = [];
+        let hasMulti = false;
+        allSubjects().forEach((s) => {
+          if (s.collapsed === true) return;
+          const counts = new Map();
+          cases().forEach((u) => {
+            if (caseSubjectId(u) !== s.id || !u.color) return;
+            counts.set(u.color, (counts.get(u.color) || 0) + 1);
+          });
+          const multi = [...counts.entries()].filter(([, n]) => n >= 2);
+          if (multi.length >= 2) hasMulti = true;
+          multi.forEach(([color]) => keys.push(`${s.id}::${color}`));
+        });
+        return { available: hasMulti, keys };
+      }
+      function expandGroup(groupKey) {
+        if (!groupKey) return;
+        const cur = Array.isArray(chartData._collapsedGroups) ? chartData._collapsedGroups : [];
+        if (!cur.includes(groupKey)) return;
+        const snap = motion.enabled() ? motion.capture(canvas, FLIP_SPECS) : null;
+        const svgSnap = captureSvg();
+        const pill = groupPills().find((p) => p._groupKey === groupKey);
+        const memberIds = pill && Array.isArray(pill._memberIds) ? pill._memberIds.slice() : [];
+        chartData._collapsedGroups = cur.filter((k) => k !== groupKey);
+        layoutDiagram(chartData);
+        render({
+          snap,
+          svgSnap,
+          skipRoute: true,
+          duration: 220,
+          afterPlay: () => {
+            memberIds.forEach((cid, i) => {
+              const el = els.items.get(cid);
+              if (el) {
+                const a = motion.anim(el, [{ opacity: 0, transform: 'scale(0.94)' }, { opacity: 1, transform: 'none' }], { duration: 180, delay: Math.min(i, 6) * 25, easing: motion.curve('curve-out'), fill: 'backwards' });
+                if (a) ucGhosts.push(a);
+              }
+            });
+          }
+        });
+      }
+      function toggleGroupCollapsed(groupKey) {
+        if (!groupKey) return;
+        const cur = Array.isArray(chartData._collapsedGroups) ? chartData._collapsedGroups : [];
+        if (cur.includes(groupKey)) { expandGroup(groupKey); return; }
+        const snap = motion.enabled() ? motion.capture(canvas, FLIP_SPECS) : null;
+        const svgSnap = captureSvg();
+        chartData._collapsedGroups = cur.concat(groupKey);
+        layoutDiagram(chartData);
+        selIds = selIds.filter((id) => drawn(id));
+        render({ snap, svgSnap, skipRoute: true, duration: 220 });
+      }
+
+      // --- FLOATING FILTER BAR (large diagrams / multi-group colour keys) ---
+      function actorConnCount(id) {
+        let n = 0;
+        linksOf().forEach((l) => { if (l.from === id || l.to === id) n++; });
+        return n;
+      }
+      function updateCollapseGroupsButton() {
+        if (!btnCollapseGroups) return;
+        const ov = overviewGroups();
+        const avail = ov.available && ov.keys.length > 0;
+        const cur = new Set(Array.isArray(chartData._collapsedGroups) ? chartData._collapsedGroups : []);
+        const allOn = avail && ov.keys.every((k) => cur.has(k));
+        btnCollapseGroups.disabled = !avail;
+        btnCollapseGroups.setAttribute('aria-checked', String(allOn));
+        btnCollapseGroups.title = !avail
+          ? 'Collapse groups requires a subject with at least two multi-item colour groups'
+          : allOn
+            ? 'Expand groups: show all use cases inside each colour group'
+            : 'Collapse groups: summarize each colour group into a single expandable pill';
+      }
+      function syncFilterBarState() {
+        updateCollapseGroupsButton();
+        if (!filterBar) return;
+        if (filterPillsEl) {
+          filterPillsEl.querySelectorAll('.uc-filter-pill').forEach((btn) => {
+            btn.setAttribute('aria-pressed', String(btn.dataset.color === activeColorFilter));
+          });
+        }
+        if (filterActorEl && filterActorEl.value !== (activeActorFilter || '')) {
+          filterActorEl.value = activeActorFilter || '';
+        }
+        const hasFilter = !!(activeColorFilter || activeActorFilter);
+        if (filterIsolateEl) {
+          filterIsolateEl.hidden = !hasFilter;
+          filterIsolateEl.setAttribute('aria-pressed', String(hasFilter && isolateActive));
+        }
+        if (filterClearEl) filterClearEl.hidden = !hasFilter;
+      }
+      function renderFilterBar() {
+        if (!filterBar) return;
+        const keyColors = ucKeyColors();
+        const ov = overviewGroups();
+        const show = cases().length >= 8 || keyColors.length >= 2 || ov.available;
+        if (!show) {
+          filterBar.hidden = true;
+          activeColorFilter = null;
+          activeActorFilter = null;
+          isolateActive = false;
+          return;
+        }
+        filterBar.hidden = false;
+        if (activeColorFilter && !keyColors.includes(activeColorFilter)) activeColorFilter = null;
+        if (activeActorFilter && !actorOf(activeActorFilter)) activeActorFilter = null;
+        if (!activeColorFilter && !activeActorFilter) isolateActive = false;
+
+        const colorKey = chartData.colorKey || {};
+        const pillsSig = keyColors.map((c, i) => `${c}:${colorKey[c] || `Group ${/^\d+$/.test(c) ? c : i + 1}`}`).join('|');
+        if (pillsSig !== filterPillsSig) {
+          filterPillsSig = pillsSig;
+          filterPillsEl.textContent = '';
+          keyColors.forEach((c, i) => {
+            const label = colorKey[c] || `Group ${/^\d+$/.test(c) ? c : i + 1}`;
+            const btn = htmlEl('button', 'uc-filter-pill');
+            btn.type = 'button';
+            btn.dataset.color = c;
+            btn.setAttribute('aria-pressed', String(activeColorFilter === c));
+            const dot = htmlEl('span', 'uc-filter-dot');
+            dot.setAttribute('aria-hidden', 'true');
+            setSwatch(dot, c);
+            btn.append(dot, htmlEl('span', 'uc-filter-pill-label', label));
+            filterPillsEl.appendChild(btn);
+          });
+        }
+        filterPillsEl.hidden = !keyColors.length;
+
+        const actorRows = actors()
+          .map((a) => ({ id: a.id, name: nameOf(a) || a.id, count: actorConnCount(a.id) }))
+          .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+        const actorsSig = actorRows.map((r) => `${r.id}:${r.name}:${r.count}`).join('|');
+        if (actorsSig !== filterActorsSig) {
+          filterActorsSig = actorsSig;
+          filterActorEl.textContent = '';
+          const allOpt = htmlEl('option', '', 'All actors');
+          allOpt.value = '';
+          filterActorEl.appendChild(allOpt);
+          actorRows.forEach((r) => {
+            const opt = htmlEl('option', '', `${r.name} (${r.count})`);
+            opt.value = r.id;
+            filterActorEl.appendChild(opt);
+          });
+        }
+        filterActorEl.hidden = !actorRows.length;
+        syncFilterBarState();
+      }
+      function fitIsolated(fLit) {
+        const set = fLit || filterLit();
+        if (!set) { fitView(true); return; }
+        const boxes = [];
+        actors().forEach((a) => { if (drawn(a.id) && set.has(a.id) && a.w) boxes.push(boxOf(a)); });
+        cases().forEach((u) => { if (drawn(u.id) && set.has(u.id) && u.w) boxes.push(boxOf(u)); });
+        groupPills().forEach((p) => { if (placed(p) && set.has(p.id) && p.w) boxes.push(boxOf(p)); });
+        linksOf().forEach((l) => {
+          const ef = l._effFrom || l.from, et = l._effTo || l.to;
+          if (!l._hidden && l.labelBox && set.has(ef) && set.has(et)) boxes.push(l.labelBox);
+        });
+        if (!boxes.length) { fitView(true); return; }
+        const pad = 24;
+        const minX = Math.min(...boxes.map((b) => b.x)) - pad;
+        const minY = Math.min(...boxes.map((b) => b.y)) - pad;
+        const maxX = Math.max(...boxes.map((b) => b.x + b.w)) + pad;
+        const maxY = Math.max(...boxes.map((b) => b.y + b.h)) + pad;
+        const bw = Math.max(1, maxX - minX);
+        const bh = Math.max(1, maxY - minY);
+        const { vpRect, dockBand, topBand } = fitMetrics();
+        const vpPad = (plugin.fitPad && plugin.fitPad(vpRect.width)) || 80;
+        const availW = Math.max(80, vpRect.width - vpPad);
+        const availH = Math.max(80, vpRect.height - dockBand - topBand - vpPad);
+        const nextScale = Math.min(Math.max(Math.min(availW / bw, availH / bh), 0.25), 1.0);
+        const ox = canvas.offsetLeft, oy = canvas.offsetTop;
+        const nextPanX = (vpRect.width - bw * nextScale) / 2 - (ox + minX) * nextScale;
+        const nextPanY = topBand + (vpRect.height - dockBand - topBand - bh * nextScale) / 2 - (oy + minY) * nextScale;
+        animateViewport(nextPanX, nextPanY, nextScale, { duration: motion.dur('dur-camera', 240), easing: 'curve-out' });
+      }
+      function clearFilters() {
+        if (!activeColorFilter && !activeActorFilter && !isolateActive) return false;
+        const wasIsolated = isolateActive;
+        activeColorFilter = null;
+        activeActorFilter = null;
+        isolateActive = false;
+        syncFilterBarState();
+        applyFocus();
+        if (wasIsolated) fitView(true);
+        return true;
+      }
+      if (filterPillsEl) {
+        filterPillsEl.addEventListener('click', (e) => {
+          const btn = e.target instanceof Element && e.target.closest('.uc-filter-pill');
+          if (!btn) return;
+          e.stopPropagation();
+          const c = btn.dataset.color || null;
+          const wasIsolated = isolateActive;
+          activeColorFilter = activeColorFilter === c ? null : c;
+          if (!activeColorFilter && !activeActorFilter) isolateActive = false;
+          syncFilterBarState();
+          applyFocus();
+          const fLit = filterLit();
+          if (isolateActive && fLit) fitIsolated(fLit);
+          else if (wasIsolated && !fLit) fitView(true);
+        });
+      }
+      if (filterActorEl) {
+        filterActorEl.addEventListener('change', () => {
+          const wasIsolated = isolateActive;
+          activeActorFilter = filterActorEl.value || null;
+          if (!activeColorFilter && !activeActorFilter) isolateActive = false;
+          syncFilterBarState();
+          applyFocus();
+          const fLit = filterLit();
+          if (isolateActive && fLit) fitIsolated(fLit);
+          else if (wasIsolated && !fLit) fitView(true);
+        });
+      }
+      if (filterIsolateEl) {
+        filterIsolateEl.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const fLit = filterLit();
+          if (!fLit) return;
+          isolateActive = !isolateActive;
+          syncFilterBarState();
+          applyFocus();
+          if (isolateActive) fitIsolated(fLit);
+          else fitView(true);
+        });
+      }
+      if (filterClearEl) {
+        filterClearEl.addEventListener('click', (e) => {
+          e.stopPropagation();
+          clearFilters();
+        });
+      }
+
+      // --- COLLAPSIBLE OUTLINE DRAWER (By Feature / By Actor) ---
+      function setOutlineOpen(open) {
+        if (!outlineEl) return;
+        const next = !!open;
+        if (next === outlineOpen) return;
+        outlineOpen = next;
+        outlineEl.hidden = !next;
+        if (btnOutline) btnOutline.setAttribute('aria-checked', String(outlineOpen));
+        syncFilterBarState();
+        if (next) {
+          renderOutline();
+          if (motion.enabled()) {
+            motion.anim(outlineEl, [{ opacity: 0, transform: 'translateX(-10px)' }, { opacity: 1, transform: 'none' }], { duration: motion.dur('dur-fast', 140), easing: motion.curve('curve-out') });
+          }
+        }
+      }
+      function setOutlineMode(mode) {
+        if (mode !== 'feature' && mode !== 'actor') return;
+        outlineMode = mode;
+        if (outlineTabsEl) {
+          outlineTabsEl.querySelectorAll('.uc-outline-tab').forEach((tab) => {
+            tab.setAttribute('aria-selected', String(tab.dataset.outlineMode === outlineMode));
+          });
+        }
+        if (outlineOpen) renderOutline();
+      }
+      function syncOutlineSelection() {
+        if (!outlineBodyEl || !outlineOpen) return;
+        const sset = new Set(selIds);
+        outlineBodyEl.querySelectorAll('.uc-outline-item[data-jump-id]').forEach((btn) => {
+          btn.classList.toggle('is-active', sset.has(btn.dataset.jumpId));
+        });
+      }
+      function centerViewportOn(el) {
+        if (!el) return;
+        const vp = viewport.getBoundingClientRect();
+        const r = el.getBoundingClientRect();
+        const st = stage.getBoundingClientRect();
+        const k = (stage.offsetWidth ? st.width / stage.offsetWidth : 0) || scale;
+        if (!r.width || !r.height) return;
+        let s = scale;
+        if (s < 0.75) {
+          const fit = Math.min((vp.width - 160) / (r.width / k), (vp.height - 160) / (r.height / k), 1);
+          s = Math.max(s, Math.min(Math.max(fit, 0.25), 1));
+        }
+        let leftInset = 0;
+        if (outlineOpen && outlineEl && !outlineEl.hidden) {
+          const or = outlineEl.getBoundingClientRect();
+          if (or.width && or.right > vp.left && or.right < vp.left + vp.width * 0.6) leftInset = or.right - vp.left;
+        }
+        const cx = (r.left + r.width / 2 - st.left) / k;
+        const cy = (r.top + r.height / 2 - st.top) / k;
+        const viewCx = leftInset + (vp.width - leftInset) / 2;
+        const viewCy = vp.height / 2;
+        animateViewport(viewCx - cx * s, viewCy - cy * s, s, { duration: motion.dur('dur-camera', 240), easing: 'curve-out' });
+      }
+      function jumpToItem(id) {
+        if (!itemOf(id)) return;
+        const u = caseOf(id);
+        let relayoutNeeded = false;
+        if (u) {
+          const sid = caseSubjectId(u);
+          const s = subjectOf(sid);
+          const gKey = u.color ? `${sid}::${u.color}` : null;
+          if (gKey && Array.isArray(chartData._collapsedGroups) && chartData._collapsedGroups.includes(gKey)) {
+            chartData._collapsedGroups = chartData._collapsedGroups.filter((k) => k !== gKey);
+            relayoutNeeded = true;
+          }
+          if (s && s.collapsed === true) {
+            delete s.collapsed;
+            relayoutNeeded = true;
+          }
+          if (!levelsOn && u.level === 'subfunction') {
+            levelsOn = true;
+            relayoutNeeded = true;
+          }
+        }
+        if (relayoutNeeded) {
+          const snap = motion.enabled() ? motion.capture(canvas, FLIP_SPECS) : null;
+          const svgSnap = captureSvg();
+          layoutDiagram(chartData);
+          render({ snap, svgSnap, skipRoute: true, duration: 220 });
+        }
+        selectItem(id);
+        centerViewportOn(els.items.get(id));
+      }
+      function renderOutline() {
+        if (!outlineBodyEl) return;
+        outlineBodyEl.textContent = '';
+        const sset = new Set(selIds);
+        const collapsedSet = new Set(Array.isArray(chartData._collapsedGroups) ? chartData._collapsedGroups : []);
+        const colorKey = chartData.colorKey || {};
+
+        const makeJumpBtn = (id, label, extraCls, countText) => {
+          const btn = htmlEl('button', `uc-outline-item${extraCls ? ' ' + extraCls : ''}${sset.has(id) ? ' is-active' : ''}`);
+          btn.type = 'button';
+          btn.dataset.jumpId = id;
+          btn.appendChild(htmlEl('span', 'uc-outline-item-name', label));
+          if (countText !== undefined) btn.appendChild(htmlEl('span', 'uc-outline-count', String(countText)));
+          return btn;
+        };
+
+        if (outlineMode === 'feature') {
+          const subjects = allSubjects();
+          if (!cases().length) {
+            outlineBodyEl.appendChild(htmlEl('div', 'uc-outline-empty', 'No use cases yet.'));
+            return;
+          }
+          const keyOrder = Object.keys(colorKey);
+          subjects.forEach((s) => {
+            const subCases = cases().filter((u) => caseSubjectId(u) === s.id);
+            if (!subCases.length) return;
+            const sec = htmlEl('div', 'uc-outline-section');
+            sec.appendChild(htmlEl('div', 'uc-outline-subject', nameOf(s) || 'System'));
+            const byColor = new Map();
+            subCases.forEach((u) => {
+              const c = u.color || '';
+              if (!byColor.has(c)) byColor.set(c, []);
+              byColor.get(c).push(u);
+            });
+            const orderedColors = [...byColor.keys()].sort((a, b) => {
+              if (!a) return 1;
+              if (!b) return -1;
+              const ia = keyOrder.indexOf(a), ib = keyOrder.indexOf(b);
+              if (ia !== -1 && ib !== -1) return ia - ib;
+              if (ia !== -1) return -1;
+              if (ib !== -1) return 1;
+              return String(a).localeCompare(String(b));
+            });
+            orderedColors.forEach((color) => {
+              const list = byColor.get(color);
+              const gKey = color ? `${s.id}::${color}` : '';
+              const isCollapsed = !!(gKey && collapsedSet.has(gKey));
+              const grp = htmlEl('div', 'uc-outline-group');
+              const head = htmlEl('div', 'uc-outline-group-head');
+              const dot = htmlEl('span', 'uc-outline-dot');
+              dot.setAttribute('aria-hidden', 'true');
+              if (color) setSwatch(dot, color);
+              const gName = color ? (colorKey[color] || `Group ${color}`) : 'Ungrouped';
+              head.append(dot, htmlEl('span', 'uc-outline-group-title', gName), htmlEl('span', 'uc-outline-count', String(list.length)));
+              if (color && list.length >= 2 && s.collapsed !== true) {
+                const tog = htmlEl('button', 'uc-outline-group-toggle');
+                tog.type = 'button';
+                tog.dataset.groupKey = gKey;
+                tog.setAttribute('aria-expanded', String(!isCollapsed));
+                tog.setAttribute('aria-label', `${isCollapsed ? 'Expand' : 'Collapse'} ${gName}`);
+                tog.innerHTML = ui.icon('chevron-down', { size: 'xs' });
+                head.appendChild(tog);
+              }
+              grp.appendChild(head);
+              const ul = htmlEl('div', 'uc-outline-list');
+              list.forEach((u) => {
+                const hiddenCls = (isCollapsed || s.collapsed === true) ? 'is-group-hidden' : '';
+                ul.appendChild(makeJumpBtn(u.id, nameOf(u) || u.id, hiddenCls));
+              });
+              grp.appendChild(ul);
+              sec.appendChild(grp);
+            });
+            outlineBodyEl.appendChild(sec);
+          });
+        } else {
+          const actorRows = actors()
+            .map((a) => ({ actor: a, count: actorConnCount(a.id) }))
+            .sort((a, b) => b.count - a.count || nameOf(a.actor).localeCompare(nameOf(b.actor)));
+          if (!actorRows.length) {
+            outlineBodyEl.appendChild(htmlEl('div', 'uc-outline-empty', 'No actors yet.'));
+            return;
+          }
+          actorRows.forEach(({ actor, count }) => {
+            const sec = htmlEl('div', 'uc-outline-section');
+            sec.appendChild(makeJumpBtn(actor.id, nameOf(actor) || actor.id, 'uc-outline-actor-btn', count));
+            const seenU = new Set();
+            const connected = [];
+            linksOf().forEach((l) => {
+              const other = l.from === actor.id ? l.to : l.to === actor.id ? l.from : null;
+              const u = other && caseOf(other);
+              if (u && !seenU.has(u.id)) { seenU.add(u.id); connected.push(u); }
+            });
+            if (connected.length) {
+              const ul = htmlEl('div', 'uc-outline-list');
+              connected.forEach((u) => {
+                const sid = caseSubjectId(u);
+                const gKey = u.color ? `${sid}::${u.color}` : '';
+                const hiddenCls = (gKey && collapsedSet.has(gKey)) || subjectOf(sid)?.collapsed === true ? 'is-group-hidden' : '';
+                ul.appendChild(makeJumpBtn(u.id, nameOf(u) || u.id, hiddenCls));
+              });
+              sec.appendChild(ul);
+            }
+            outlineBodyEl.appendChild(sec);
+          });
+        }
+      }
+      if (outlineTabsEl) {
+        outlineTabsEl.addEventListener('click', (e) => {
+          const tab = e.target instanceof Element && e.target.closest('.uc-outline-tab');
+          if (!tab) return;
+          e.stopPropagation();
+          setOutlineMode(tab.dataset.outlineMode);
+        });
+      }
+      if (outlineCloseEl) {
+        outlineCloseEl.addEventListener('click', (e) => {
+          e.stopPropagation();
+          setOutlineOpen(false);
+        });
+      }
+      if (outlineEl) {
+        outlineEl.addEventListener('pointerdown', (e) => e.stopPropagation());
+      }
+      if (outlineBodyEl) {
+        outlineBodyEl.addEventListener('click', (e) => {
+          const tog = e.target instanceof Element && e.target.closest('.uc-outline-group-toggle');
+          if (tog) {
+            e.stopPropagation();
+            toggleGroupCollapsed(tog.dataset.groupKey);
+            return;
+          }
+          const btn = e.target instanceof Element && e.target.closest('.uc-outline-item[data-jump-id]');
+          if (!btn) return;
+          e.stopPropagation();
+          jumpToItem(btn.dataset.jumpId);
+        });
+      }
+
+      // --- DOCK BUTTONS: Refs, Levels, Notes, Clean lines, Compact, Collapse groups, Outline, Auto-Tidy ---
       function updateButtons() {
         btnRefs.setAttribute('aria-checked', String(chartData.showRefs === true));
         const hasSub = cases().some((u) => u.level === 'subfunction');
@@ -773,6 +1365,25 @@
           : levelsOn
             ? 'Levels: showing every use case (click to hide subfunctions)'
             : 'Levels: hiding subfunctions (click to show every use case)';
+        if (btnCleanLines) btnCleanLines.setAttribute('aria-checked', String(cleanLinesOn));
+        if (btnCompact) {
+          const subjCounts = new Map();
+          cases().forEach((u) => {
+            const sid = caseSubjectId(u) || '_main';
+            subjCounts.set(sid, (subjCounts.get(sid) || 0) + 1);
+          });
+          const canCompact = [...subjCounts.values()].some((n) => n > 12);
+          if (!canCompact && chartData._compact) delete chartData._compact;
+          btnCompact.disabled = !canCompact;
+          btnCompact.setAttribute('aria-checked', String(canCompact && !!chartData._compact));
+          btnCompact.title = !canCompact
+            ? 'Compact layout requires a subject with more than 12 use cases'
+            : chartData._compact
+              ? 'Compact: showing multi-column layout (click for standard layout)'
+              : 'Compact: arrange large subjects in a tighter multi-column layout';
+        }
+        updateCollapseGroupsButton();
+        if (btnOutline) btnOutline.setAttribute('aria-checked', String(outlineOpen));
         btnAutoLayout.setAttribute('aria-checked', String(autoTidy));
         btnAutoLayout.title = autoTidy
           ? 'Auto-Tidy is on: the diagram re-arranges itself after adding, deleting or connecting (click to place things by hand)'
@@ -811,6 +1422,45 @@
         }
         render({ snap, svgSnap, toKey, ghostExit: !levelsOn, duration: 220 });
       });
+      if (btnCleanLines) {
+        btnCleanLines.addEventListener('click', () => {
+          cleanLinesOn = !cleanLinesOn;
+          canvas.classList.toggle('uc-clean-lines', cleanLinesOn);
+          updateButtons();
+        });
+      }
+      if (btnCompact) {
+        btnCompact.addEventListener('click', () => {
+          if (btnCompact.disabled) return;
+          const snap = motion.enabled() ? motion.capture(canvas, FLIP_SPECS) : null;
+          const svgSnap = captureSvg();
+          chartData._compact = !chartData._compact;
+          layoutDiagram(chartData);
+          render({ snap, svgSnap, skipRoute: true, duration: 220 });
+          fitView(true);
+        });
+      }
+      if (btnCollapseGroups) {
+        btnCollapseGroups.addEventListener('click', () => {
+          const ov = overviewGroups();
+          if (!ov.available || !ov.keys.length) return;
+          const cur = new Set(Array.isArray(chartData._collapsedGroups) ? chartData._collapsedGroups : []);
+          const allOn = ov.keys.every((k) => cur.has(k));
+          const snap = motion.enabled() ? motion.capture(canvas, FLIP_SPECS) : null;
+          const svgSnap = captureSvg();
+          chartData._collapsedGroups = allOn ? [] : ov.keys.slice();
+          layoutDiagram(chartData);
+          selIds = selIds.filter((id) => drawn(id));
+          render({ snap, svgSnap, skipRoute: true, duration: 220 });
+          fitView(true);
+        });
+      }
+      if (btnOutline) {
+        btnOutline.addEventListener('click', (e) => {
+          e.stopPropagation();
+          setOutlineOpen(!outlineOpen);
+        });
+      }
       btnAutoLayout.addEventListener('click', () => {
         autoTidy = !autoTidy;
         updateButtons();
@@ -841,8 +1491,12 @@
           mOpts.snap = motion.capture(canvas, FLIP_SPECS, mOpts.captureOpts);
           mOpts.svgSnap = captureSvg();
         }
-        if (relayout && autoTidy) layoutDiagram(chartData);
-        render(motionOpts === false ? false : mOpts);
+        if (relayout && autoTidy) {
+          layoutDiagram(chartData);
+          mOpts.skipRoute = true;
+        }
+        if (motionOpts === false) mOpts.motion = false;
+        render(motionOpts === false && !mOpts.skipRoute ? false : mOpts);
         updateStatus(true);
       }
 
@@ -1260,7 +1914,7 @@
       // listeners on every element. pointerenter, pointerleave and mouseenter do not bubble: they are caught in capture,
       // where the target is the element entered or left itself. Presses, clicks and double-clicks of items, subjects,
       // chevrons, badges and labels are in onPointerDown, the click listener and the dblclick listener below.
-      const itemElAt = (t) => (t instanceof Element && (t.classList.contains('uc-actor') || t.classList.contains('uc-case')) ? t : null);
+      const itemElAt = (t) => (t instanceof Element && (t.classList.contains('uc-actor') || t.classList.contains('uc-case') || t.classList.contains('uc-group-pill')) ? t : null);
       function linkEnter(id, ev) {
         if (ev.pointerType === 'touch' || drag) return;
         hoverLinkId = id;
@@ -1276,16 +1930,16 @@
         const t = ev.target, item = itemElAt(t);
         if (item) {
           if (ev.pointerType === 'touch' || drag) return;
-          const id = item.dataset.nodeId;
+          const id = item.dataset.nodeId || item.dataset.pillId;
           hoverItemId = id;
           applyFocus();
-          if (notesOfItem(id).length) peekSoon(id, 100);
+          if (item.dataset.nodeId && notesOfItem(id).length) peekSoon(id, 100);
         } else if (t instanceof Element && t.classList.contains('uc-label')) linkEnter(t.dataset.edgeId, ev);
       }, true);
       html.addEventListener('pointerleave', (ev) => {
         const t = ev.target, item = itemElAt(t);
         if (item) {
-          const id = item.dataset.nodeId;
+          const id = item.dataset.nodeId || item.dataset.pillId;
           if (peekId === id) unpeekSoon(id);
           if (hoverItemId === id) { hoverItemId = null; applyFocus(); }
         } else if (t instanceof Element && t.classList.contains('uc-label')) {
@@ -1340,7 +1994,7 @@
           else { const st = t.closest('.uc-subject-title'); if (st && !t.closest('.chevron')) selectOther('subject', st.parentNode.dataset.subjectId); }
           return;
         }
-        if (t.closest('.uc-actionbar, .confirm, .chevron, .note-badge, .note-del, .note-link, .note, .uc-key')) return;
+        if (t.closest('.uc-actionbar, .confirm, .chevron, .note-badge, .note-del, .note-link, .note, .uc-key, .uc-group-pill')) return;
         closeMenu();
         const grip = t.closest('.uc-subject-tab');
         if (grip) { e.preventDefault(); beginDrag(e, resizeDrag(grip.parentNode.dataset.subjectId, grip.dataset.axis)); return; }
@@ -1416,6 +2070,20 @@
       // --- Move actors and use cases (one or the whole selection) ---
       function itemDrag(ids, keepSubject) {   // keepSubject: the id of a frame being dragged by its title; it moves with its use cases
         const targetSubjects = allSubjects();
+        const hasCase = !keepSubject && ids.some((id) => kindOf(id) === 'case');
+        let dragRect = null, dragScale = 1, dragCL = 0, dragCT = 0;
+        const dragPoint = (e) => {
+          if (!dragRect) {
+            dragRect = canvas.getBoundingClientRect();
+            dragScale = scale;
+            dragCL = canvas.clientLeft;
+            dragCT = canvas.clientTop;
+          }
+          return {
+            x: (e.clientX - dragRect.left) / dragScale - dragCL,
+            y: (e.clientY - dragRect.top) / dragScale - dragCT
+          };
+        };
         // Lines (and labels) of the moved items fade while they move, as they would lag behind; the drop re-routes them
         let faded = null;
         const fade = (on) => {
@@ -1432,22 +2100,22 @@
           (faded || []).forEach((x) => x.classList.toggle('drag-fade', on));
         };
         return {
-          cleanup() { fade(false); const f = keepSubject && els.subjects.get(keepSubject); if (f) f.style.translate = ''; },
+          cleanup() { dragRect = null; fade(false); const f = keepSubject && els.subjects.get(keepSubject); if (f) f.style.translate = ''; },
           move(e, d) {
             fade(true);
             const frame = keepSubject && els.subjects.get(keepSubject);
             if (frame) frame.style.translate = `${d.dx}px ${d.dy}px`;   // the frame travels with them
             ids.forEach((id) => { const el = els.items.get(id); if (el) { el.classList.add('is-dragging'); el.style.translate = `${d.dx}px ${d.dy}px`; } });
             let over = null;
-            if (!keepSubject && ids.some((id) => kindOf(id) === 'case') && realSubjects().length) {
-              const s = subjectAt(canvasPoint(e));
+            if (hasCase && realSubjects().length) {
+              const s = subjectAt(dragPoint(e));
               over = s && els.subjects.get(s.id);
             }
             setMarks(d, [[over, 'drop-target']]);
           },
           drop(e, d) {
             const dx = Math.round(d.dx), dy = Math.round(d.dy);
-            const s = !keepSubject && realSubjects().length ? subjectAt(canvasPoint(e)) : null;
+            const s = !keepSubject && realSubjects().length ? subjectAt(dragPoint(e)) : null;
             let moved = false;
             ids.forEach((id) => {
               const o = itemOf(id);
@@ -1720,7 +2388,7 @@
         if (!s) return;
         cancelUcGhosts();
         const wasCollapsed = s.collapsed === true;
-        const snap = motion.capture(canvas, FLIP_SPECS, { ghosts: !wasCollapsed });
+        const snap = motion.capture(canvas, FLIP_SPECS, { ghosts: !wasCollapsed && (cases().length + actors().length) <= 30 });
         const svgSnap = captureSvg();
         const prevSub = snap && snap._raw ? snap._raw.get(id) : null;
         const memberIds = cases().filter((u) => caseSubjectId(u) === id).map((u) => u.id);
@@ -1972,6 +2640,8 @@
       }
       html.addEventListener('click', (e) => {
         const t = e.target;
+        const pill = t instanceof Element && t.closest('.uc-group-pill');
+        if (pill) { e.stopPropagation(); expandGroup(pill.dataset.groupKey); return; }
         const kl = t instanceof Element && t.closest('.uc-key .color-key-label');
         if (kl) {
           if (kl.isContentEditable || presenting()) return;
@@ -2176,7 +2846,7 @@
         }
         if (presenting()) return;
         const t = e.target;
-        if (t.closest('.uc-actionbar, .chevron, .note-badge, .port, .note') || t.isContentEditable) return;
+        if (t.closest('.uc-actionbar, .chevron, .note-badge, .port, .note, .uc-group-pill') || t.isContentEditable) return;
         const kl = t.closest('.uc-key .color-key-label');
         if (kl) { e.stopPropagation(); editKey(kl); return; }
         const ep = t.closest('.uc-ep');
@@ -2310,9 +2980,21 @@
         if (e.key !== 'Escape') return;
         const a = document.activeElement;
         if (a && a.isContentEditable) return;
-        if (a && a.tagName === 'INPUT') return;
+        if (a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA')) return;
         if (cancelInteraction()) return;
+        if (document.getElementById('help-drawer')?.classList.contains('open')) return;
+        if (document.getElementById('search-bar')?.hidden === false) return;
+        if (outlineOpen) {
+          e.stopPropagation();
+          e.preventDefault();
+          setOutlineOpen(false);
+          return;
+        }
         if (selIds.length || selOther) { clearSelectionNow(); return; }
+        if (activeColorFilter || activeActorFilter) {
+          if (presenting()) { e.stopPropagation(); e.preventDefault(); }
+          clearFilters();
+        }
       }, true);
       window.addEventListener('keydown', (e) => {
         if (presenting() ? !(e.key.startsWith('Arrow')) : false) return;
@@ -2332,7 +3014,7 @@
       const typingInField = () => { const a = document.activeElement; return !!a && (a.isContentEditable || a.tagName === 'INPUT' || a.tagName === 'TEXTAREA'); };
       // Arrow keys: the nearest drawn item in that direction
       function walk(key) {
-        const all = [...actors(), ...cases()].filter((o) => drawn(o.id) && o.w);
+        const all = [...actors(), ...cases()].filter((o) => drawn(o.id) && o.w && !els.items.get(o.id)?.classList.contains('uc-isolated-hide'));
         if (!all.length) return;
         const cur = itemOf(primaryId());
         if (!cur) { selectItem(all[0].id); focusItem(all[0].id); return; }
@@ -2448,6 +3130,7 @@
           if (presenting()) return;
           if (start) selectInRect.base = selOther ? [] : selIds.slice();
           const hit = [...els.items.entries()].filter(([, el]) => {
+            if (el.classList.contains('uc-isolated-hide')) return false;
             const b = el.getBoundingClientRect();
             return b.left < r.right && b.right > r.left && b.top < r.bottom && b.bottom > r.top;
           }).map(([id]) => id);
@@ -2456,7 +3139,7 @@
           if (next.length === selIds.length && next.every((id) => selIds.includes(id)) && !selOther) return;
           setSel(next, null);
         },
-        selectAll() { if (!presenting()) setSel([...actors(), ...cases()].filter((o) => drawn(o.id)).map((o) => o.id), null); },
+        selectAll() { if (!presenting()) setSel([...actors(), ...cases()].filter((o) => drawn(o.id) && !els.items.get(o.id)?.classList.contains('uc-isolated-hide')).map((o) => o.id), null); },
         deleteSelection,
         // Search: read the live DOM; ordered top to bottom, then left to right. A hidden note card (Notes off) has no box,
         // so its match rings the first linked item instead.
@@ -2464,7 +3147,7 @@
           const out = [], clean = (t) => (t || '').replace(/\s+/g, ' ').trim();
           const add = (id, el, text, at) => {
             text = clean(text);
-            if (!text || !el) return;
+            if (!text || !el || el.classList.contains('uc-isolated-hide')) return;
             const b = at || el;
             out.push({ id, text, el, y: parseFloat(b.style.top) || 0, x: parseFloat(b.style.left) || 0 });
           };

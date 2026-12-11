@@ -862,6 +862,269 @@ sys.stdout.write(f.format_json(out))`;
     t.check('dragging a kept use case moves it and preserves element identity', Math.abs(p1.x - p0.x) > 10 && !k3.lost.length, `dx=${Math.round(p1.x - p0.x)} lost=${J(k3.lost)}`);
   });
 
+  // --- Floating filter bar (Phase 3): hidden on small uncolored diagrams, active on large/colored ones ---
+  await t.section('filter-bar', async () => {
+    const plainHtml = join(work, 'no-subjects.html');
+    const rPlain = spawnSync('python3', [join(root, 'scripts', 'layout_engine.py'), '--layout', join(root, 'dev', 'tests', 'fixtures', 'usecase', 'no-subjects.json'), '-o', plainHtml], { encoding: 'utf8' });
+    t.check('small plain fixture builds', rPlain.status === 0, rPlain.stderr);
+    await freshPage(plainHtml);
+    t.check('filter bar stays hidden on small uncolored diagram', await t.ev(`document.getElementById('uc-filter-bar').hidden === true`));
+
+    const libHtml = join(work, 'library-platform.html');
+    const rLib = spawnSync('python3', [join(root, 'scripts', 'layout_engine.py'), '--layout', join(root, 'dev', 'tests', 'fixtures', 'usecase', 'library-platform.json'), '-o', libHtml], { encoding: 'utf8' });
+    t.check('library-platform fixture builds', rLib.status === 0, rLib.stderr);
+    await freshPage(libHtml);
+    await t.settle();
+
+    const barInfo = await t.ev(`(() => {
+      const bar = document.getElementById('uc-filter-bar');
+      const pills = [...bar.querySelectorAll('.uc-filter-pill')].map((b) => ({ color: b.dataset.color, label: b.textContent.trim(), pressed: b.getAttribute('aria-pressed') }));
+      const opts = [...bar.querySelectorAll('.uc-filter-actor option')].map((o) => ({ value: o.value, text: o.textContent.trim() }));
+      const r = bar.getBoundingClientRect();
+      const hdr = [...document.querySelectorAll('header .toolbar-left, header .toolbar-right')].map((e) => e.getBoundingClientRect());
+      const dock = document.querySelector('.dock-area .toolbar-center').getBoundingClientRect();
+      const overlaps = (a, b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+      return {
+        hidden: bar.hidden,
+        pills,
+        opts,
+        isoHidden: bar.querySelector('.uc-filter-isolate').hidden,
+        clrHidden: bar.querySelector('.uc-filter-clear').hidden,
+        isoIcon: !!bar.querySelector('.uc-filter-isolate svg'),
+        clrIcon: !!bar.querySelector('.uc-filter-clear svg'),
+        noOverview: !bar.querySelector('.uc-filter-overview'),
+        noOutline: !bar.querySelector('.uc-filter-outline'),
+        hitsHeader: hdr.some((h) => overlaps(r, h)),
+        hitsDock: overlaps(r, dock)
+      };
+    })()`);
+    t.check('filter bar shows 6 color pills and sorted actors with connection counts without overlapping header or dock',
+      !barInfo.hidden && barInfo.pills.length === 6 && barInfo.pills[0].label === 'Catalogue & Discovery'
+      && barInfo.opts[0].text === 'All actors' && barInfo.opts[1].text === 'Member (11)'
+      && barInfo.isoHidden && barInfo.clrHidden && barInfo.isoIcon && barInfo.clrIcon
+      && barInfo.noOverview && barInfo.noOutline && !barInfo.hitsHeader && !barInfo.hitsDock, J(barInfo));
+
+    // Opening search shifts the filter bar clear of #search-bar
+    await t.press('/');
+    await sleep(220);
+    const searchClear = await t.ev(`(() => {
+      const a = document.getElementById('uc-filter-bar').getBoundingClientRect();
+      const b = document.getElementById('search-bar').getBoundingClientRect();
+      return !(a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top);
+    })()`);
+    t.check('filter bar does not overlap #search-bar when search opens', searchClear);
+    await t.press('Escape');
+    await sleep(150);
+
+    // Click color pill 1: focuses matching use cases and connected actors
+    await t.clickOn('.uc-filter-pill[data-color="1"]');
+    await sleep(100);
+    const colState = await t.ev(`(() => ({
+      pressed: document.querySelector('.uc-filter-pill[data-color="1"]').getAttribute('aria-pressed'),
+      hasMatch: document.body.classList.contains('uc-has-match'),
+      litSearch: !document.querySelector('.uc-case[data-node-id="search_catalogue"]').classList.contains('is-dim'),
+      litVisitor: !document.querySelector('.uc-actor[data-node-id="visitor"]').classList.contains('is-dim'),
+      dimPayFines: document.querySelector('.uc-case[data-node-id="pay_fines_online"]').classList.contains('is-dim'),
+      isoShown: !document.querySelector('.uc-filter-isolate').hidden,
+      clrShown: !document.querySelector('.uc-filter-clear').hidden
+    }))()`);
+    t.check('clicking a color pill focuses matching use cases and connected actors and reveals Isolate/Clear',
+      colState.pressed === 'true' && colState.hasMatch && colState.litSearch && colState.litVisitor && colState.dimPayFines && colState.isoShown && colState.clrShown, J(colState));
+
+    // Clicking active pill again clears it
+    await t.clickOn('.uc-filter-pill[data-color="1"]');
+    await sleep(100);
+    t.check('clicking active color pill again clears the filter',
+      (await dimmed()) === '' && !(await t.ev(`document.body.classList.contains('uc-has-match')`)) && (await t.ev(`document.querySelector('.uc-filter-clear').hidden`)));
+
+    // Choose an actor in the dropdown, then toggle Isolate ON
+    const beforeStage = await t.ev(`document.getElementById('stage').style.transform`);
+    await t.ev(`(() => { const s = document.querySelector('.uc-filter-actor'); s.value = 'cataloguer'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+    await sleep(100);
+    t.check('actor filter focuses reachable subgraph and dims unrelated items',
+      !(await dimmed()).includes('cataloguer') && (await dimmed()).includes('search_catalogue') && (await t.ev(`document.body.classList.contains('uc-has-match')`)));
+
+    await t.clickOn('.uc-filter-isolate');
+    await t.settle();
+    const isoState = await t.ev(`(() => ({
+      pressed: document.querySelector('.uc-filter-isolate').getAttribute('aria-pressed'),
+      hiddenCases: document.querySelectorAll('.uc-case.uc-isolated-hide').length,
+      visibleCataloguer: !document.querySelector('.uc-actor[data-node-id="cataloguer"]').classList.contains('uc-isolated-hide'),
+      hiddenPortal: document.querySelector('.uc-subject[data-subject-id="portal"]').classList.contains('uc-isolated-hide'),
+      transform: document.getElementById('stage').style.transform
+    }))()`);
+    t.check('Isolate hides dimmed items/subjects and fits visible slice into the viewport',
+      isoState.pressed === 'true' && isoState.hiddenCases >= 35 && isoState.visibleCataloguer && isoState.hiddenPortal && isoState.transform !== beforeStage, J(isoState));
+
+    // Escape clears active filter and restores view
+    await t.press('Escape');
+    await t.settle();
+    t.check('Escape clears active filter and removes isolation',
+      (await dimmed()) === '' && (await count('.uc-isolated-hide')) === 0 && (await t.ev(`document.querySelector('.uc-filter-actor').value`)) === '' && (await t.ev(`document.querySelector('.uc-filter-clear').hidden`)));
+
+    // Clear button works too
+    await t.clickOn('.uc-filter-pill[data-color="2"]');
+    await sleep(80);
+    await t.clickOn('.uc-filter-clear');
+    await sleep(80);
+    t.check('Clear button resets active filter', (await dimmed()) === '' && (await t.ev(`document.querySelector('.uc-filter-clear').hidden`)));
+
+    // ?present mode: filter pills work and first Esc clears filter before second Esc exits present
+    await freshPage(libHtml, '?present');
+    await t.settle();
+    await t.clickOn('.uc-filter-pill[data-color="5"]');
+    await sleep(80);
+    t.check('?present: clicking a filter pill focuses matching group in read-only mode',
+      (await t.ev(`document.body.classList.contains('presentation')`))
+      && (await t.ev(`document.querySelector('.uc-filter-pill[data-color="5"]').getAttribute('aria-pressed')`)) === 'true'
+      && (await dimmed()).includes('search_catalogue'));
+    await t.press('Escape');
+    await sleep(80);
+    t.check('?present: first Escape clears active filter while staying in presentation mode',
+      (await t.ev(`document.body.classList.contains('presentation')`)) && (await dimmed()) === '');
+  });
+
+  // --- Scale views (Phase 4 & 5): Collapse groups + group pills, Clean lines, Compact, Outline drawer ---
+  await t.section('scale-views', async () => {
+    // Small diagram: Compact and Collapse groups are disabled
+    await freshPage(page);
+    await t.settle();
+    t.check('small diagram disables Compact and Collapse groups',
+      (await t.ev(`document.getElementById('btn-compact').disabled === true`))
+      && (await t.ev(`document.getElementById('btn-collapse-groups').disabled === true`)));
+
+    const libHtml = join(work, 'library-platform-scale.html');
+    const rLib = spawnSync('python3', [join(root, 'scripts', 'layout_engine.py'), '--layout', join(root, 'dev', 'tests', 'fixtures', 'usecase', 'library-platform.json'), '-o', libHtml], { encoding: 'utf8' });
+    t.check('library-platform fixture builds for scale-views', rLib.status === 0, rLib.stderr);
+    await freshPage(libHtml);
+    await t.settle();
+
+    // 1. Collapse groups toggle & group pills (inside Display menu)
+    const totalCases = await count('.uc-case');
+    t.check('large multi-group diagram enables Collapse groups and Compact',
+      (await t.ev(`document.getElementById('btn-collapse-groups').disabled === false`))
+      && (await t.ev(`document.getElementById('btn-collapse-groups').getAttribute('aria-checked')`)) === 'false'
+      && (await t.ev(`document.getElementById('btn-compact').disabled === false`))
+      && (await count('.uc-group-pill')) === 0);
+
+    await t.clickOn('#btn-collapse-groups');
+    await t.leaveDisplay();
+    await t.settle();
+    const pillsAfterOverview = await count('.uc-group-pill');
+    const casesAfterOverview = await count('.uc-case');
+    t.check('Collapse groups collapses multi-item color groups into .uc-group-pill elements',
+      (await t.ev(`document.getElementById('btn-collapse-groups').getAttribute('aria-checked')`)) === 'true'
+      && pillsAfterOverview >= 6 && casesAfterOverview < totalCases,
+      `pills=${pillsAfterOverview} cases=${casesAfterOverview}/${totalCases}`);
+
+    await t.clickOn('.uc-group-pill');
+    await t.settle();
+    const pillsAfterExpandOne = await count('.uc-group-pill');
+    const casesAfterExpandOne = await count('.uc-case');
+    t.check('clicking a .uc-group-pill expands that feature group',
+      pillsAfterExpandOne === pillsAfterOverview - 1 && casesAfterExpandOne > casesAfterOverview
+      && (await t.ev(`document.getElementById('btn-collapse-groups').getAttribute('aria-checked')`)) === 'false',
+      `pills=${pillsAfterExpandOne} cases=${casesAfterExpandOne}`);
+
+    // Collapse all again then expand all via Collapse groups
+    await t.clickOn('#btn-collapse-groups');
+    await t.leaveDisplay();
+    await t.settle();
+    await t.clickOn('#btn-collapse-groups');
+    await t.leaveDisplay();
+    await t.settle();
+    t.check('toggling Collapse groups off expands all groups back',
+      (await t.ev(`document.getElementById('btn-collapse-groups').getAttribute('aria-checked')`)) === 'false'
+      && (await count('.uc-group-pill')) === 0 && (await count('.uc-case')) === totalCases);
+
+    // 2. Clean lines switch
+    await t.clickOn('#btn-clean-lines');
+    await t.leaveDisplay();
+    const cleanDimmedOpacity = await t.ev(`(() => {
+      const c = document.getElementById('uc-canvas');
+      const l = document.querySelector('.uc-link[data-type="association"]');
+      return { hasCls: c.classList.contains('uc-clean-lines'), op: l ? parseFloat(getComputedStyle(l).opacity) : null, checked: document.getElementById('btn-clean-lines').getAttribute('aria-checked') };
+    })()`);
+    const hovActor = await t.at('.uc-actor[data-node-id="member"]', 0.5, 0.3);
+    await t.mouse('mouseMoved', hovActor.x, hovActor.y);
+    await sleep(120);
+    const cleanHoverOpacity = await t.ev(`(() => {
+      const l = document.querySelector('.uc-link.hl-out[data-type="association"], .uc-link.hl-in[data-type="association"]');
+      return l ? parseFloat(getComputedStyle(l).opacity) : null;
+    })()`);
+    await t.mouse('mouseMoved', 6, 300);
+    await sleep(80);
+    t.check('Clean lines dims resting association lines and brings hovered connections to full contrast',
+      cleanDimmedOpacity.hasCls && cleanDimmedOpacity.checked === 'true' && cleanDimmedOpacity.op < 0.3 && cleanHoverOpacity === 1,
+      `${J(cleanDimmedOpacity)} hover=${cleanHoverOpacity}`);
+    await t.clickOn('#btn-clean-lines');
+    await t.leaveDisplay();
+
+    // 3. Compact switch
+    const sizeBeforeCompact = await t.ev(`(() => { const c = document.getElementById('uc-canvas'); return { w: c.offsetWidth, h: c.offsetHeight }; })()`);
+    await t.clickOn('#btn-compact');
+    await t.leaveDisplay();
+    await t.settle();
+    const compactOn = await t.ev(`(() => ({ checked: document.getElementById('btn-compact').getAttribute('aria-checked'), w: document.getElementById('uc-canvas').offsetWidth, h: document.getElementById('uc-canvas').offsetHeight }))()`);
+    t.check('Compact switch toggles compact layout on a large diagram',
+      compactOn.checked === 'true' && (compactOn.w !== sizeBeforeCompact.w || compactOn.h !== sizeBeforeCompact.h),
+      `${J(sizeBeforeCompact)} -> ${J(compactOn)}`);
+    await t.clickOn('#btn-compact');
+    await t.leaveDisplay();
+    await t.settle();
+
+    // 4. Outline drawer (direct button in bottom dock)
+    await t.clickOn('#btn-outline');
+    await sleep(150);
+    const outlineOpenInfo = await t.ev(`(() => {
+      const o = document.getElementById('uc-outline');
+      const r = o.getBoundingClientRect();
+      const fb = document.getElementById('uc-filter-bar').getBoundingClientRect();
+      const dock = document.querySelector('.dock-area .toolbar-center').getBoundingClientRect();
+      const overlaps = (a, b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+      return {
+        hidden: o.hidden,
+        checked: document.getElementById('btn-outline').getAttribute('aria-checked'),
+        featSelected: o.querySelector('[data-outline-mode="feature"]').getAttribute('aria-selected'),
+        groups: o.querySelectorAll('.uc-outline-group').length,
+        toggles: o.querySelectorAll('.uc-outline-group-toggle').length,
+        hitsFilter: overlaps(r, fb),
+        hitsDock: overlaps(r, dock)
+      };
+    })()`);
+    t.check('Outline drawer opens in By Feature mode without colliding with filter bar or dock',
+      !outlineOpenInfo.hidden && outlineOpenInfo.checked === 'true' && outlineOpenInfo.featSelected === 'true'
+      && outlineOpenInfo.groups >= 6 && outlineOpenInfo.toggles >= 6 && !outlineOpenInfo.hitsFilter && !outlineOpenInfo.hitsDock,
+      J(outlineOpenInfo));
+
+    // Collapse a group from inside the outline, switch to By Actor, then jump to a hidden case in that group
+    await t.clickOn('#uc-outline .uc-outline-group-toggle[data-group-key="portal::1"]');
+    await t.settle();
+    const collapsedViaOutline = (await count('.uc-group-pill')) === 1 && !(await present('.uc-case[data-node-id="search_catalogue"]'));
+    await t.clickOn('#uc-outline [data-outline-mode="actor"]');
+    await sleep(100);
+    const actorModeInfo = await t.ev(`(() => ({
+      actorSelected: document.querySelector('#uc-outline [data-outline-mode="actor"]').getAttribute('aria-selected'),
+      actors: document.querySelectorAll('#uc-outline .uc-outline-actor-btn').length,
+      hasSearchLink: !!document.querySelector('#uc-outline .uc-outline-item[data-jump-id="search_catalogue"]')
+    }))()`);
+    const stageBeforeJump = await t.ev(`document.getElementById('stage').style.transform`);
+    await t.ev(`document.querySelector('#uc-outline .uc-outline-item[data-jump-id="search_catalogue"]').scrollIntoView({ block: 'center' })`);
+    await t.clickOn('#uc-outline .uc-outline-item[data-jump-id="search_catalogue"]');
+    await t.settle();
+    const stageAfterJump = await t.ev(`document.getElementById('stage').style.transform`);
+    t.check('Outline switches to By Actor and clicking a hidden use case expands its group, selects it, and centers viewport',
+      collapsedViaOutline && actorModeInfo.actorSelected === 'true' && actorModeInfo.actors === 10 && actorModeInfo.hasSearchLink
+      && (await count('.uc-group-pill')) === 0 && (await selectedIds()) === 'search_catalogue' && stageAfterJump !== stageBeforeJump,
+      `${collapsedViaOutline} ${J(actorModeInfo)} sel=${await selectedIds()}`);
+
+    await t.press('Escape');
+    await sleep(120);
+    t.check('Escape closes the outline drawer',
+      (await t.ev(`document.getElementById('uc-outline').hidden === true`))
+      && (await t.ev(`document.getElementById('btn-outline').getAttribute('aria-checked')`)) === 'false');
+  });
+
   t.check('no errors in the whole run', t.errors.length === 0, t.errors.join(' | '));
 } catch (err) {
   console.error('[ERROR]', err.stack || err.message);
