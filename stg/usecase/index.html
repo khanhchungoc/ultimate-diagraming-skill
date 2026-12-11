@@ -148,6 +148,13 @@
   </div>
   </div>
 
+  <!-- Floating filter bar for large diagrams or multi-group colour keys (renderFilterBar in usecase.js) -->
+  <div id="uc-filter-bar" class="uc-filter-bar" role="region" aria-label="Filter diagram" data-overlay-top data-export-skip hidden>
+    <div class="uc-filter-pills" role="group" aria-label="Filter by feature area"></div>
+    <select class="uc-filter-actor" aria-label="Filter by actor"></select>
+    <button type="button" class="uc-filter-isolate" aria-pressed="false" hidden>Isolate</button>
+    <button type="button" class="uc-filter-clear" aria-label="Clear filter" hidden>Clear</button>
+  </div>
 
 
   <!-- Viewport for Pan and Zoom -->
