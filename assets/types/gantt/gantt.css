@@ -14,85 +14,193 @@
       display: none;
     }
 
-    /* --- Hover-expanding timeline zoom preset selector (inside .toolbar-zoom) --- */
+    /* --- Zoom stepper & grid popover (inside .toolbar-zoom) --- */
     .gantt-zoom-pills {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+    }
+    .gantt-zoom-stepper {
       display: inline-flex;
       align-items: center;
       gap: var(--space-2);
-      padding: var(--space-2);
-      border-radius: var(--radius-lg);
-      background: var(--bg-page);
-      border: 1px solid var(--border-color);
     }
-    .gantt-zoom-pill {
-      min-height: 28px;
-      padding: var(--space-4) var(--space-8);
-      border: 0;
-      border-radius: var(--radius-md);
+    .gantt-zoom-step {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 28px;
+      height: 28px;
+      padding: 0;
+      border: 1px solid transparent;
+      border-radius: var(--radius-inner);
       background: transparent;
-      color: var(--text-muted);
+      color: var(--text-soft);
+      font-family: var(--font-ui);
+      font-size: var(--text-rem-lg);
+      font-weight: var(--weight-semibold);
+      line-height: var(--leading-none);
+      cursor: pointer;
+      transition: background-color var(--dur-micro) var(--curve-out), color var(--dur-micro) var(--curve-out), border-color var(--dur-micro) var(--curve-out), transform var(--dur-micro) var(--curve-spring-tactile);
+    }
+    .gantt-zoom-step:hover:not(:disabled) {
+      background: var(--bg-hover);
+      border-color: var(--border-dark);
+      color: var(--text-main);
+    }
+    .gantt-zoom-step:active:not(:disabled) {
+      transform: scale(0.94);
+    }
+    .gantt-zoom-step:disabled {
+      opacity: 0.35;
+      cursor: not-allowed;
+    }
+    .gantt-zoom-step:focus-visible {
+      outline: 2px solid var(--focus-ring);
+      outline-offset: 1px;
+    }
+    .gantt-zoom-trigger {
+      display: inline-flex;
+      align-items: center;
+      gap: var(--space-4);
+      height: 28px;
+      padding: 0 var(--space-8);
+      border: 1px solid transparent;
+      border-radius: var(--radius-inner);
+      background: transparent;
+      color: var(--text-main);
       font-family: var(--font-ui);
       font-size: var(--text-rem-md);
       font-weight: var(--weight-semibold);
       line-height: var(--leading-none);
       white-space: nowrap;
       cursor: pointer;
-      transition: background-color var(--dur-micro) var(--curve-out), color var(--dur-micro) var(--curve-out), box-shadow var(--dur-micro) var(--curve-out);
+      transition: background-color var(--dur-micro) var(--curve-out), border-color var(--dur-micro) var(--curve-out), color var(--dur-micro) var(--curve-out), transform var(--dur-micro) var(--curve-spring-tactile);
+    }
+    .gantt-zoom-trigger:hover,
+    .gantt-zoom-trigger[aria-expanded="true"] {
+      background: var(--bg-hover);
+      border-color: var(--border-dark);
+    }
+    .gantt-zoom-trigger:active {
+      transform: scale(0.97);
+    }
+    .gantt-zoom-trigger:focus-visible {
+      outline: 2px solid var(--focus-ring);
+      outline-offset: 1px;
+    }
+    .gantt-zoom-current {
+      min-width: 56px;
+      text-align: center;
+    }
+    .gantt-zoom-caret {
+      flex: none;
+      opacity: 0.65;
+      transition: transform var(--dur-fast) var(--curve-spring-settle), opacity var(--dur-micro) var(--curve-out);
+    }
+    .gantt-zoom-trigger[aria-expanded="true"] .gantt-zoom-caret {
+      transform: rotate(180deg);
+      opacity: 1;
+    }
+    .gantt-zoom-pop {
+      position: absolute;
+      left: 0;
+      bottom: calc(100% + 8px);
+      z-index: 120;
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-8);
+      min-width: 212px;
+      padding: var(--space-8);
+      background: var(--bg-panel);
+      border: 1px solid var(--border-color);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow-lg);
+      box-sizing: border-box;
+      opacity: 0;
+      transform: translateY(6px) scale(0.96);
+      transform-origin: bottom left;
+      pointer-events: none;
+      transition: opacity var(--dur-fast) var(--curve-out), transform var(--dur-fast) var(--curve-spring-settle);
+    }
+    .gantt-zoom-pop[hidden] {
+      display: none;
+    }
+    .gantt-zoom-pop.is-open {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+      pointer-events: auto;
+    }
+    @starting-style {
+      .gantt-zoom-pop.is-open {
+        opacity: 0;
+        transform: translateY(6px) scale(0.96);
+      }
+    }
+    .gantt-zoom-group {
+      display: grid;
+      gap: var(--space-4);
+    }
+    .gantt-zoom-group-short {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+    .gantt-zoom-group-months {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+    .gantt-zoom-section-label {
+      padding: var(--space-8) var(--space-2) 0;
+      border-top: 1px solid var(--border-color);
+      font-family: var(--font-ui);
+      font-size: var(--text-rem-xs);
+      font-weight: var(--t-overline-weight);
+      letter-spacing: var(--tracking-caps);
+      text-transform: uppercase;
+      color: var(--text-muted);
+    }
+    .gantt-zoom-pill {
+      min-height: 28px;
+      padding: var(--space-4) var(--space-8);
+      border: 1px solid transparent;
+      border-radius: var(--radius-md);
+      background: var(--bg-page);
+      color: var(--text-muted);
+      font-family: var(--font-ui);
+      font-size: var(--text-rem-md);
+      font-weight: var(--weight-semibold);
+      line-height: var(--leading-none);
+      text-align: center;
+      white-space: nowrap;
+      cursor: pointer;
+      transition: background-color var(--dur-micro) var(--curve-out), color var(--dur-micro) var(--curve-out), border-color var(--dur-micro) var(--curve-out), box-shadow var(--dur-micro) var(--curve-out), transform var(--dur-micro) var(--curve-spring-tactile);
     }
     .gantt-zoom-pill:hover {
       background: var(--bg-hover);
       color: var(--text-main);
+      border-color: var(--border-dark);
+    }
+    .gantt-zoom-pill:active {
+      transform: scale(0.94);
     }
     .gantt-zoom-pill.is-active,
     .gantt-zoom-pill[aria-pressed="true"],
     .gantt-zoom-pill[data-active="true"] {
-      background: var(--bg-panel);
-      color: var(--text-main);
-      border: 1px solid var(--border-dark);
+      background: color-mix(in srgb, var(--primary) 12%, var(--bg-panel));
+      color: var(--primary);
+      border-color: var(--primary-ring);
       font-weight: var(--weight-semibold);
     }
     .gantt-zoom-pill:focus-visible {
       outline: 2px solid var(--focus-ring);
       outline-offset: 1px;
     }
-    .toolbar-zoom .gantt-zoom-pills {
-      gap: 0;
-      padding: 0;
-      border: 0;
-      background: transparent;
-    }
-    .toolbar-zoom .gantt-zoom-pill {
-      max-width: 0;
-      padding: 0;
-      margin: 0;
-      opacity: 0;
-      overflow: hidden;
-      border: 0;
-      pointer-events: none;
-      transition:
-        max-width 180ms var(--curve-out),
-        padding 180ms var(--curve-out),
-        margin 180ms var(--curve-out),
-        opacity 180ms var(--curve-out),
-        background-color var(--dur-micro) var(--curve-out),
-        color var(--dur-micro) var(--curve-out);
-    }
-    .toolbar-zoom .gantt-zoom-pill.is-active {
-      max-width: 96px;
-      padding: var(--space-4) var(--space-8);
-      opacity: 1;
-      pointer-events: auto;
-    }
-    .toolbar-zoom .gantt-zoom-pills:hover,
-    .toolbar-zoom .gantt-zoom-pills:focus-within {
-      gap: var(--space-2);
-    }
-    .toolbar-zoom .gantt-zoom-pills:hover .gantt-zoom-pill,
-    .toolbar-zoom .gantt-zoom-pills:focus-within .gantt-zoom-pill {
-      max-width: 96px;
-      padding: var(--space-4) var(--space-8);
-      opacity: 1;
-      pointer-events: auto;
+    @media (pointer: coarse) {
+      .gantt-zoom-step {
+        width: 36px;
+        height: 36px;
+      }
+      .gantt-zoom-trigger {
+        height: 36px;
+      }
     }
 
     /* --- Custom split-pane viewport (replaces dotted canvas pan surface) --- */
@@ -233,9 +341,9 @@
       font-weight: var(--t-label-weight);
       line-height: var(--t-label-leading);
       color: var(--text-main);
-      cursor: pointer;
+      cursor: grab;
       user-select: none;
-      transition: background-color var(--dur-micro) var(--curve-out), color var(--dur-micro) var(--curve-out);
+      transition: background-color var(--dur-micro) var(--curve-out), color var(--dur-micro) var(--curve-out), transform var(--dur-micro) var(--curve-spring-tactile), opacity var(--dur-micro) var(--curve-out);
     }
     .gantt-tree-row.is-alt,
     .gantt-row.is-alt {
@@ -253,12 +361,19 @@
     .gantt-tree-row.is-parent,
     .gantt-row.is-parent,
     .gantt-row.is-group {
-      font-weight: var(--weight-bold);
+      font-weight: var(--weight-medium);
       border-bottom-color: var(--border-color);
+    }
+    .gantt-tree-row.is-parent.is-level-collapsed,
+    .gantt-row.is-parent.is-level-collapsed {
+      font-weight: var(--t-label-weight);
     }
     .gantt-tree-row.is-row-dragging,
     .gantt-row.is-row-dragging {
-      opacity: 0.45;
+      cursor: grabbing;
+      opacity: 0.72;
+      transform: scale(0.99);
+      transition: transform var(--dur-micro) var(--curve-spring-tactile), opacity var(--dur-micro) var(--curve-out);
     }
     .gantt-tree-row:focus-visible,
     .gantt-row:focus-visible {
@@ -329,60 +444,42 @@
       box-shadow: var(--shadow-md);
     }
 
-    .gantt-row-grip {
-      position: absolute;
-      left: 0;
-      top: 0;
-      width: 24px;
-      height: 100%;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      color: var(--text-muted);
-      font-size: var(--text-rem-xs);
-      line-height: var(--leading-none);
-      opacity: 0;
-      cursor: grab;
-      transition: opacity var(--dur-micro) var(--curve-out), color var(--dur-micro) var(--curve-out);
-    }
-    .gantt-tree-row:hover .gantt-row-grip,
-    .gantt-tree-row:focus-within .gantt-row-grip,
-    .gantt-row:hover .gantt-row-grip,
-    .gantt-row:focus-within .gantt-row-grip {
-      opacity: 0.75;
-      color: var(--text-soft);
-    }
-    .gantt-row-grip:hover {
-      opacity: 1;
-      color: var(--text-main);
-    }
-    .gantt-row-grip:active {
-      cursor: grabbing;
-    }
-
     .gantt-tree-dot,
     .gantt-row-dot {
       flex: none;
-      width: 6px;
-      height: 6px;
+      width: 8px;
+      height: 8px;
       border: none;
       border-radius: var(--radius-round);
-      background: color-mix(in srgb, var(--sw-line, var(--node-border)) 55%, var(--sw-bg, var(--node-bg)));
+      background: var(--sw-pill-solid, var(--sw-line, var(--node-border)));
+      box-shadow: 0 0 0 var(--ring-hair) var(--dot-edge-soft);
       box-sizing: border-box;
+      transition: transform var(--dur-micro) var(--curve-spring-tactile), box-shadow var(--dur-micro) var(--curve-out);
+    }
+    .gantt-tree-dot.is-task {
+      width: 8px;
+      height: 8px;
     }
     .gantt-tree-dot.is-milestone,
     .gantt-row.is-milestone .gantt-row-dot {
-      width: 6px;
-      height: 6px;
+      width: 8px;
+      height: 8px;
       border: none;
       border-radius: var(--radius-xs);
       transform: rotate(45deg);
     }
     .gantt-tree-dot.is-group {
-      width: 8px;
-      height: 4px;
+      width: 10px;
+      height: 5px;
       border: none;
       border-radius: var(--radius-pill);
+    }
+    .gantt-tree-dot:hover {
+      transform: scale(1.25);
+    }
+    .gantt-tree-dot.is-milestone:hover,
+    .gantt-row.is-milestone .gantt-row-dot:hover {
+      transform: rotate(45deg) scale(1.25);
     }
 
     .gantt-tree-label,
@@ -395,8 +492,12 @@
     }
     .gantt-tree-row.is-parent .gantt-tree-label,
     .gantt-row.is-parent .gantt-row-label {
-      font-weight: var(--weight-bold);
+      font-weight: var(--weight-medium);
       color: var(--text-main);
+    }
+    .gantt-tree-row.is-parent.is-level-collapsed .gantt-tree-label,
+    .gantt-row.is-parent.is-level-collapsed .gantt-row-label {
+      font-weight: var(--t-label-weight);
     }
     .gantt-tree-label.is-editing,
     .gantt-row-label.is-editing {
@@ -746,19 +847,6 @@
       pointer-events: auto;
     }
     .gantt-marker-line.is-hover { border-left-width: 2px; }
-    .gantt-marker-flag-date {
-      display: inline-block;
-      max-width: 0;
-      overflow: hidden;
-      white-space: pre;
-      transition: max-width var(--dur-micro) var(--curve-out);
-    }
-    .gantt-marker-flag:hover .gantt-marker-flag-date,
-    .gantt-marker-flag.is-hover .gantt-marker-flag-date,
-    .gantt-marker-flag.selected .gantt-marker-flag-date { max-width: 12ch; }
-    @media (prefers-reduced-motion: reduce) {
-      .gantt-marker-flag-date { transition: none; }
-    }
     .gantt-marker-line.selected {
       border-left-width: 2px;
       border-left-color: var(--primary);
@@ -766,32 +854,43 @@
 
     .gantt-marker-flag {
       position: absolute;
-      top: 3px;
-      transform: translateX(-50%);
+      top: 2px;
+      transform: translateX(-50%) scale(1);
+      width: 28px;
+      height: 28px;
+      padding: 0;
+      box-sizing: border-box;
+      border-radius: var(--radius-pill);
       display: inline-flex;
       align-items: center;
-      gap: var(--space-4);
-      padding: var(--space-2) var(--space-8);
-      border-radius: var(--radius-pill);
+      justify-content: center;
       background: var(--sw-pill-solid, var(--guide));
       color: var(--sw-on-solid, var(--on-danger));
-      font-family: var(--font-ui);
-      font-size: var(--text-rem-sm);
-      font-weight: var(--weight-semibold);
-      line-height: var(--leading-tight);
-      white-space: nowrap;
+      border: var(--ring-md) solid var(--bg-panel);
       box-shadow: var(--shadow-chip);
       pointer-events: auto;
       cursor: ew-resize;
-      transition: transform var(--dur-micro) var(--curve-out), box-shadow var(--dur-micro) var(--curve-out);
+      transition: transform var(--dur-fast) var(--curve-spring-tactile), box-shadow var(--dur-fast) var(--curve-out);
     }
-    .gantt-marker-flag:hover {
+    .gantt-marker-flag svg {
+      width: 14px;
+      height: 14px;
+      display: block;
+      pointer-events: none;
+    }
+    .gantt-marker-flag:hover,
+    .gantt-marker-flag.is-hover {
+      transform: translateX(-50%) scale(1.14);
       box-shadow: var(--shadow-md);
-      z-index: 8;
+      z-index: 12;
+    }
+    .gantt-marker-flag:active {
+      transform: translateX(-50%) scale(0.95);
     }
     .gantt-marker-flag.selected {
-      box-shadow: var(--shadow-ring);
-      z-index: 9;
+      transform: translateX(-50%) scale(1.1);
+      box-shadow: 0 0 0 var(--ring-md) var(--bg-panel), 0 0 0 var(--space-4) var(--primary), var(--shadow-md);
+      z-index: 12;
     }
 
     /* --- Today line & pill (visually distinct from red/rose milestone banners) --- */
@@ -1278,19 +1377,19 @@
       line-height: var(--leading-normal);
       pointer-events: none;
       opacity: 0;
-      transform: translateY(2px);
-      transition: opacity var(--dur-micro) var(--curve-out), transform var(--dur-micro) var(--curve-out);
+      transform: translateY(4px) scale(0.96);
+      transition: opacity var(--dur-fast) var(--curve-out), transform var(--dur-fast) var(--curve-spring-settle);
     }
     .gantt-hover-tip.is-open {
       opacity: 1;
-      transform: translateY(0);
+      transform: translateY(0) scale(1);
     }
     .gantt-hover-tip-title {
       font-weight: var(--weight-semibold);
       color: var(--text-main);
       display: flex;
       align-items: center;
-      gap: var(--space-6);
+      gap: calc(var(--space-4) + var(--space-2));
     }
     .gantt-hover-tip-dot {
       width: 8px;
@@ -1302,6 +1401,23 @@
     .gantt-hover-tip-meta {
       color: var(--text-muted);
       margin-top: var(--space-2);
+    }
+    .gantt-hover-tip-legend {
+      display: flex;
+      align-items: center;
+      gap: calc(var(--space-4) + var(--space-2));
+      margin-top: var(--space-4);
+      padding-top: var(--space-4);
+      border-top: 1px solid var(--border-color);
+      font-size: var(--t-caption-size, var(--text-xs));
+      color: var(--text-muted);
+    }
+    .gantt-hover-tip-legend-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: var(--radius-round);
+      background: var(--sw-pill-solid, var(--sw-line));
+      flex: none;
     }
 
     /* Row milestone (rotated diamond + non-wrapping label) */
@@ -1585,13 +1701,17 @@
       font-family: var(--font-ui);
       font-size: var(--t-control-size);
       font-weight: var(--weight-semibold);
+      transition: background-color var(--dur-micro) var(--curve-out), border-color var(--dur-micro) var(--curve-out), color var(--dur-micro) var(--curve-out), transform var(--dur-micro) var(--curve-spring-tactile);
     }
     .gantt-legend-btn:hover {
       background: var(--bg-hover);
       border-color: var(--border-dark);
     }
+    .gantt-legend-btn:active {
+      transform: scale(0.97);
+    }
     .gantt-legend-btn[aria-expanded="true"] {
-      background: var(--primary-wash);
+      background: color-mix(in srgb, var(--primary) 10%, var(--bg-panel));
       border-color: var(--primary-ring);
       color: var(--primary);
     }
@@ -1618,6 +1738,10 @@
       white-space: normal;
       overflow: visible;
       box-sizing: border-box;
+      opacity: 0;
+      transform: translateY(6px) scale(0.96);
+      transform-origin: bottom right;
+      transition: opacity var(--dur-fast) var(--curve-out), transform var(--dur-fast) var(--curve-spring-settle);
     }
     /* Invisible hover bridge covering the 8px gap so moving from button into popover never flickers closed */
     #gantt-color-key::after,
@@ -1632,6 +1756,22 @@
     #gantt-color-key[hidden],
     .gantt-color-key[hidden] {
       display: none;
+    }
+    #gantt-color-key:not([hidden]),
+    .gantt-color-key:not([hidden]),
+    #gantt-color-key.is-open,
+    .gantt-color-key.is-open {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+    }
+    @starting-style {
+      #gantt-color-key:not([hidden]),
+      .gantt-color-key:not([hidden]),
+      #gantt-color-key.is-open,
+      .gantt-color-key.is-open {
+        opacity: 0;
+        transform: translateY(6px) scale(0.96);
+      }
     }
     .gantt-color-key .color-key {
       display: flex;
@@ -2249,7 +2389,7 @@
     }
     .gantt-legend-btn.is-filtered {
       color: var(--primary);
-      background: var(--primary-wash);
+      background: color-mix(in srgb, var(--primary) 14%, var(--bg-panel));
       border-color: var(--primary-ring);
     }
 
@@ -2263,8 +2403,6 @@
     body.present .gantt-add-inline,
     body.presentation .gantt-row-add,
     body.present .gantt-row-add,
-    body.presentation .gantt-row-grip,
-    body.present .gantt-row-grip,
     body.presentation .gantt-resize-l,
     body.present .gantt-resize-l,
     body.presentation .gantt-resize-r,
@@ -2277,6 +2415,10 @@
     body.present .gantt-holidays-pop {
       display: none !important;
     }
+    body.presentation .gantt-tree-row,
+    body.present .gantt-tree-row,
+    body.presentation .gantt-row,
+    body.present .gantt-row,
     body.presentation .gantt-bar,
     body.present .gantt-bar,
     body.presentation .gantt-milestone,
@@ -2439,9 +2581,36 @@
       .gantt-mode-switch,
       .gantt-mode-switch *,
       .gantt-holidays-pop,
-      .gantt-holidays-pop * {
+      .gantt-holidays-pop *,
+      .gantt-legend-wrap,
+      .gantt-legend-wrap *,
+      .gantt-hover-tip,
+      .gantt-hover-tip * {
         transition: none !important;
         animation: none !important;
+      }
+      .gantt-zoom-pop,
+      #gantt-color-key,
+      .gantt-color-key,
+      .gantt-hover-tip,
+      .gantt-zoom-step:active:not(:disabled),
+      .gantt-zoom-trigger:active,
+      .gantt-zoom-pill:active,
+      .gantt-legend-btn:active,
+      .gantt-tree-dot:hover,
+      .gantt-tree-row.is-row-dragging,
+      .gantt-row.is-row-dragging {
+        transform: none !important;
+      }
+      .gantt-tree-dot.is-milestone:hover,
+      .gantt-row.is-milestone .gantt-row-dot:hover {
+        transform: rotate(45deg) !important;
+      }
+      .gantt-marker-flag:hover,
+      .gantt-marker-flag.is-hover,
+      .gantt-marker-flag:active,
+      .gantt-marker-flag.selected {
+        transform: translateX(-50%) !important;
       }
     }
     html[data-noanim] .gantt-timeline {
@@ -2456,7 +2625,34 @@
     html[data-noanim] .gantt-mode-switch,
     html[data-noanim] .gantt-mode-switch *,
     html[data-noanim] .gantt-holidays-pop,
-    html[data-noanim] .gantt-holidays-pop * {
+    html[data-noanim] .gantt-holidays-pop *,
+    html[data-noanim] .gantt-legend-wrap,
+    html[data-noanim] .gantt-legend-wrap *,
+    html[data-noanim] .gantt-hover-tip,
+    html[data-noanim] .gantt-hover-tip * {
       transition: none !important;
       animation: none !important;
+    }
+    html[data-noanim] .gantt-zoom-pop,
+    html[data-noanim] #gantt-color-key,
+    html[data-noanim] .gantt-color-key,
+    html[data-noanim] .gantt-hover-tip,
+    html[data-noanim] .gantt-zoom-step:active:not(:disabled),
+    html[data-noanim] .gantt-zoom-trigger:active,
+    html[data-noanim] .gantt-zoom-pill:active,
+    html[data-noanim] .gantt-legend-btn:active,
+    html[data-noanim] .gantt-tree-dot:hover,
+    html[data-noanim] .gantt-tree-row.is-row-dragging,
+    html[data-noanim] .gantt-row.is-row-dragging {
+      transform: none !important;
+    }
+    html[data-noanim] .gantt-tree-dot.is-milestone:hover,
+    html[data-noanim] .gantt-row.is-milestone .gantt-row-dot:hover {
+      transform: rotate(45deg) !important;
+    }
+    html[data-noanim] .gantt-marker-flag:hover,
+    html[data-noanim] .gantt-marker-flag.is-hover,
+    html[data-noanim] .gantt-marker-flag:active,
+    html[data-noanim] .gantt-marker-flag.selected {
+      transform: translateX(-50%) !important;
     }
