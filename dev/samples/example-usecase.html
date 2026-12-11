@@ -2617,6 +2617,7 @@ pointer-events: auto; cursor: move; color: var(--text-main);
 .uc-link.hl:not(.hover, .selected) .edge-line { stroke-width: var(--ring-md); }
 .drag-fade { opacity: 0.12 !important; }
 .uc-link.is-dim:not(.hover, .selected) { opacity: var(--dim-line); }
+#uc-canvas.uc-clean-lines .uc-link[data-type="association"]:not(.hl, .hl-in, .hl-out, .hover, .selected) { opacity: 0.16; }
 .uc-link.is-hidden, .uc-label.is-hidden { display: none; }
 .uc-mk path { stroke: var(--mk, var(--node-border)); stroke-width: var(--ring-thin); fill: none; stroke-linecap: round; stroke-linejoin: round; }
 .uc-mk-solid path { fill: var(--mk, var(--node-border)); }
@@ -2695,7 +2696,34 @@ box-shadow: var(--shadow-sm); transition: border-color var(--dur-micro) var(--cu
 @media (max-width: 720px) { .uc-search { left: 12px; right: 12px; } .uc-search input { width: auto; flex: 1 1 auto; min-width: 0; } }
 .uc-key { position: absolute; left: 0; pointer-events: auto; }
 body.presentation .uc-key { pointer-events: none; }
-.uc-actor:focus-visible, .uc-case:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 3px; }
+.uc-group-pill {
+position: absolute; box-sizing: border-box; z-index: 20; pointer-events: auto; cursor: pointer;
+display: inline-flex; align-items: center; justify-content: center; gap: var(--space-8); padding: 0 var(--space-12);
+border: var(--ring-thin) solid var(--sw-line, var(--node-border)); border-radius: var(--radius-pill);
+background: var(--sw-tint, var(--sw-pill-bg, var(--node-bg))); color: var(--sw-pill-ink, var(--text-main));
+font: inherit; box-shadow: var(--shadow-sm);
+transition: border-color var(--dur-micro) var(--curve-out), box-shadow var(--dur-micro) var(--curve-out),
+opacity 110ms var(--curve-inout), filter 110ms var(--curve-inout),
+transform var(--dur-micro) var(--curve-spring-tactile);
+}
+.uc-group-pill:hover { border-color: var(--primary); box-shadow: var(--shadow-md); }
+.uc-group-pill:active { transform: scale(0.98); }
+.uc-group-pill.hl-in { border-color: var(--edge-in); box-shadow: var(--shadow-glow) var(--edge-in-glow); }
+.uc-group-pill.hl-out { border-color: var(--edge-out); box-shadow: var(--shadow-glow) var(--edge-out-glow); }
+.uc-group-pill.is-dim { opacity: var(--dim); filter: var(--dim-filter); }
+.uc-group-pill-icon {
+display: inline-flex; align-items: center; justify-content: center; flex: none;
+transform: rotate(-90deg); transition: transform var(--dur-micro) var(--curve-out);
+}
+.uc-group-pill:hover .uc-group-pill-icon { transform: rotate(0deg); }
+.uc-group-pill-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--weight-bold); }
+.uc-group-pill-count {
+flex: none; display: inline-flex; align-items: center; justify-content: center;
+min-width: 20px; height: 20px; padding: 0 var(--space-4); box-sizing: border-box;
+border-radius: var(--radius-pill); background: var(--sw-pill-solid, var(--bg-soft)); color: var(--sw-on-solid, var(--text-main));
+font-weight: var(--weight-semibold);
+}
+.uc-actor:focus-visible, .uc-case:focus-visible, .uc-group-pill:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 3px; }
 .uc-subject-title:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
 .uc-label:focus-visible, .uc-link:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 body.uc-touch .edge-hit { stroke-width: 26px; }
@@ -2759,6 +2787,446 @@ transition: border-color var(--dur-micro) var(--curve-out);
 #btn-add-subject svg > .uc-sub-frame { fill: var(--bg-panel); stroke: var(--border-dark); stroke-width: 1px; }
 #btn-add-subject:hover svg > .uc-sub-frame { stroke: var(--node-border); }
 #btn-add-subject svg > .uc-sub-case { fill: var(--node-bg); stroke: var(--node-border); stroke-width: 1px; }
+.uc-filter-bar {
+position: fixed;
+top: calc(66px + env(safe-area-inset-top, 0px));
+left: 50%;
+transform: translateX(-50%);
+z-index: 120;
+display: flex;
+align-items: center;
+gap: var(--space-4);
+max-width: calc(100vw - 40px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px));
+overflow-x: auto;
+scrollbar-width: none;
+padding: var(--dock-pad);
+background: var(--bg-panel);
+border: 1px solid var(--border-color);
+border-radius: var(--radius-3xl);
+box-shadow: var(--shadow-md);
+color: var(--text-main);
+font-family: var(--font-ui);
+font-size: var(--t-control-size);
+transition: top var(--dur-base) var(--curve-out);
+}
+.uc-filter-bar::-webkit-scrollbar { display: none; }
+.uc-filter-bar[hidden],
+.uc-filter-pills[hidden],
+.uc-filter-actor[hidden],
+.uc-filter-isolate[hidden],
+.uc-filter-clear[hidden] { display: none; }
+body.capture .uc-filter-bar { display: none !important; }
+body:has(#search-bar:not([hidden])) .uc-filter-bar {
+top: calc(114px + env(safe-area-inset-top, 0px));
+}
+body.presentation .uc-filter-bar {
+top: calc(16px + env(safe-area-inset-top, 0px));
+max-width: calc(100vw - 260px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px));
+}
+.uc-filter-pills {
+display: flex;
+align-items: center;
+gap: var(--space-2);
+flex: none;
+}
+.uc-filter-pill,
+.uc-filter-isolate,
+.uc-filter-clear {
+flex: none;
+display: inline-flex;
+align-items: center;
+gap: var(--space-4);
+height: var(--ctrl-h);
+padding: 0 var(--space-12);
+box-sizing: border-box;
+border: 1px solid transparent;
+border-radius: var(--radius-inner);
+background: transparent;
+color: var(--text-soft);
+font: inherit;
+font-size: var(--t-control-size);
+font-weight: var(--weight-medium);
+line-height: var(--leading-none);
+white-space: nowrap;
+cursor: pointer;
+transition: background-color var(--dur-micro) var(--curve-out), border-color var(--dur-micro) var(--curve-out), color var(--dur-micro) var(--curve-out), transform var(--dur-micro) var(--curve-spring-tactile);
+}
+.uc-filter-isolate,
+.uc-filter-clear {
+display: inline-flex;
+align-items: center;
+gap: 5px;
+}
+.uc-filter-isolate svg,
+.uc-filter-clear svg {
+flex: none;
+display: block;
+}
+.uc-filter-pill:hover,
+.uc-filter-isolate:hover,
+.uc-filter-clear:hover {
+background: var(--bg-hover);
+border-color: var(--border-dark);
+color: var(--text-main);
+}
+.uc-filter-pill:active,
+.uc-filter-isolate:active,
+.uc-filter-clear:active {
+transform: scale(0.96);
+}
+.uc-filter-pill:focus-visible,
+.uc-filter-actor:focus-visible,
+.uc-filter-isolate:focus-visible,
+.uc-filter-clear:focus-visible {
+outline: 2px solid var(--focus-ring);
+outline-offset: -2px;
+}
+.uc-filter-pill[aria-pressed="true"],
+.uc-filter-isolate[aria-pressed="true"] {
+background: var(--primary-wash);
+border-color: var(--primary-ring);
+color: var(--primary);
+font-weight: var(--weight-semibold);
+}
+.uc-filter-pill[aria-pressed="true"]:hover,
+.uc-filter-isolate[aria-pressed="true"]:hover {
+background: var(--primary-wash);
+border-color: var(--primary);
+color: var(--primary);
+}
+.uc-filter-dot {
+width: 10px;
+height: 10px;
+flex: none;
+border-radius: var(--radius-round);
+background: var(--sw-stripe);
+border: 1px solid var(--dot-edge-soft);
+box-sizing: border-box;
+}
+.uc-filter-actor {
+flex: none;
+height: var(--ctrl-h);
+max-width: 220px;
+padding: 0 var(--space-8);
+box-sizing: border-box;
+border: 1px solid var(--border-color);
+border-radius: var(--radius-inner);
+background: var(--bg-panel);
+color: var(--text-main);
+font: inherit;
+font-size: var(--t-control-size);
+font-weight: var(--weight-medium);
+cursor: pointer;
+transition: background-color var(--dur-micro) var(--curve-out), border-color var(--dur-micro) var(--curve-out);
+}
+.uc-filter-actor:hover {
+background: var(--bg-hover);
+border-color: var(--border-dark);
+}
+.uc-isolated-hide { display: none !important; }
+.uc-outline {
+position: fixed;
+top: calc(120px + env(safe-area-inset-top, 0px));
+bottom: calc(84px + env(safe-area-inset-bottom, 0px));
+left: calc(20px + env(safe-area-inset-left, 0px));
+width: 260px;
+z-index: 118;
+display: flex;
+flex-direction: column;
+overflow: hidden;
+background: var(--bg-panel);
+border: 1px solid var(--border-color);
+border-radius: var(--radius-xl);
+box-shadow: var(--shadow-md);
+color: var(--text-main);
+font-family: var(--font-ui);
+font-size: var(--text-sm);
+transition: top var(--dur-base) var(--curve-out);
+}
+.uc-outline[hidden] { display: none; }
+body.capture .uc-outline { display: none !important; }
+body:has(#search-bar:not([hidden])) .uc-outline {
+top: calc(166px + env(safe-area-inset-top, 0px));
+}
+.uc-outline-head {
+flex: none;
+display: flex;
+align-items: center;
+justify-content: space-between;
+gap: var(--space-4);
+padding: var(--space-8);
+border-bottom: 1px solid var(--border-color);
+}
+.uc-outline-tabs {
+display: flex;
+align-items: center;
+gap: var(--space-2);
+flex: 1 1 auto;
+min-width: 0;
+}
+.uc-outline-tab {
+flex: 1 1 0;
+height: 28px;
+padding: 0 var(--space-8);
+box-sizing: border-box;
+border: 1px solid transparent;
+border-radius: var(--radius-md);
+background: transparent;
+color: var(--text-soft);
+font: inherit;
+font-size: var(--text-xs);
+font-weight: var(--weight-semibold);
+white-space: nowrap;
+cursor: pointer;
+transition: background-color var(--dur-micro) var(--curve-out), border-color var(--dur-micro) var(--curve-out), color var(--dur-micro) var(--curve-out);
+}
+.uc-outline-tab:hover { background: var(--bg-hover); color: var(--text-main); }
+.uc-outline-tab[aria-selected="true"] {
+background: var(--primary-wash);
+border-color: var(--primary-ring);
+color: var(--primary);
+}
+.uc-outline-close {
+flex: none;
+display: inline-flex;
+align-items: center;
+justify-content: center;
+width: 28px;
+height: 28px;
+padding: 0;
+border: none;
+border-radius: var(--radius-md);
+background: transparent;
+color: var(--text-muted);
+cursor: pointer;
+transition: background-color var(--dur-micro) var(--curve-out), color var(--dur-micro) var(--curve-out);
+}
+.uc-outline-close:hover { background: var(--bg-hover); color: var(--text-main); }
+.uc-outline-tab:focus-visible,
+.uc-outline-close:focus-visible,
+.uc-outline-group-toggle:focus-visible,
+.uc-outline-item:focus-visible {
+outline: 2px solid var(--focus-ring);
+outline-offset: -2px;
+}
+.uc-outline-body {
+flex: 1 1 auto;
+min-height: 0;
+overflow-y: auto;
+overscroll-behavior: contain;
+padding: var(--space-8);
+display: flex;
+flex-direction: column;
+gap: var(--space-8);
+}
+.uc-outline-section {
+display: flex;
+flex-direction: column;
+gap: var(--space-4);
+}
+.uc-outline-subject {
+padding: var(--space-2) var(--space-4);
+font-size: var(--text-xs);
+font-weight: var(--weight-bold);
+letter-spacing: var(--tracking-caps);
+text-transform: uppercase;
+color: var(--text-muted);
+overflow: hidden;
+text-overflow: ellipsis;
+white-space: nowrap;
+}
+.uc-outline-group {
+display: flex;
+flex-direction: column;
+gap: var(--space-2);
+}
+.uc-outline-group-head {
+display: flex;
+align-items: center;
+gap: var(--space-4);
+padding: var(--space-4);
+border-radius: var(--radius-md);
+font-size: var(--text-sm);
+font-weight: var(--weight-semibold);
+color: var(--text-main);
+}
+.uc-outline-dot {
+width: 10px;
+height: 10px;
+flex: none;
+border-radius: var(--radius-round);
+background: var(--sw-stripe, var(--border-dark));
+border: 1px solid var(--dot-edge-soft);
+box-sizing: border-box;
+}
+.uc-outline-group-title {
+flex: 1 1 auto;
+min-width: 0;
+overflow: hidden;
+text-overflow: ellipsis;
+white-space: nowrap;
+}
+.uc-outline-count {
+flex: none;
+min-width: 18px;
+padding: 0 var(--space-4);
+box-sizing: border-box;
+border-radius: var(--radius-pill);
+background: var(--bg-soft);
+color: var(--text-soft);
+font-size: var(--text-xs);
+font-weight: var(--weight-medium);
+line-height: var(--line-16);
+text-align: center;
+}
+.uc-outline-group-toggle {
+flex: none;
+display: inline-flex;
+align-items: center;
+justify-content: center;
+width: 22px;
+height: 22px;
+padding: 0;
+border: 1px solid transparent;
+border-radius: var(--radius-sm);
+background: transparent;
+color: var(--text-soft);
+cursor: pointer;
+transition: background-color var(--dur-micro) var(--curve-out), color var(--dur-micro) var(--curve-out);
+}
+.uc-outline-group-toggle:hover { background: var(--bg-hover); color: var(--text-main); }
+.uc-outline-group-toggle svg { display: block; transition: transform var(--dur-base) var(--curve-inout); }
+.uc-outline-group-toggle[aria-expanded="false"] svg { transform: rotate(-90deg); }
+.uc-outline-list {
+display: flex;
+flex-direction: column;
+gap: var(--space-2);
+padding-left: var(--space-12);
+}
+.uc-outline-item {
+display: flex;
+align-items: center;
+justify-content: space-between;
+gap: var(--space-4);
+width: 100%;
+padding: var(--space-4) var(--space-8);
+box-sizing: border-box;
+border: 1px solid transparent;
+border-radius: var(--radius-md);
+background: transparent;
+color: var(--text-soft);
+font: inherit;
+font-size: var(--text-sm);
+line-height: var(--leading-snug);
+text-align: left;
+cursor: pointer;
+transition: background-color var(--dur-micro) var(--curve-out), border-color var(--dur-micro) var(--curve-out), color var(--dur-micro) var(--curve-out);
+}
+.uc-outline-item-name {
+flex: 1 1 auto;
+min-width: 0;
+overflow: hidden;
+text-overflow: ellipsis;
+white-space: nowrap;
+}
+.uc-outline-actor-btn {
+padding-left: var(--space-4);
+font-weight: var(--weight-semibold);
+color: var(--text-main);
+}
+.uc-outline-item:hover { background: var(--bg-hover); color: var(--text-main); }
+.uc-outline-item.is-active {
+background: var(--primary-wash);
+border-color: var(--primary-ring);
+color: var(--primary);
+font-weight: var(--weight-semibold);
+}
+.uc-outline-item.is-group-hidden { opacity: 0.72; }
+.uc-outline-empty {
+padding: var(--space-12);
+text-align: center;
+color: var(--text-muted);
+font-size: var(--text-xs);
+}
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+.uc-filter-bar,
+.uc-outline {
+background: linear-gradient(180deg, var(--glass-top) 0%, var(--glass-bottom) 100%);
+border-color: var(--glass-border);
+backdrop-filter: blur(var(--glass-blur)) saturate(190%);
+-webkit-backdrop-filter: blur(var(--glass-blur)) saturate(190%);
+box-shadow: var(--shadow-glass-md);
+color: var(--text-glass);
+}
+.uc-filter-pill:hover,
+.uc-filter-isolate:hover,
+.uc-filter-clear:hover,
+.uc-outline-tab:hover,
+.uc-outline-close:hover,
+.uc-outline-group-toggle:hover,
+.uc-outline-item:hover {
+background: var(--glass-hover);
+border-color: transparent;
+}
+.uc-filter-actor {
+background: transparent;
+border-color: var(--border-color);
+color: var(--text-glass);
+}
+.uc-filter-actor option {
+background: var(--bg-panel);
+color: var(--text-main);
+}
+.uc-filter-actor:hover {
+background: var(--glass-hover);
+}
+}
+@media (prefers-reduced-transparency: reduce) {
+.uc-filter-bar,
+.uc-outline {
+background: var(--bg-panel);
+border-color: var(--border-dark);
+backdrop-filter: none;
+-webkit-backdrop-filter: none;
+color: var(--text-main);
+}
+.uc-filter-actor { color: var(--text-main); }
+}
+@media (prefers-reduced-motion: reduce) {
+.uc-filter-pill:active,
+.uc-filter-isolate:active,
+.uc-filter-clear:active,
+.uc-group-pill:active { transform: none; }
+.uc-outline-group-toggle svg,
+.uc-group-pill-icon { transition: none; }
+}
+html[data-noanim] .uc-filter-pill:active,
+html[data-noanim] .uc-filter-isolate:active,
+html[data-noanim] .uc-filter-clear:active,
+html[data-noanim] .uc-group-pill:active { transform: none; }
+@media (max-width: 720px) {
+.uc-filter-bar {
+top: calc(60px + env(safe-area-inset-top, 0px));
+max-width: calc(100vw - 24px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px));
+}
+body:has(#search-bar:not([hidden])) .uc-filter-bar {
+top: calc(108px + env(safe-area-inset-top, 0px));
+}
+body.presentation .uc-filter-bar {
+top: calc(56px + env(safe-area-inset-top, 0px));
+max-width: calc(100vw - 24px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px));
+}
+.uc-outline {
+top: calc(114px + env(safe-area-inset-top, 0px));
+bottom: calc(76px + env(safe-area-inset-bottom, 0px));
+left: calc(12px + env(safe-area-inset-left, 0px));
+right: calc(12px + env(safe-area-inset-right, 0px));
+width: auto;
+}
+body:has(#search-bar:not([hidden])) .uc-outline {
+top: calc(160px + env(safe-area-inset-top, 0px));
+}
+}
   </style>
 </head>
 <body>
@@ -2868,6 +3336,18 @@ transition: border-color var(--dur-micro) var(--curve-out);
       <button id="btn-notes" data-display-option class="btn btn-switch" role="switch" title="Show all notes" aria-label="Notes" aria-checked="false">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 5a2 2 0 0 1 2 -2h10a2 2 0 0 1 2 2v14a2 2 0 0 1 -2 2h-10a2 2 0 0 1 -2 -2l0 -14"/><path d="M9 7l6 0"/><path d="M9 11l6 0"/><path d="M9 15l4 0"/></svg><span class="btn-label">Notes</span><span class="btn-count" hidden></span>
       </button>
+      <button id="btn-clean-lines" data-display-option class="btn btn-switch" role="switch" title="Clean lines: dim background association lines until you hover or select an item" aria-label="Clean lines" aria-checked="false">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0"/><path d="M7 12a5 5 0 1 0 10 0a5 5 0 1 0 -10 0"/><path d="M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0"/></svg><span class="btn-label">Clean lines</span>
+      </button>
+      <button id="btn-compact" data-display-option class="btn btn-switch" role="switch" title="Compact: arrange large subjects in a tighter multi-column layout" aria-label="Compact" aria-checked="false">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 5h8"/><path d="M13 9h5"/><path d="M13 15h8"/><path d="M13 19h5"/><path d="M3 5a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v4a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1l0 -4"/><path d="M3 15a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v4a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1l0 -4"/></svg><span class="btn-label">Compact</span>
+      </button>
+      <button id="btn-collapse-groups" data-display-option class="btn btn-switch" role="switch" title="Collapse groups: summarize each colour group into a single expandable pill" aria-label="Collapse groups" aria-checked="false">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 17a2 2 0 0 1 2 -2h2a2 2 0 0 1 2 2v2a2 2 0 0 1 -2 2h-2a2 2 0 0 1 -2 -2l0 -2"/><path d="M15 17a2 2 0 0 1 2 -2h2a2 2 0 0 1 2 2v2a2 2 0 0 1 -2 2h-2a2 2 0 0 1 -2 -2l0 -2"/><path d="M9 5a2 2 0 0 1 2 -2h2a2 2 0 0 1 2 2v2a2 2 0 0 1 -2 2h-2a2 2 0 0 1 -2 -2l0 -2"/><path d="M6 15v-1a2 2 0 0 1 2 -2h8a2 2 0 0 1 2 2v1"/><path d="M12 9l0 3"/></svg><span class="btn-label">Collapse groups</span>
+      </button>
+      <button id="btn-outline" class="btn btn-switch" role="switch" data-dock-group="layout" data-dock-priority="6" title="Outline: browse use cases by feature group or actor" aria-label="Outline" aria-checked="false">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5h-2a2 2 0 0 0 -2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2 -2v-12a2 2 0 0 0 -2 -2h-2"/><path d="M9 5a2 2 0 0 1 2 -2h2a2 2 0 0 1 2 2a2 2 0 0 1 -2 2h-2a2 2 0 0 1 -2 -2"/><path d="M9 12h6"/><path d="M9 16h6"/></svg><span class="btn-label">Outline</span>
+      </button>
       <!-- Auto-Tidy on/off (see AUTO-TIDY in usecase.js): hidden for now, Auto-Tidy is always on (the code stays for when it returns) -->
       <button id="btn-auto-layout" hidden class="btn btn-switch" role="switch" data-dock-group="layout" title="Auto-Tidy is on: the diagram re-arranges itself after adding, deleting or connecting (click to place things by hand)" aria-label="Auto-Tidy" aria-checked="true">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8.1 8.1 0 0 0 -15.5 -2m-.5 -4v4h4"/><path d="M4 13a8.1 8.1 0 0 0 15.5 2m.5 4v-4h-4"/></svg><span class="btn-label">Auto-Tidy</span>
@@ -2898,6 +3378,25 @@ transition: border-color var(--dur-micro) var(--curve-out);
   </div>
   </div>
 
+  <!-- Floating filter bar for large diagrams or multi-group colour keys (renderFilterBar in usecase.js) -->
+  <div id="uc-filter-bar" class="uc-filter-bar" role="region" aria-label="Filter diagram" data-overlay-top data-export-skip hidden>
+    <div class="uc-filter-pills" role="group" aria-label="Filter by feature area"></div>
+    <select class="uc-filter-actor" aria-label="Filter by actor"></select>
+    <button type="button" class="uc-filter-isolate" aria-pressed="false" hidden><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0"/><path d="M7 12a5 5 0 1 0 10 0a5 5 0 1 0 -10 0"/><path d="M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0"/></svg><span>Hide others</span></button>
+    <button type="button" class="uc-filter-clear" aria-label="Clear filter" hidden><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6l-12 12"/><path d="M6 6l12 12"/></svg><span>Clear</span></button>
+  </div>
+
+  <!-- Collapsible outline drawer (By Feature / By Actor) -->
+  <aside id="uc-outline" class="uc-outline" data-export-skip hidden aria-label="Diagram outline">
+    <div class="uc-outline-head">
+      <div class="uc-outline-tabs" role="tablist" aria-label="Outline view">
+        <button type="button" class="uc-outline-tab" role="tab" data-outline-mode="feature" aria-selected="true">By Feature</button>
+        <button type="button" class="uc-outline-tab" role="tab" data-outline-mode="actor" aria-selected="false">By Actor</button>
+      </div>
+      <button type="button" class="uc-outline-close" aria-label="Close outline" title="Close (Esc)"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6l-12 12"/><path d="M6 6l12 12"/></svg></button>
+    </div>
+    <div class="uc-outline-body" role="tabpanel"></div>
+  </aside>
 
 
   <!-- Viewport for Pan and Zoom -->
@@ -7507,27 +8006,124 @@ const actors = data.actors || [], cases = data.useCases || [], links = data.link
 let subjects = data.subjects && data.subjects.length ? data.subjects : null;
 if (subjects) delete data._subjects;
 else subjects = data._subjects = [{ id: '_main', name: data.title || '' }];
-const m = { data, actors, cases, links, subjects, actorBy: {}, caseBy: {}, aIdx: {}, cIdx: {}, sIdx: {}, sz: {} };
+const m = {
+data, actors, cases, links, subjects,
+actorBy: {}, caseBy: {}, pillBy: {}, nodeBy: {}, aIdx: {}, cIdx: {}, nIdx: {}, sIdx: {}, sz: {},
+pills: [], pillOf: {}, lFrom: new Map(), lTo: new Map(), linkHid: new Set(), visLinks: []
+};
 actors.forEach((a, i) => { m.actorBy[a.id] = a; m.aIdx[a.id] = i; });
-cases.forEach((c, i) => { m.caseBy[c.id] = c; m.cIdx[c.id] = i; });
+cases.forEach((c, i) => { m.caseBy[c.id] = c; m.nodeBy[c.id] = c; m.cIdx[c.id] = i; m.nIdx[c.id] = i; });
 subjects.forEach((s, i) => { m.sIdx[s.id] = i; });
 m.si = {};
 cases.forEach((c) => { m.si[c.id] = m.sIdx[c.subject] !== undefined ? m.sIdx[c.subject] : 0; });
-m.subj = subjects.map((s, i) => ({ s, i, collapsed: s.collapsed === true, cases: [] }));
+m.subj = subjects.map((s, i) => ({ s, i, collapsed: s.collapsed === true, cases: [], pills: [], nodes: [] }));
 cases.forEach((c) => m.subj[m.si[c.id]].cases.push(c));
 m.hidden = {};
 cases.forEach((c) => { m.hidden[c.id] = m.subj[m.si[c.id]].collapsed; });
+links.forEach((l) => { delete l._hidden; delete l._effFrom; delete l._effTo; delete l._from; delete l._to; });
+const rawCollapsed = data._collapsedGroups;
+const collapsedSet = rawCollapsed
+? (rawCollapsed instanceof Set ? rawCollapsed : new Set(rawCollapsed))
+: null;
+const prevPillPos = {};
+if (Array.isArray(data._groupPills)) {
+data._groupPills.forEach((p) => {
+if (p && p.id && typeof p.x === 'number' && isFinite(p.x) && typeof p.y === 'number' && isFinite(p.y)) {
+prevPillPos[p.id] = { x: p.x, y: p.y };
+}
+});
+}
+if (collapsedSet && collapsedSet.size > 0) {
+m.subj.forEach((sj) => {
+if (sj.collapsed) return;
+const byColor = new Map();
+sj.cases.forEach((c) => {
+if (m.hidden[c.id] || c.color == null) return;
+const key = sj.s.id + '::' + c.color;
+if (!collapsedSet.has(key)) return;
+if (!byColor.has(c.color)) byColor.set(c.color, []);
+byColor.get(c.color).push(c);
+});
+byColor.forEach((members, color) => {
+if (members.length < 2) return;
+members.forEach((u) => { m.hidden[u.id] = true; });
+const ck = data.colorKey && data.colorKey[color];
+const pid = '__grp__' + sj.s.id + '__' + color;
+const pill = {
+id: pid,
+name: (ck || ('Group ' + String(color).slice(1))) + ' (' + members.length + ')',
+subject: sj.s.id,
+color,
+_isGroupPill: true,
+_groupKey: sj.s.id + '::' + color,
+_memberIds: members.map((u) => u.id),
+_count: members.length
+};
+if (prevPillPos[pid]) { pill.x = prevPillPos[pid].x; pill.y = prevPillPos[pid].y; }
+m.pills.push(pill);
+m.pillBy[pid] = pill;
+m.nodeBy[pid] = pill;
+m.nIdx[pid] = cases.length + m.pills.length - 1;
+m.si[pid] = sj.i;
+m.hidden[pid] = false;
+sj.pills.push(pill);
+members.forEach((u) => { m.pillOf[u.id] = pid; });
+});
+});
+}
+m.subj.forEach((sj) => { sj.nodes = sj.cases.concat(sj.pills); });
+m.caseNodes = cases.concat(m.pills);
+if (m.pills.length > 0) {
+delete data._groupPills;
+data._groupPills = m.pills;
+} else {
+delete data._groupPills;
+Object.defineProperty(data, '_groupPills', { value: [], writable: true, configurable: true, enumerable: false });
+}
 m.links = links.filter((l) => (m.actorBy[l.from] || m.caseBy[l.from]) && (m.actorBy[l.to] || m.caseBy[l.to]));
+const seenRedir = new Set();
+m.links.forEach((l) => {
+const ef = m.pillOf[l.from] || l.from;
+const et = m.pillOf[l.to] || l.to;
+m.lFrom.set(l, ef);
+m.lTo.set(l, et);
+const redir = ef !== l.from || et !== l.to;
+if (ef === et) {
+m.linkHid.add(l);
+l._hidden = true;
+l.points = [];
+return;
+}
+if (redir) {
+l._effFrom = ef;
+l._effTo = et;
+const key = `${l.type}\0${ef}\0${et}`;
+if (seenRedir.has(key)) {
+m.linkHid.add(l);
+l._hidden = true;
+l.points = [];
+return;
+}
+seenRedir.add(key);
+}
+m.visLinks.push({ l, lf: ef, lt: et });
+});
 m.colorRank = {};
 cases.forEach((c) => { if (c.color != null && m.colorRank[c.color] === undefined) m.colorRank[c.color] = Object.keys(m.colorRank).length; });
 m.nbr = {};
 const add = (a, b) => { (m.nbr[a] = m.nbr[a] || []).push(b); (m.nbr[b] = m.nbr[b] || []).push(a); };
 m.links.forEach((l) => {
-if (l.from === l.to) return;
-const fa = !!m.actorBy[l.from], ta = !!m.actorBy[l.to];
-if (l.type === 'association' ? fa !== ta : (!fa && !ta)) add(l.from, l.to);
+if (m.linkHid.has(l)) return;
+const lf = m.lFrom.get(l), lt = m.lTo.get(l);
+if (lf === lt) return;
+const fa = !!m.actorBy[lf], ta = !!m.actorBy[lt];
+if (l.type === 'association' ? fa !== ta : (!fa && !ta)) add(lf, lt);
 });
-cases.forEach((c) => { if (c.parent && c.parent !== c.id && cases.some((x) => x.id === c.parent)) add(c.id, c.parent); });
+cases.forEach((c) => {
+if (!c.parent || c.parent === c.id || !m.caseBy[c.parent]) return;
+const cf = m.pillOf[c.id] || c.id, cp = m.pillOf[c.parent] || c.parent;
+if (cf !== cp && !m.hidden[cf] && !m.hidden[cp]) add(cf, cp);
+});
 ucSides(m);
 return m;
 }
@@ -7564,7 +8160,7 @@ a.h = ucGrid(UC.AVATAR + UC.NAME_GAP + lines.length * UC.TEXT_H + (kind === 'hum
 a._figW = UC.AVATAR; a._figH = UC.AVATAR;
 m.sz[a.id] = { w: a.w, h: a.h, anchor: UC.AVATAR / 2 };
 });
-m.cases.forEach((c) => {
+m.caseNodes.forEach((c) => {
 if (m.hidden[c.id]) {
 c._lines = ucWrap(c.name, UC.CHAR_W, UC.WRAP); c._compH = 0; c._hidden = true; c.w = 0; c.h = 0;
 m.sz[c.id] = { w: 0, h: 0, anchor: 0 };
@@ -7587,27 +8183,31 @@ m.sz[c.id] = { w: c.w, h: c.h, anchor: c.h / 2, r: c._r };
 }
 function ucRanks(m) {
 m.rank = {};
-m.cases.forEach((c) => { m.rank[c.id] = 0; });
-const same = (a, b) => m.si[a] === m.si[b] && !m.hidden[a] && m.caseBy[a] && m.caseBy[b];
+m.caseNodes.forEach((c) => { m.rank[c.id] = 0; });
+const same = (a, b) => m.si[a] === m.si[b] && !m.hidden[a] && !m.hidden[b] && m.nodeBy[a] && m.nodeBy[b];
 const cons = [];
 m.links.forEach((l) => {
-if (!m.caseBy[l.from] || !m.caseBy[l.to] || !same(l.from, l.to) || l.from === l.to) return;
-if (l.type === 'include') cons.push([l.from, l.to, 1]);
-else if (l.type === 'extend') cons.push([l.to, l.from, 1]);
+if (m.linkHid.has(l)) return;
+const lf = m.lFrom.get(l), lt = m.lTo.get(l);
+if (!m.nodeBy[lf] || !m.nodeBy[lt] || !same(lf, lt) || lf === lt) return;
+if (l.type === 'include' && !m.pillBy[lt]) cons.push([lf, lt, 1]);
+else if (l.type === 'extend' && !m.pillBy[lf]) cons.push([lt, lf, 1]);
 });
 m.cases.forEach((c) => { if (c.parent && m.caseBy[c.parent] && same(c.id, c.parent)) cons.push([c.parent, c.id, 1]); });
-const n = m.cases.length;
+const n = m.caseNodes.length;
 for (let pass = 0, ch = true; ch && pass < n + 2; pass++) {
 ch = false;
 cons.forEach(([lo, hi, d]) => { if (m.rank[hi] < m.rank[lo] + d) { m.rank[hi] = m.rank[lo] + d; ch = true; } });
 }
 const succ = {}, grouped = {};
 cons.forEach(([lo, , d]) => { if (d === 1) succ[lo] = true; });
-m.cases.forEach((c) => { if (c.parent && m.caseBy[c.parent]) { grouped[c.id] = true; grouped[c.parent] = true; } });
+m.cases.forEach((c) => { if (c.parent && m.caseBy[c.parent] && !m.hidden[c.id] && !m.hidden[c.parent]) { grouped[c.id] = true; grouped[c.parent] = true; } });
 m.subj.forEach((sj) => {
 if (sj.collapsed) return;
 const movable = [], rest = [];
-sj.cases.forEach((c) => {
+sj.nodes.forEach((c) => {
+if (m.hidden[c.id]) return;
+if (m.pillBy[c.id]) { rest.push(c); return; }
 const act = (m.nbr[c.id] || []).filter((id) => m.actorBy[id]);
 (act.length && act.every((id) => m.side[id] === 'right') && !succ[c.id] && !grouped[c.id] ? movable : rest).push(c);
 });
@@ -7616,6 +8216,35 @@ const maxR = rest.length ? Math.max(...rest.map((c) => m.rank[c.id])) : -1;
 const target = rest.length ? Math.max(maxR, 1) : 0;
 movable.forEach((c) => { m.rank[c.id] = Math.max(m.rank[c.id], target); });
 });
+if (m.data._compact === true) {
+m.subj.forEach((sj) => {
+if (sj.collapsed) return;
+const r0 = sj.nodes.filter((c) => !m.hidden[c.id] && m.rank[c.id] === 0);
+if (r0.length <= 12) return;
+sj.nodes.forEach((c) => { if (!m.hidden[c.id] && m.rank[c.id] >= 1) m.rank[c.id] += 1; });
+const colored = r0.some((c) => c.color != null);
+const ordered = colored
+? r0.slice().sort((a, b) => {
+const ca = a.color != null && m.colorRank[a.color] !== undefined ? m.colorRank[a.color] : 99;
+const cb = b.color != null && m.colorRank[b.color] !== undefined ? m.colorRank[b.color] : 99;
+return ca - cb || m.nIdx[a.id] - m.nIdx[b.id];
+})
+: r0;
+const len = ordered.length, mid = len / 2;
+let split = Math.ceil(mid);
+if (colored) {
+let bestB = -1, bestDist = Infinity;
+for (let i = 1; i < len; i++) {
+if (ordered[i - 1].color !== ordered[i].color) {
+const dist = Math.abs(i - mid);
+if (dist < bestDist) { bestDist = dist; bestB = i; }
+}
+}
+if (bestB > 0 && bestB >= Math.floor(len * 0.2) && bestB <= Math.ceil(len * 0.8)) split = bestB;
+}
+for (let i = split; i < len; i++) m.rank[ordered[i].id] = 1;
+});
+}
 }
 function ucUnits(m) {
 m.unit = {};
@@ -7642,7 +8271,7 @@ list.forEach((x) => { if (!(x.parent && by[x.parent] && valid(x, by[x.parent])))
 list.forEach((x) => { if (!seen[x.id]) make(x); });
 };
 build(m.actors, m.actorBy, UC.ACTOR_CHILD_GAP, true, (x, p) => m.side[x.id] === m.side[p.id]);
-build(m.cases, m.caseBy, UC.CHILD_GAP, false, (x, p) => m.si[x.id] === m.si[p.id] && !m.hidden[x.id] && m.rank[x.id] === m.rank[p.id]);
+build(m.caseNodes, m.nodeBy, UC.CHILD_GAP, false, (x, p) => m.si[x.id] === m.si[p.id] && !m.hidden[x.id] && !m.hidden[p.id] && m.rank[x.id] === m.rank[p.id]);
 }
 function ucColumns(m) {
 const lab = (l) => ucLabelLines(l).w;
@@ -7652,7 +8281,7 @@ m.actors.forEach((a) => { if (m.side[a.id] === 'left') leftW = Math.max(leftW, a
 m.leftW = leftW; m.rightW = rightW;
 m.subj.forEach((sj) => {
 const ranks = {};
-sj.cases.forEach((c) => { if (!m.hidden[c.id]) (ranks[m.rank[c.id]] = ranks[m.rank[c.id]] || []).push(c); });
+sj.nodes.forEach((c) => { if (!m.hidden[c.id]) (ranks[m.rank[c.id]] = ranks[m.rank[c.id]] || []).push(c); });
 sj.ranks = Object.keys(ranks).map(Number).sort((a, b) => a - b);
 sj.rankCases = ranks;
 sj.colW = sj.ranks.map((r) => Math.max(...ranks[r].map((c) => c.w)));
@@ -7661,12 +8290,14 @@ if (k === sj.ranks.length - 1) return 0;
 let lw = 0, nl = 0;
 const meet = {};
 m.links.forEach((l) => {
-if ((l.type !== 'include' && l.type !== 'extend') || !m.caseBy[l.from] || !m.caseBy[l.to]) return;
-const rf = m.rank[l.from], rt = m.rank[l.to];
-if (m.si[l.from] !== sj.i || m.si[l.to] !== sj.i) return;
+if (m.linkHid.has(l)) return;
+const lf = m.lFrom.get(l), lt = m.lTo.get(l);
+if ((l.type !== 'include' && l.type !== 'extend') || !m.nodeBy[lf] || !m.nodeBy[lt]) return;
+const rf = m.rank[lf], rt = m.rank[lt];
+if (m.si[lf] !== sj.i || m.si[lt] !== sj.i) return;
 if (Math.min(rf, rt) === r && Math.max(rf, rt) === sj.ranks[k + 1]) {
 lw = Math.max(lw, lab(l)); nl++;
-[l.from, l.to].forEach((id) => { (meet[id] = meet[id] || []).push(lab(l)); });
+[lf, lt].forEach((id) => { (meet[id] = meet[id] || []).push(lab(l)); });
 }
 });
 const along = Math.max(0, ...Object.values(meet).filter((ws) => ws.length > 1).map((ws) => ws.reduce((a, b) => a + b, 0) + UC.LABEL_GAP * (ws.length + 1)));
@@ -7674,7 +8305,9 @@ return Math.max(Math.min(UC.GAP_MAX, Math.max(UC.GAP_MIN, lw ? lw + 16 + UC.GAP_
 });
 let labH = 0;
 m.links.forEach((l) => {
-if ((l.type !== 'include' && l.type !== 'extend') || !m.caseBy[l.from] || !m.caseBy[l.to] || m.si[l.from] !== sj.i || m.si[l.to] !== sj.i) return;
+if (m.linkHid.has(l)) return;
+const lf = m.lFrom.get(l), lt = m.lTo.get(l);
+if ((l.type !== 'include' && l.type !== 'extend') || !m.nodeBy[lf] || !m.nodeBy[lt] || m.si[lf] !== sj.i || m.si[lt] !== sj.i) return;
 const t = ucLabelLines(l);
 if (t.h > UC.LABEL_H || t.w > UC.WRAP) labH = Math.max(labH, t.h);
 });
@@ -7700,7 +8333,7 @@ m.R = m.L + m.W;
 m.actors.forEach((a) => {
 a.x = m.side[a.id] === 'left' ? UC.MARGIN + Math.floor((leftW - a.w) / 2) : m.R + UC.ACTOR_GAP + Math.floor((rightW - a.w) / 2);
 });
-m.cases.forEach((c) => {
+m.caseNodes.forEach((c) => {
 if (m.hidden[c.id]) { c.x = m.L; return; }
 const col = m.colX[m.si[c.id]][m.rank[c.id]];
 c.x = col.x + Math.floor((col.w - c.w) / 2);
@@ -7723,7 +8356,7 @@ const human = a.kind !== 'system' && a.kind !== 'time';
 const fw = a._figW, fh = a._figH;
 return { kind: 'actor', id, cx: a.x + a.w / 2, cy: a.y + m.sz[id].anchor, box: { x: a.x + (a.w - fw) / 2, y: a.y, w: fw, h: fh }, whole: { x: a.x, y: a.y, w: a.w, h: a.h }, human };
 }
-const c = m.caseBy[id];
+const c = m.nodeBy[id];
 if (!c) return null;
 if (m.hidden[id]) {
 const b = m.bars[m.si[id]];
@@ -7735,9 +8368,17 @@ function ucClip(it, tx, ty, whole) {
 const dx = tx - it.cx, dy = ty - it.cy;
 if (!dx && !dy) return [it.cx, it.cy];
 if (it.kind === 'case') {
-const c = ucCore(it), L = Math.hypot(dx, dy), ux = dx / L, uy = dy / L;
+const r = Math.min(it.r || Math.min(it.a, it.b), it.a, it.b), hx = it.a - r, hy = it.b - r;
+const cx0 = it.cx - hx, cy0 = it.cy - hy, cx1 = it.cx + hx, cy1 = it.cy + hy, r2 = r * r;
+const L = Math.hypot(dx, dy), ux = dx / L, uy = dy / L;
 let lo = 0, hi = it.a + it.b;
-for (let k = 0; k < 30; k++) { const mid = (lo + hi) / 2; if (ucPtCore([it.cx + ux * mid, it.cy + uy * mid], c) < c.r) lo = mid; else hi = mid; }
+for (let k = 0; k < 30; k++) {
+const mid = (lo + hi) * 0.5;
+const px = it.cx + ux * mid, py = it.cy + uy * mid;
+const ddx = px < cx0 ? cx0 - px : (px > cx1 ? px - cx1 : 0);
+const ddy = py < cy0 ? cy0 - py : (py > cy1 ? py - cy1 : 0);
+if (ddx * ddx + ddy * ddy < r2) lo = mid; else hi = mid;
+}
 return [it.cx + ux * lo, it.cy + uy * lo];
 }
 if (it.kind === 'actor' && !whole) {
@@ -7752,8 +8393,9 @@ if (!(t >= 0) || t === Infinity) t = 0;
 return [it.cx + dx * t, it.cy + dy * t];
 }
 function ucCore(e) {
+if (e._core) return e._core;
 const r = Math.min(e.r || Math.min(e.a, e.b), e.a, e.b), hx = e.a - r, hy = e.b - r;
-return { r, x0: e.cx - hx, y0: e.cy - hy, x1: e.cx + hx, y1: e.cy + hy };
+return (e._core = { r, x0: e.cx - hx, y0: e.cy - hy, x1: e.cx + hx, y1: e.cy + hy, ex0: e.cx - e.a, ey0: e.cy - e.b, ex1: e.cx + e.a, ey1: e.cy + e.b });
 }
 function ucPtSeg(p, a, b) {
 const dx = b[0] - a[0], dy = b[1] - a[1], d2 = dx * dx + dy * dy;
@@ -7768,21 +8410,80 @@ function ucPtCore(p, c) {
 const dx = Math.max(c.x0 - p[0], 0, p[0] - c.x1), dy = Math.max(c.y0 - p[1], 0, p[1] - c.y1);
 return Math.hypot(dx, dy);
 }
-function ucSegCore(p, q, c) {
-if (ucPtCore(p, c) === 0 || ucPtCore(q, c) === 0) return 0;
-const k = [[c.x0, c.y0], [c.x1, c.y0], [c.x1, c.y1], [c.x0, c.y1]];
-return Math.min(...k.map((v, i) => ucSegSeg(p, q, v, k[(i + 1) % 4])));
+function ucSegCoreHitXY(px, py, qx, qy, c, inflate) {
+const sx0 = px < qx ? px : qx, sx1 = px > qx ? px : qx;
+if (sx1 <= c.ex0 - inflate || sx0 >= c.ex1 + inflate) return false;
+const sy0 = py < qy ? py : qy, sy1 = py > qy ? py : qy;
+if (sy1 <= c.ey0 - inflate || sy0 >= c.ey1 + inflate) return false;
+const cx0 = c.x0, cy0 = c.y0, cx1 = c.x1, cy1 = c.y1;
+const thresh = c.r + inflate, thresh2 = thresh * thresh;
+if ((px >= cx0 && px <= cx1 && py >= cy0 && py <= cy1) ||
+(qx >= cx0 && qx <= cx1 && qy >= cy0 && qy <= cy1)) return 0 < thresh;
+const dx = qx - px, dy = qy - py;
+let t0 = 0, t1 = 1, hit = true;
+if (dx === 0) { if (px < cx0 || px > cx1) hit = false; }
+else {
+const inv = 1 / dx;
+let a = (cx0 - px) * inv, b = (cx1 - px) * inv;
+if (a > b) { const tmp = a; a = b; b = tmp; }
+if (a > t0) t0 = a; if (b < t1) t1 = b;
+if (t0 > t1) hit = false;
+}
+if (hit) {
+if (dy === 0) { if (py < cy0 || py > cy1) hit = false; }
+else {
+const inv = 1 / dy;
+let a = (cy0 - py) * inv, b = (cy1 - py) * inv;
+if (a > b) { const tmp = a; a = b; b = tmp; }
+if (a > t0) t0 = a; if (b < t1) t1 = b;
+if (t0 > t1) hit = false;
+}
+if (hit) return 0 < thresh;
+}
+let ex = px < cx0 ? cx0 - px : (px > cx1 ? px - cx1 : 0);
+let ey = py < cy0 ? cy0 - py : (py > cy1 ? py - cy1 : 0);
+if (ex * ex + ey * ey < thresh2 && Math.hypot(ex, ey) < thresh) return true;
+ex = qx < cx0 ? cx0 - qx : (qx > cx1 ? qx - cx1 : 0);
+ey = qy < cy0 ? cy0 - qy : (qy > cy1 ? qy - cy1 : 0);
+if (ex * ex + ey * ey < thresh2 && Math.hypot(ex, ey) < thresh) return true;
+const d2 = dx * dx + dy * dy;
+const checkCorner = (ax, ay) => {
+let t = d2 ? ((ax - px) * dx + (ay - py) * dy) / d2 : 0;
+if (t < 0) t = 0; else if (t > 1) t = 1;
+const u = ax - px - t * dx, v = ay - py - t * dy;
+return u * u + v * v < thresh2 && Math.hypot(u, v) < thresh;
+};
+return checkCorner(cx0, cy0) || checkCorner(cx1, cy0) || checkCorner(cx1, cy1) || checkCorner(cx0, cy1);
 }
 function ucSegEllipse(p, q, e, inflate) {
-const c = ucCore(e);
-return ucSegCore(p, q, c) < c.r + inflate;
+return ucSegCoreHitXY(p[0], p[1], q[0], q[1], ucCore(e), inflate);
+}
+function ucSegRectXY(px, py, qx, qy, rx0, ry0, rx1, ry1) {
+if ((px <= rx0 && qx <= rx0) || (px >= rx1 && qx >= rx1) || (py <= ry0 && qy <= ry0) || (py >= ry1 && qy >= ry1)) return false;
+let t0 = 0, t1 = 1;
+const dx = qx - px, dy = qy - py;
+if (dx === 0) { if (px <= rx0 || px >= rx1) return false; }
+else {
+const inv = 1 / dx;
+let tx0 = (rx0 - px) * inv, tx1 = (rx1 - px) * inv;
+if (tx0 > tx1) { const tmp = tx0; tx0 = tx1; tx1 = tmp; }
+if (tx0 > t0) t0 = tx0;
+if (tx1 < t1) t1 = tx1;
+if (t0 >= t1) return false;
+}
+if (dy === 0) { if (py <= ry0 || py >= ry1) return false; }
+else {
+const inv = 1 / dy;
+let ty0 = (ry0 - py) * inv, ty1 = (ry1 - py) * inv;
+if (ty0 > ty1) { const tmp = ty0; ty0 = ty1; ty1 = tmp; }
+if (ty0 > t0) t0 = ty0;
+if (ty1 < t1) t1 = ty1;
+if (t0 >= t1) return false;
+}
+return true;
 }
 function ucSegRect(p, q, r) {
-for (let i = 0; i <= 12; i++) {
-const t = i / 12, x = p[0] + (q[0] - p[0]) * t, y = p[1] + (q[1] - p[1]) * t;
-if (x > r.x && x < r.x + r.w && y > r.y && y < r.y + r.h) return true;
-}
-return false;
+return ucSegRectXY(p[0], p[1], q[0], q[1], r.x, r.y, r.x + r.w, r.y + r.h);
 }
 const ucQuad = (p0, c, p1, t) => [(1 - t) * (1 - t) * p0[0] + 2 * (1 - t) * t * c[0] + t * t * p1[0], (1 - t) * (1 - t) * p0[1] + 2 * (1 - t) * t * c[1] + t * t * p1[1]];
 const ucCubic = (p0, c1, c2, p1, t) => {
@@ -7798,40 +8499,75 @@ function ucPolyline(pts) {
 if (pts.length === 3 || pts.length === 4) { const out = []; for (let i = 0; i <= 20; i++) out.push(ucAt(pts, i / 20)); return out; }
 return pts;
 }
+function ucSegCrossXY(ax, ay, bx, by, cx, cy, dx, dy) {
+const abx = bx - ax, aby = by - ay;
+const d1 = abx * (cy - ay) - aby * (cx - ax);
+const d2 = abx * (dy - ay) - aby * (dx - ax);
+if (!((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0))) return false;
+const cdx = dx - cx, cdy = dy - cy;
+const d3 = cdx * (ay - cy) - cdy * (ax - cx);
+const d4 = cdx * (by - cy) - cdy * (bx - cx);
+return (d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0);
+}
 function ucSegCross(a, b, c, d) {
-const o = (p, q, r) => (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]);
-const d1 = o(a, b, c), d2 = o(a, b, d), d3 = o(c, d, a), d4 = o(c, d, b);
-return ((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0)) && ((d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0));
+return ucSegCrossXY(a[0], a[1], b[0], b[1], c[0], c[1], d[0], d[1]);
 }
 function ucCost(m, pos) {
-const ell = {};
+const ellList = [];
 const nodes = {};
-m.cases.forEach((c) => {
+m.caseNodes.forEach((c) => {
 const z = m.sz[c.id];
 if (m.hidden[c.id]) { nodes[c.id] = { kind: 'bar', cx: pos.barX, cy: pos.y[c.id] }; return; }
-nodes[c.id] = { kind: 'case', cx: pos.x[c.id] + z.w / 2, cy: pos.y[c.id] + z.h / 2, a: z.w / 2, b: z.h / 2, r: z.r };
-ell[c.id] = nodes[c.id];
+const nd = { id: c.id, kind: 'case', cx: pos.x[c.id] + z.w / 2, cy: pos.y[c.id] + z.h / 2, a: z.w / 2, b: z.h / 2, r: z.r };
+nd._core = ucCore(nd);
+nodes[c.id] = nd;
+ellList.push(nd);
 });
 m.actors.forEach((a) => { nodes[a.id] = { kind: 'actor', cx: a.x + a.w / 2, cy: pos.y[a.id] + m.sz[a.id].anchor }; });
 const segs = [];
-m.links.forEach((l) => {
-const A = nodes[l.from], B = nodes[l.to];
-if (!A || !B || l.from === l.to) return;
+for (let i = 0; i < m.visLinks.length; i++) {
+const vl = m.visLinks[i], l = vl.l, lf = vl.lf, lt = vl.lt;
+const A = nodes[lf], B = nodes[lt];
+if (!A || !B || lf === lt) continue;
 const p = A.kind === 'case' ? ucClip(A, B.cx, B.cy) : [A.cx, A.cy];
 const q = B.kind === 'case' ? ucClip(B, A.cx, A.cy) : [B.cx, B.cy];
-segs.push({ p, q, l });
+const px = p[0], py = p[1], qx = q[0], qy = q[1];
+segs.push({
+px, py, qx, qy, l, lf, lt,
+sx0: px < qx ? px : qx, sx1: px > qx ? px : qx,
+sy0: py < qy ? py : qy, sy1: py > qy ? py : qy
 });
+}
 let cross = 0, hits = 0, len = 0;
-const boxes = m.actors.map((a) => ({ id: a.id, x: a.x, y: pos.y[a.id], w: a.w, h: a.h }));
-segs.forEach((s) => {
-len += Math.hypot(s.q[0] - s.p[0], s.q[1] - s.p[1]);
-for (const id in ell) if (id !== s.l.from && id !== s.l.to && ucSegEllipse(s.p, s.q, ell[id], UC.CLEAR)) hits++;
-boxes.forEach((b) => { if (b.id !== s.l.from && b.id !== s.l.to && ucSegRect(s.p, s.q, b)) hits++; });
-});
-for (let i = 0; i < segs.length; i++) for (let j = i + 1; j < segs.length; j++) {
-const a = segs[i].l, b = segs[j].l;
-if (a.from === b.from || a.from === b.to || a.to === b.from || a.to === b.to) continue;
-if (ucSegCross(segs[i].p, segs[i].q, segs[j].p, segs[j].q)) cross++;
+const boxes = m.actors.map((a) => ({ id: a.id, x: a.x, y: pos.y[a.id], w: a.w, h: a.h, x1: a.x + a.w, y1: pos.y[a.id] + a.h }));
+for (let i = 0; i < segs.length; i++) {
+const s = segs[i];
+const px = s.px, py = s.py, qx = s.qx, qy = s.qy, sx0 = s.sx0, sx1 = s.sx1, sy0 = s.sy0, sy1 = s.sy1;
+const from = s.lf, to = s.lt;
+len += Math.hypot(qx - px, qy - py);
+for (let k = 0; k < ellList.length; k++) {
+const e = ellList[k];
+if (e.id !== from && e.id !== to && ucSegCoreHitXY(px, py, qx, qy, e._core, UC.CLEAR)) hits++;
+}
+for (let k = 0; k < boxes.length; k++) {
+const b = boxes[k];
+if (b.id === from || b.id === to) continue;
+if (sx1 <= b.x || sx0 >= b.x1 || sy1 <= b.y || sy0 >= b.y1) continue;
+const dx = qx - px, dy = qy - py;
+for (let t = 0; t <= 12; t++) {
+const u = t / 12, x = px + dx * u, y = py + dy * u;
+if (x > b.x && x < b.x1 && y > b.y && y < b.y1) { hits++; break; }
+}
+}
+}
+for (let i = 0; i < segs.length; i++) {
+const si = segs[i];
+for (let j = i + 1; j < segs.length; j++) {
+const sj = segs[j];
+if (si.lf === sj.lf || si.lf === sj.lt || si.lt === sj.lf || si.lt === sj.lt) continue;
+if (si.sx1 <= sj.sx0 || sj.sx1 <= si.sx0 || si.sy1 <= sj.sy0 || sj.sy1 <= si.sy0) continue;
+if (ucSegCrossXY(si.px, si.py, si.qx, si.qy, sj.px, sj.py, sj.qx, sj.qy)) cross++;
+}
 }
 return { crossings: cross, hits, length: len, cost: cross * UC.W_CROSS + hits * UC.W_HIT + len * UC.W_LEN };
 }
@@ -7882,7 +8618,7 @@ return { d: keep.length % 2 ? keep[h] : (keep[h - 1] + keep[h]) / 2, w: keep.len
 }
 function ucArrangeOnce(m, orders, actorOrderIn, fixedActors) {
 const y = {}, xs = {};
-m.cases.forEach((c) => { xs[c.id] = c.x; });
+m.caseNodes.forEach((c) => { xs[c.id] = c.x; });
 let top = UC.MARGIN;
 const bands = m.subj.map((sj) => {
 const band = { top };
@@ -7976,8 +8712,8 @@ const key = (id) => {
 const u = m.unit[id], w = ucWant(m, u, cy);
 return w ? w.d + u.H / 2 : res.y[id] + u.H / 2;
 };
-const colr = (id) => { const c = m.caseBy[id]; return c.color != null && m.colorRank[c.color] !== undefined ? m.colorRank[c.color] : 99; };
-out[sj.i][r] = col.map((id, i) => ({ id, k: Math.round(key(id) / UC.BUCKET), c: colr(id), a: m.cIdx[id], i }))
+const colr = (id) => { const c = m.nodeBy[id]; return c.color != null && m.colorRank[c.color] !== undefined ? m.colorRank[c.color] : 99; };
+out[sj.i][r] = col.map((id, i) => ({ id, k: Math.round(key(id) / UC.BUCKET), c: colr(id), a: m.nIdx[id], i }))
 .sort((p, q) => p.k - q.k || p.c - q.c || p.a - q.a).map((p) => p.id);
 });
 });
@@ -8017,15 +8753,23 @@ if (!improved) break;
 }
 m.final = best;
 m.actors.forEach((a) => { a.y = best.y[a.id]; });
-m.cases.forEach((c) => { c.y = best.y[c.id]; });
+m.caseNodes.forEach((c) => { if (best.y[c.id] !== undefined) c.y = best.y[c.id]; });
+m.cases.forEach((c) => {
+const pid = m.pillOf[c.id];
+if (pid && m.pillBy[pid]) {
+const p = m.pillBy[pid];
+c.x = p.x;
+c.y = p.y;
+}
+});
 }
 function ucSubjects(m) {
-const vis = m.subj.filter((sj) => !sj.collapsed && sj.cases.length);
+const vis = m.subj.filter((sj) => !sj.collapsed && sj.nodes.some((c) => !m.hidden[c.id]));
 const hid = m.cases.filter((c) => m.hidden[c.id]);
 const titleMin = Math.max(0, ...m.subj.map((sj) => ucTextW(sj.s.name, UC.TITLE_W) + UC.TITLE_PAD_X));
 let L, R;
 if (vis.length) {
-const cs = [].concat(...vis.map((sj) => sj.cases));
+const cs = [].concat(...vis.map((sj) => sj.nodes.filter((c) => !m.hidden[c.id])));
 L = Math.min(...cs.map((c) => c.x)) - UC.PAD_X; R = Math.max(...cs.map((c) => c.x + c.w)) + UC.PAD_X;
 if (R - L < titleMin) { const g = (titleMin - (R - L)) / 2; L -= g; R += g; }
 } else if (hid.length) { L = Math.min(...hid.map((c) => c.x)); R = L + titleMin; }
@@ -8039,7 +8783,7 @@ let prev = null;
 m.bars = [];
 m.subj.forEach((sj) => {
 const s = sj.s, ys = sj.cases.map((c) => c.y), top0 = prev === null ? UC.MARGIN : prev + UC.SUBJ_GAP;
-const own = sj.cases.filter((c) => !m.hidden[c.id]);
+const own = sj.nodes.filter((c) => !m.hidden[c.id]);
 const ownTitle = ucTextW(s.name, UC.TITLE_W) + UC.TITLE_PAD_X;
 const ownR = own.length ? Math.max(...own.map((c) => c.x + c.w)) + UC.PAD_X : L + Math.max(ownTitle, UC.EMPTY_W);
 s.x = L; s.w = Math.round(Math.max(ownR - L, ownTitle, sj.collapsed ? 0 : s.fw || 0) * 10) / 10; s._titleH = UC.TITLE_H;
@@ -8057,25 +8801,107 @@ prev = s.y + s.h;
 function ucOverlapRect(a, b, pad) { return a.x < b.x + b.w + pad && b.x < a.x + a.w + pad && a.y < b.y + b.h + pad && b.y < a.y + a.h + pad; }
 function ucRectEllipse(r, e, pad) {
 const c = ucCore(e);
+if (r.x + r.w <= c.ex0 - pad || r.x >= c.ex1 + pad || r.y + r.h <= c.ey0 - pad || r.y >= c.ey1 + pad) return false;
 const gx = Math.max(c.x0 - (r.x + r.w), 0, r.x - c.x1), gy = Math.max(c.y0 - (r.y + r.h), 0, r.y - c.y1);
 return Math.hypot(gx, gy) < c.r + pad;
 }
 function ucLines(m) {
 const items = {};
-m.actors.concat(m.cases).forEach((x) => { items[x.id] = ucItem(m, x.id); });
-const ellipses = m.cases.filter((c) => !m.hidden[c.id]).map((c) => items[c.id]);
-const obstacles = (a, b) => ({ ell: ellipses.filter((e) => e.id !== a && e.id !== b), rects: m.actors.filter((x) => x.id !== a && x.id !== b).map((x) => ({ id: x.id, x: x.x, y: x.y, w: x.w, h: x.h })) });
-const hitsOf = (pts, ob, actorPad = 0) => {
-const poly = ucPolyline(pts);
-let n = 0;
-for (let i = 0; i + 1 < poly.length; i++) {
-ob.ell.forEach((e) => { if (ucSegEllipse(poly[i], poly[i + 1], e, UC.CLEAR)) n++; });
-ob.rects.forEach((r) => {
-const rr = actorPad ? { x: r.x - actorPad, y: r.y - actorPad, w: r.w + 2 * actorPad, h: r.h + 2 * actorPad } : r;
-if (ucSegRect(poly[i], poly[i + 1], rr)) n++;
+m.actors.concat(m.caseNodes).forEach((x) => { items[x.id] = ucItem(m, x.id); });
+const ellipses = m.caseNodes.filter((c) => !m.hidden[c.id]).map((c) => items[c.id]);
+for (let i = 0; i < ellipses.length; i++) ucCore(ellipses[i]);
+const actorRects = m.actors.map((x) => ({ id: x.id, x: x.x, y: x.y, w: x.w, h: x.h, x1: x.x + x.w, y1: x.y + x.h }));
+const obstacles = (a, b) => ({
+ell: ellipses.filter((e) => e.id !== a && e.id !== b),
+rects: actorRects.filter((r) => r.id !== a && r.id !== b)
 });
+let polyCap = 32;
+let polyX = new Float64Array(polyCap), polyY = new Float64Array(polyCap);
+const fillPoly = (pts) => {
+const len = pts.length;
+const n = (len === 3 || len === 4) ? 21 : len;
+if (n > polyCap) { polyCap = n; polyX = new Float64Array(polyCap); polyY = new Float64Array(polyCap); }
+let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+if (len === 4) {
+const p0x = pts[0][0], p0y = pts[0][1], c1x = pts[1][0], c1y = pts[1][1];
+const c2x = pts[2][0], c2y = pts[2][1], p1x = pts[3][0], p1y = pts[3][1];
+for (let i = 0; i <= 20; i++) {
+const t = i / 20, u = 1 - t, a = u * u * u, b = 3 * u * u * t, c = 3 * u * t * t, d = t * t * t;
+const x = a * p0x + b * c1x + c * c2x + d * p1x;
+const y = a * p0y + b * c1y + c * c2y + d * p1y;
+polyX[i] = x; polyY[i] = y;
+if (x < x0) x0 = x; if (x > x1) x1 = x;
+if (y < y0) y0 = y; if (y > y1) y1 = y;
 }
-return n;
+} else if (len === 3) {
+const p0x = pts[0][0], p0y = pts[0][1], cx = pts[1][0], cy = pts[1][1], p1x = pts[2][0], p1y = pts[2][1];
+for (let i = 0; i <= 20; i++) {
+const t = i / 20, u = 1 - t, a = u * u, b = 2 * u * t, c = t * t;
+const x = a * p0x + b * cx + c * p1x;
+const y = a * p0y + b * cy + c * p1y;
+polyX[i] = x; polyY[i] = y;
+if (x < x0) x0 = x; if (x > x1) x1 = x;
+if (y < y0) y0 = y; if (y > y1) y1 = y;
+}
+} else {
+for (let i = 0; i < len; i++) {
+const x = pts[i][0], y = pts[i][1];
+polyX[i] = x; polyY[i] = y;
+if (x < x0) x0 = x; if (x > x1) x1 = x;
+if (y < y0) y0 = y; if (y > y1) y1 = y;
+}
+}
+return { n, x0, y0, x1, y1 };
+};
+const nearEll = [], nearRect = [], nearRect3 = [];
+const evalHits = (pts, ob, maxH, needPad) => {
+const bb = fillPoly(pts);
+nearEll.length = 0; nearRect.length = 0; nearRect3.length = 0;
+const ell = ob.ell, rects = ob.rects;
+const bx0 = bb.x0, by0 = bb.y0, bx1 = bb.x1, by1 = bb.y1;
+for (let i = 0; i < ell.length; i++) {
+const c = ell[i]._core;
+if (bx1 > c.ex0 - UC.CLEAR && bx0 < c.ex1 + UC.CLEAR && by1 > c.ey0 - UC.CLEAR && by0 < c.ey1 + UC.CLEAR) nearEll.push(c);
+}
+for (let i = 0; i < rects.length; i++) {
+const r = rects[i];
+if (bx1 > r.x && bx0 < r.x1 && by1 > r.y && by0 < r.y1) nearRect.push(r);
+if (needPad && bx1 > r.x - 3 && bx0 < r.x1 + 3 && by1 > r.y - 3 && by0 < r.y1 + 3) nearRect3.push(r);
+}
+let ellH = 0, rectH = 0;
+const nSeg = bb.n - 1, nEll = nearEll.length, nRect = nearRect.length;
+if (nEll || nRect) {
+for (let i = 0; i < nSeg; i++) {
+const px = polyX[i], py = polyY[i], qx = polyX[i + 1], qy = polyY[i + 1];
+for (let j = 0; j < nEll; j++) {
+if (ucSegCoreHitXY(px, py, qx, qy, nearEll[j], UC.CLEAR)) {
+ellH++;
+if (ellH > maxH) return { h: ellH, padH: ellH };
+}
+}
+for (let j = 0; j < nRect; j++) {
+const r = nearRect[j];
+if (ucSegRectXY(px, py, qx, qy, r.x, r.y, r.x1, r.y1)) {
+rectH++;
+if (ellH + rectH > maxH) return { h: ellH + rectH, padH: ellH + rectH };
+}
+}
+}
+}
+const h = ellH + rectH;
+if (!needPad) return { h, padH: h };
+let rectH3 = 0;
+const nRect3 = nearRect3.length;
+if (nRect3) {
+for (let i = 0; i < nSeg; i++) {
+const px = polyX[i], py = polyY[i], qx = polyX[i + 1], qy = polyY[i + 1];
+for (let j = 0; j < nRect3; j++) {
+const r = nearRect3[j];
+if (ucSegRectXY(px, py, qx, qy, r.x - 3, r.y - 3, r.x1 + 3, r.y1 + 3)) rectH3++;
+}
+}
+}
+return { h, padH: ellH + rectH3 };
 };
 const leftActors = m.actors.filter((a) => m.side[a.id] === 'left');
 const rightActors = m.actors.filter((a) => m.side[a.id] === 'right');
@@ -8094,7 +8920,7 @@ corridorX.push(Math.max(...rightActors.map((a) => a.x + a.w)) + 24);
 } else corridorX.push(subjR + 24);
 m.subj.forEach((sj) => {
 if (sj.collapsed) return;
-const ivs = sj.cases.filter((c) => !m.hidden[c.id]).map((c) => [c.x, c.x + c.w]).sort((a, b) => a[0] - b[0]);
+const ivs = sj.nodes.filter((c) => !m.hidden[c.id]).map((c) => [c.x, c.x + c.w]).sort((a, b) => a[0] - b[0]);
 let cur = null;
 ivs.forEach(([x0, x1]) => {
 if (!cur) { cur = [x0, x1]; return; }
@@ -8133,12 +8959,13 @@ const q1 = [p0[0] + (aim[0] - p0[0]) * 0.6, p0[1] + (aim[1] - p0[1]) * 0.6];
 const kk = Math.max(16, (flat ? Math.abs(p1[0] - p0[0]) : Math.abs(p1[1] - p0[1])) * 0.5);
 const q2 = flat ? [p1[0] - sx * kk, p1[1]] : [p1[0], p1[1] - sy * kk];
 const pts = [p0, q1, q2, p1];
-const h = hitsOf(pts, ob);
+const h = evalHits(pts, ob, best ? best.h : Infinity, false).h;
 if (!best || h < best.h) best = { pts, h };
 if (!h) break;
 }
 if (!best.h) return best;
 const cands = [];
+const addCand = (pts) => { cands.push({ pts, len: polyLen(pts), idx: cands.length }); };
 const altFlat = !flat, ak = Math.max(24, (altFlat ? Math.abs(dx) : Math.abs(dy)) * 0.5);
 const at2 = altFlat ? [B.cx - sx * ak, B.cy] : [B.cx, B.cy - sy * ak];
 for (const off of [...UC.CURVE_OFFS, 320, -320, 440, -440]) {
@@ -8148,96 +8975,167 @@ const p0 = ucClip(A, aim[0], aim[1], parent);
 const q1 = [p0[0] + (aim[0] - p0[0]) * 0.6, p0[1] + (aim[1] - p0[1]) * 0.6];
 const kk = Math.max(16, (altFlat ? Math.abs(p1[0] - p0[0]) : Math.abs(p1[1] - p0[1])) * 0.5);
 const q2 = altFlat ? [p1[0] - sx * kk, p1[1]] : [p1[0], p1[1] - sy * kk];
-cands.push([p0, q1, q2, p1]);
+addCand([p0, q1, q2, p1]);
 }
+const aR = ucClip(A, A.cx + 1e4, A.cy, parent), aL = ucClip(A, A.cx - 1e4, A.cy, parent);
+const aD = ucClip(A, A.cx, A.cy + 1e4, parent), aU = ucClip(A, A.cx, A.cy - 1e4, parent);
+const bR = ucClip(B, B.cx + 1e4, B.cy, bWhole), bL = ucClip(B, B.cx - 1e4, B.cy, bWhole);
+const bD = ucClip(B, B.cx, B.cy + 1e4, bWhole), bU = ucClip(B, B.cx, B.cy - 1e4, bWhole);
 if (Math.abs(dx) > 16) {
-const p0 = ucClip(A, A.cx + sx * 1e4, A.cy, parent);
-const p1 = ucClip(B, B.cx - sx * 1e4, B.cy, bWhole);
+const p0 = sx > 0 ? aR : aL, p1 = sx > 0 ? bL : bR;
 const lo = Math.min(p0[0], p1[0]), hi = Math.max(p0[0], p1[0]);
 const xs = [0.5, 0.35, 0.65, 0.22, 0.78].map((f) => p0[0] + (p1[0] - p0[0]) * f)
 .concat(corridorX.filter((x) => x > lo + 8 && x < hi - 8));
-xs.forEach((xm) => cands.push([p0, [xm, p0[1]], [xm, p1[1]], p1]));
+xs.forEach((xm) => addCand([p0, [xm, p0[1]], [xm, p1[1]], p1]));
 }
 if (Math.abs(dy) > 16) {
-const p0 = ucClip(A, A.cx, A.cy + sy * 1e4, parent);
-const p1 = ucClip(B, B.cx, B.cy - sy * 1e4, bWhole);
+const p0 = sy > 0 ? aD : aU, p1 = sy > 0 ? bU : bD;
 const lo = Math.min(p0[1], p1[1]), hi = Math.max(p0[1], p1[1]);
 const ys = [0.5, 0.35, 0.65, 0.22, 0.78].map((f) => p0[1] + (p1[1] - p0[1]) * f)
 .concat(corridorY.filter((y) => y > lo + 8 && y < hi - 8));
-ys.forEach((ym) => cands.push([p0, [p0[0], ym], [p1[0], ym], p1]));
+ys.forEach((ym) => addCand([p0, [p0[0], ym], [p1[0], ym], p1]));
 }
 [-1, 1].forEach((side) => {
-const p0 = ucClip(A, A.cx + side * 1e4, A.cy, parent);
-const p1 = ucClip(B, B.cx + side * 1e4, B.cy, bWhole);
+const p0 = side > 0 ? aR : aL, p1 = side > 0 ? bR : bL;
 const base = side < 0 ? Math.min(p0[0], p1[0]) : Math.max(p0[0], p1[0]);
 const xs = [60, 100, 150, 220, 320, 450, 620].map((d) => base + side * d)
 .concat(corridorX.filter((x) => (side < 0 ? x < base - 12 : x > base + 12)));
-xs.forEach((xo) => cands.push([p0, [xo, p0[1]], [xo, p1[1]], p1]));
+xs.forEach((xo) => addCand([p0, [xo, p0[1]], [xo, p1[1]], p1]));
 });
 [-1, 1].forEach((side) => {
-const p0 = ucClip(A, A.cx, A.cy + side * 1e4, parent);
-const p1 = ucClip(B, B.cx, B.cy + side * 1e4, bWhole);
+const p0 = side > 0 ? aD : aU, p1 = side > 0 ? bD : bU;
 const base = side < 0 ? Math.min(p0[1], p1[1]) : Math.max(p0[1], p1[1]);
 const ys = [60, 110, 180, 280, 420, 600, 850, 1150].map((d) => base + side * d)
 .concat(corridorY.filter((y) => (side < 0 ? y < base - 12 : y > base + 12)));
-ys.forEach((yo) => cands.push([p0, [p0[0], yo], [p1[0], yo], p1]));
+ys.forEach((yo) => addCand([p0, [p0[0], yo], [p1[0], yo], p1]));
 });
-for (const xm of corridorX) {
-for (const ym of corridorY) {
-const sxA = xm >= A.cx ? 1 : -1, syB = ym >= B.cy ? 1 : -1;
-cands.push([ucClip(A, A.cx + sxA * 1e4, A.cy, parent), [xm, ym], [B.cx, ym], ucClip(B, B.cx, B.cy + syB * 1e4, bWhole)]);
-const syA = ym >= A.cy ? 1 : -1, sxB = xm >= B.cx ? 1 : -1;
-cands.push([ucClip(A, A.cx, A.cy + syA * 1e4, parent), [A.cx, ym], [xm, ym], ucClip(B, B.cx + sxB * 1e4, B.cy, bWhole)]);
+cands.sort((a, b) => a.len - b.len || a.idx - b.idx);
+const bEval = evalHits(best.pts, ob, Infinity, true);
+let pick = { pts: best.pts, h: best.h, padH: bEval.padH, len: polyLen(best.pts) };
+const evalCands = (list) => {
+for (let i = 0; i < list.length; i++) {
+if (pick.h === 0 && pick.padH === 0) break;
+const c = list[i];
+if (pick.h === 0 && pick.padH === 0 && c.len >= pick.len) break;
+const res = evalHits(c.pts, ob, pick.h, true);
+if (res.h > pick.h) continue;
+if (res.h < pick.h || res.padH < pick.padH || (res.padH === pick.padH && c.len < pick.len)) {
+pick = { pts: c.pts, h: res.h, padH: res.padH, len: c.len };
 }
 }
-let pick = { pts: best.pts, h: best.h, padH: hitsOf(best.pts, ob, 3), len: polyLen(best.pts) };
-for (const pts of cands) {
-const h = hitsOf(pts, ob);
-if (h > pick.h) continue;
-const padH = hitsOf(pts, ob, 3), len = polyLen(pts);
-if (h < pick.h || (h === pick.h && (padH < pick.padH || (padH === pick.padH && len < pick.len)))) {
-pick = { pts, h, padH, len };
+};
+evalCands(cands);
+const cleanZero = pick.h === 0 && pick.padH === 0;
+const lCands = [];
+for (let xi = 0; xi < corridorX.length; xi++) {
+const xm = corridorX[xi];
+const p0x = xm >= A.cx ? aR : aL, p1x = xm >= B.cx ? bR : bL;
+for (let yi = 0; yi < corridorY.length; yi++) {
+const ym = corridorY[yi];
+const p1y = ym >= B.cy ? bD : bU, p0y = ym >= A.cy ? aD : aU;
+const pts1 = [p0x, [xm, ym], [B.cx, ym], p1y];
+const len1 = polyLen(pts1);
+if (!cleanZero || len1 < pick.len) lCands.push({ pts: pts1, len: len1, idx: lCands.length });
+const pts2 = [p0y, [A.cx, ym], [xm, ym], p1x];
+const len2 = polyLen(pts2);
+if (!cleanZero || len2 < pick.len) lCands.push({ pts: pts2, len: len2, idx: lCands.length });
 }
+}
+if (lCands.length) {
+lCands.sort((a, b) => a.len - b.len || a.idx - b.idx);
+evalCands(lCands);
 }
 return { pts: pick.pts, h: pick.h };
 };
 let hits = 0;
-const placed = [];
 m.links.forEach((l) => {
-const A = items[l.from], B = items[l.to];
+const lf = m.lFrom.get(l), lt = m.lTo.get(l);
+const A = items[lf], B = items[lt];
 delete l.labelBox; delete l._hidden;
-if (!A || !B || (A.kind === 'bar' && B.kind === 'bar' && m.si[l.from] === m.si[l.to]) || l.from === l.to) { l.points = []; l._hidden = true; return; }
+if (m.linkHid.has(l) || !A || !B || (A.kind === 'bar' && B.kind === 'bar' && m.si[lf] === m.si[lt]) || lf === lt) {
+l.points = []; l._hidden = true; return;
+}
 const r = route(A, B, false);
 hits += r.h;
 l.points = r.pts.map((p) => [ucR1(p[0]), ucR1(p[1])]);
 });
 const fixed = m.actors.map((a) => ({ x: a.x, y: a.y, w: a.w, h: a.h }));
-const lines = m.links.filter((l) => l.points && l.points.length >= 2).map((l) => ({ id: l.id, poly: ucPolyline(l.points) }));
-const onLines = (box, own) => lines.reduce((n, ln) => {
-if (ln.id === own) return n;
-for (let i = 0; i + 1 < ln.poly.length; i++) if (ucSegRect(ln.poly[i], ln.poly[i + 1], box)) return n + 1;
+const lines = m.links.filter((l) => l.points && l.points.length >= 2).map((l) => {
+const poly = ucPolyline(l.points);
+let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+for (let i = 0; i < poly.length; i++) {
+const px = poly[i][0], py = poly[i][1];
+if (px < x0) x0 = px; if (px > x1) x1 = px;
+if (py < y0) y0 = py; if (py > y1) y1 = py;
+}
+return { id: l.id, poly, x0, y0, x1, y1 };
+});
+const onLines = (box, own, lineList) => {
+let n = 0;
+const bx0 = box.x, by0 = box.y, bx1 = bx0 + box.w, by1 = by0 + box.h;
+for (let j = 0; j < lineList.length; j++) {
+const ln = lineList[j];
+if (ln.id === own || bx1 <= ln.x0 || bx0 >= ln.x1 || by1 <= ln.y0 || by0 >= ln.y1) continue;
+const poly = ln.poly;
+for (let i = 0; i + 1 < poly.length; i++) {
+if (ucSegRectXY(poly[i][0], poly[i][1], poly[i + 1][0], poly[i + 1][1], bx0, by0, bx1, by1)) { n++; break; }
+}
+}
 return n;
-}, 0);
+};
 const labelled = m.links.filter((l) => (l.type === 'include' || l.type === 'extend') && l.points.length);
-const candidates = (l, placed) => {
+const tryBase = [];
+[0.38, 0.33, 0.43, 0.28, 0.48, 0.23, 0.53, 0.18, 0.58, 0.63, 0.13, 0.68, 0.73, 0.78, 0.83].forEach((u) => tryBase.push([u, 0, 0]));
+[0.3, 0.55, 0.8, 1.2, 1.8, 2.5].forEach((k) => [1, -1].forEach((sg) => [0.38, 0.28, 0.48, 0.2, 0.58, 0.68].forEach((u) => tryBase.push([u, sg, k]))));
+const labelInfo = new Map();
+labelled.forEach((l) => {
 const t = ucLabelLines(l), pts = l.points;
 const at = (u) => ucAt(pts, u);
-const score = (u, off) => {
+const items87 = [];
+let sx0 = Infinity, sy0 = Infinity, sx1 = -Infinity, sy1 = -Infinity;
+for (let i = 0; i < tryBase.length; i++) {
+const u = tryBase[i][0], sg = tryBase[i][1], k = tryBase[i][2];
+const off = sg * t.h * k;
 const p = at(u);
 const d = at(Math.min(1, u + 0.02)), e = at(Math.max(0, u - 0.02));
 const tx = d[0] - e[0], ty = d[1] - e[1], tl = Math.hypot(tx, ty) || 1;
 const box = { x: Math.round(p[0] - t.w / 2 - (ty / tl) * off), y: Math.round(p[1] - t.h / 2 + (tx / tl) * off), w: t.w, h: t.h };
-let s = 0;
-ellipses.forEach((el) => { if (ucRectEllipse(box, el, 2)) s += 4; });
-placed.forEach((o) => { if (ucOverlapRect(box, o, 2)) s += 40; else if (ucOverlapRect(box, o, UC.LABEL_GAP)) s += 3; });
-fixed.forEach((o) => { if (ucOverlapRect(box, o, 0)) s += 4; });
-s += onLines(box, l.id) * 1;
-return { box, s: s + Math.abs(off) * 0.06 + Math.abs(u - 0.38) * 0.8 };
-};
-const tries = [];
-[0.38, 0.33, 0.43, 0.28, 0.48, 0.23, 0.53, 0.18, 0.58, 0.63, 0.13, 0.68, 0.73, 0.78, 0.83].forEach((u) => tries.push([u, 0]));
-[0.3, 0.55, 0.8, 1.2, 1.8, 2.5].forEach((k) => [1, -1].forEach((sg) => [0.38, 0.28, 0.48, 0.2, 0.58, 0.68].forEach((u) => tries.push([u, sg * t.h * k]))));
-return tries.map(([u, off]) => score(u, off)).sort((a, b) => a.s - b.s);
+if (box.x < sx0) sx0 = box.x; if (box.x + box.w > sx1) sx1 = box.x + box.w;
+if (box.y < sy0) sy0 = box.y; if (box.y + box.h > sy1) sy1 = box.y + box.h;
+items87.push({ box, off, u, staticInt: 0, baseFloat: Math.abs(off) * 0.06 + Math.abs(u - 0.38) * 0.8 });
+}
+const nearE = ellipses.filter((el) => sx1 > el._core.ex0 - 2 && sx0 < el._core.ex1 + 2 && sy1 > el._core.ey0 - 2 && sy0 < el._core.ey1 + 2);
+const nearF = fixed.filter((f) => sx1 > f.x && sx0 < f.x + f.w && sy1 > f.y && sy0 < f.y + f.h);
+const nearL = lines.filter((ln) => ln.id !== l.id && sx1 > ln.x0 && sx0 < ln.x1 && sy1 > ln.y0 && sy0 < ln.y1);
+for (let i = 0; i < items87.length; i++) {
+const it = items87[i], box = it.box;
+let si = 0;
+for (let j = 0; j < nearE.length; j++) if (ucRectEllipse(box, nearE[j], 2)) si += 4;
+for (let j = 0; j < nearF.length; j++) if (ucOverlapRect(box, nearF[j], 0)) si += 4;
+si += onLines(box, l.id, nearL);
+it.staticInt = si;
+}
+labelInfo.set(l, { items: items87, sx0, sy0, sx1, sy1 });
+});
+const candidates = (l, placed) => {
+const info = labelInfo.get(l), items87 = info.items;
+const nearP = [];
+for (let j = 0; j < placed.length; j++) {
+const o = placed[j];
+if (o && o.x < info.sx1 + UC.LABEL_GAP && info.sx0 < o.x + o.w + UC.LABEL_GAP && o.y < info.sy1 + UC.LABEL_GAP && info.sy0 < o.y + o.h + UC.LABEL_GAP) nearP.push(o);
+}
+const out = new Array(items87.length);
+for (let i = 0; i < items87.length; i++) {
+const it = items87[i], box = it.box;
+let ps = 0;
+for (let j = 0; j < nearP.length; j++) {
+const o = nearP[j];
+if (ucOverlapRect(box, o, 2)) ps += 40;
+else if (ucOverlapRect(box, o, UC.LABEL_GAP)) ps += 3;
+}
+out[i] = { box, s: (it.staticInt + ps) + it.baseFloat };
+}
+return out.sort((a, b) => a.s - b.s);
 };
 const placeLabel = (l, placed) => { const b = candidates(l, placed)[0]; l.labelBox = b.box; return b.s; };
 const othersOf = (l, skip) => labelled.filter((x) => x !== l && x !== skip).map((x) => x.labelBox);
@@ -8246,9 +9144,12 @@ for (let pass = 0; pass < 2; pass++) labelled.forEach((l) => { placeLabel(l, oth
 labelled.forEach((l) => {
 const now = candidates(l, othersOf(l))[0];
 if (now.s < 3) return;
+const il = labelInfo.get(l);
 let best = null;
 labelled.forEach((o) => {
 if (o === l) return;
+const io = labelInfo.get(o);
+if (io.sx1 + UC.LABEL_GAP <= il.sx0 || il.sx1 + UC.LABEL_GAP <= io.sx0 || io.sy1 + UC.LABEL_GAP <= il.sy0 || il.sy1 + UC.LABEL_GAP <= io.sy0) return;
 const keep = o.labelBox, base = candidates(o, othersOf(o))[0].s + now.s;
 candidates(o, othersOf(o, l)).slice(0, 12).forEach((co) => {
 o.labelBox = co.box;
@@ -8267,13 +9168,20 @@ const r = route(items[a.id], items[a.parent], false, true);
 hits += r.h;
 parents.push({ from: a.id, to: a.parent, kind: 'actor', points: r.pts.map((q) => [ucR1(q[0]), ucR1(q[1])]) });
 });
+const seenParent = new Set();
 m.cases.forEach((c) => {
-if (!c.parent || !items[c.parent] || c.parent === c.id) return;
-const a = items[c.id], p = items[c.parent];
-if (a.kind === 'bar' && p.kind === 'bar' && m.si[c.id] === m.si[c.parent]) return;
+if (!c.parent || !m.caseBy[c.parent] || c.parent === c.id) return;
+const cf = m.pillOf[c.id] || c.id, cp = m.pillOf[c.parent] || c.parent;
+if (cf === cp) return;
+const a = items[cf], p = items[cp];
+if (!a || !p) return;
+if (a.kind === 'bar' && p.kind === 'bar' && m.si[cf] === m.si[cp]) return;
+const pk = `${cf}\0${cp}`;
+if (seenParent.has(pk)) return;
+seenParent.add(pk);
 const r = route(a, p, true, true);
 hits += r.h;
-parents.push({ from: c.id, to: c.parent, kind: 'useCase', points: r.pts.map((q) => [ucR1(q[0]), ucR1(q[1])]) });
+parents.push({ from: cf, to: cp, kind: 'useCase', points: r.pts.map((q) => [ucR1(q[0]), ucR1(q[1])]) });
 });
 m.data._parents = parents;
 m.hits = hits;
@@ -8282,17 +9190,40 @@ function ucCanvas(m) {
 let w = 0, h = 0;
 const grow = (x, y) => { w = Math.max(w, x); h = Math.max(h, y); };
 m.actors.forEach((a) => grow(a.x + a.w, a.y + a.h));
-m.cases.forEach((c) => { if (!m.hidden[c.id]) grow(c.x + c.w, c.y + c.h); });
+m.caseNodes.forEach((c) => { if (!m.hidden[c.id]) grow(c.x + c.w, c.y + c.h); });
 m.subj.forEach((sj) => grow(sj.s.x + sj.s.w, sj.s.y + sj.s.h));
 m.links.forEach((l) => { if (l.labelBox) grow(l.labelBox.x + l.labelBox.w, l.labelBox.y + l.labelBox.h); });
-const polys = m.links.filter((l) => l.points && l.points.length).map((l) => ({ l, p: ucPolyline(l.points) }));
+const polys = m.links.filter((l) => l.points && l.points.length).map((l) => {
+const p = ucPolyline(l.points);
+let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+for (let i = 0; i < p.length; i++) {
+const px = p[i][0], py = p[i][1];
+if (px < x0) x0 = px; if (px > x1) x1 = px;
+if (py < y0) y0 = py; if (py > y1) y1 = py;
+}
+return { lf: m.lFrom.get(l), lt: m.lTo.get(l), p, x0, y0, x1, y1 };
+});
 let cross = 0;
-for (let i = 0; i < polys.length; i++) for (let j = i + 1; j < polys.length; j++) {
-const a = polys[i].l, b = polys[j].l;
-if (a.from === b.from || a.from === b.to || a.to === b.from || a.to === b.to) continue;
+for (let i = 0; i < polys.length; i++) {
+const pi = polys[i];
+for (let j = i + 1; j < polys.length; j++) {
+const pj = polys[j];
+if (pi.lf === pj.lf || pi.lf === pj.lt || pi.lt === pj.lf || pi.lt === pj.lt) continue;
+if (pi.x1 <= pj.x0 || pj.x1 <= pi.x0 || pi.y1 <= pj.y0 || pj.y1 <= pi.y0) continue;
 let hit = false;
-for (let s = 0; s + 1 < polys[i].p.length && !hit; s++) for (let t = 0; t + 1 < polys[j].p.length && !hit; t++) hit = ucSegCross(polys[i].p[s], polys[i].p[s + 1], polys[j].p[t], polys[j].p[t + 1]);
+const pa = pi.p, pb = pj.p;
+for (let s = 0; s + 1 < pa.length && !hit; s++) {
+const ax = pa[s][0], ay = pa[s][1], bx = pa[s + 1][0], by = pa[s + 1][1];
+const ax0 = ax < bx ? ax : bx, ax1 = ax > bx ? ax : bx, ay0 = ay < by ? ay : by, ay1 = ay > by ? ay : by;
+for (let t = 0; t + 1 < pb.length && !hit; t++) {
+const cx = pb[t][0], cy = pb[t][1], dx = pb[t + 1][0], dy = pb[t + 1][1];
+const cx0 = cx < dx ? cx : dx, cx1 = cx > dx ? cx : dx, cy0 = cy < dy ? cy : dy, cy1 = cy > dy ? cy : dy;
+if (ax1 <= cx0 || cx1 <= ax0 || ay1 <= cy0 || cy1 <= ay0) continue;
+hit = ucSegCrossXY(ax, ay, bx, by, cx, cy, dx, dy);
+}
+}
 if (hit) cross++;
+}
 }
 m.data.canvas = { width: Math.ceil(w + UC.MARGIN), height: Math.ceil(h + UC.MARGIN), crossings: cross, hits: m.hits };
 }
@@ -8308,13 +9239,21 @@ ucSizes(m);
 ucRanks(m);
 return m;
 }
+function ucLayoutPositions(data) {
+const m = ucPrepare(data);
+ucColumns(m);
+ucArrange(m);
+ucSubjects(m);
+return m;
+}
 function layoutDiagram(data) {
 const subjects = data.subjects || [];
 let open = null;
 if (subjects.some((s) => s && s.collapsed === true)) {
 const copy = JSON.parse(JSON.stringify(data));
+if (data._collapsedGroups instanceof Set) copy._collapsedGroups = Array.from(data._collapsedGroups);
 copy.subjects.forEach((s) => { delete s.collapsed; });
-layoutDiagram(copy);
+ucLayoutPositions(copy);
 open = { subj: {}, cases: {} };
 copy.subjects.forEach((s) => { open.subj[s.id] = s; });
 (copy.useCases || []).forEach((c) => { open.cases[c.id] = c; });
@@ -8325,8 +9264,9 @@ ucArrange(m);
 ucFinish(m);
 if (open) {
 m.cases.forEach((c) => {
-if (!m.hidden[c.id]) return;
-const s = m.subj[m.si[c.id]].s, os = open.subj[s.id], oc = open.cases[c.id];
+const sj = m.subj[m.si[c.id]];
+if (!m.hidden[c.id] || !sj.collapsed) return;
+const s = sj.s, os = open.subj[s.id], oc = open.cases[c.id];
 if (!os || !oc) return;
 c.x = Math.round((s.x + oc.x - os.x) * 10) / 10;
 c.y = Math.round((s.y + oc.y - os.y) * 10) / 10;
@@ -8337,14 +9277,14 @@ return data;
 function routeDiagram(data) {
 const m = ucPrepare(data);
 const num = (v) => typeof v === 'number' && isFinite(v);
-if (m.actors.concat(m.cases).some((x) => !num(x.x) || !num(x.y))) return layoutDiagram(data);
+if (m.actors.concat(m.cases, m.pills).some((x) => !num(x.x) || !num(x.y))) return layoutDiagram(data);
 m.final = null;
 ucSubjects(m);
 let bottom = null, moved = false;
 m.subj.slice().sort((a, b) => a.s.y - b.s.y || a.i - b.i).forEach((sj) => {
 if (bottom !== null && sj.s.y < bottom + UC.SUBJ_GAP) {
 const dy = Math.round((bottom + UC.SUBJ_GAP - sj.s.y) * 10) / 10;
-sj.cases.forEach((c) => { c.y = Math.round((c.y + dy) * 10) / 10; });
+sj.nodes.forEach((c) => { if (num(c.y)) c.y = Math.round((c.y + dy) * 10) / 10; });
 sj.s.y += dy;
 moved = true;
 }
@@ -8720,9 +9660,25 @@ if (subs.some(g => g.parent != null)) infos.push('[INFO] nested subgraphs flatte
 const nodeById = new Map(ast.nodes.map(n => [n.id, n]));
 const edgesOf = new Map();
 ast.edges.forEach(e => [e.from, e.to].forEach(id => { if (!edgesOf.has(id)) edgesOf.set(id, []); edgesOf.get(id).push(e); }));
+const topSubs = subs.filter(g => g.parent == null);
+const subjects = topSubs.map(g => {
+const o = { id: sid(g.id), name: g.title || g.id };
+if (g.classes.includes('collapsed')) o.collapsed = true;
+return o;
+});
+const subjectOf = new Map(subjects.map((s, i) => [topSubs[i].id, s]));
+const topSubIds = new Set(topSubs.map(g => g.id));
+const subjectIds = new Set(subjects.map(s => s.id));
+const isBoundaryId = id => topSubIds.has(id) || subjectIds.has(id);
 const isNote = n => n.shape === 'odd' && (edgesOf.get(n.id) || []).every(e => !e.label && e.stroke === 'dotted');
+const isSyntheticBoundary = n => !nodeSub.has(n.id) && n.shape === 'rect' && n.label === n.id && !n.classes.length
+&& isBoundaryId(n.id) && (edgesOf.get(n.id) || []).some(e => {
+const other = nodeById.get(e.from === n.id ? e.to : e.from);
+return other && isNote(other);
+});
 const kind = new Map();
 ast.nodes.forEach(n => {
+if (isSyntheticBoundary(n)) return;
 kind.set(n.id, isNote(n) ? 'note' : (hasSub ? nodeSub.has(n.id) : ['stadium', 'circle', 'ellipse'].includes(n.shape)) ? 'uc' : 'actor');
 });
 if (!hasSub && ast.nodes.length && ![...kind.values()].includes('actor')) {
@@ -8734,18 +9690,12 @@ let t = String(ast.title);
 if (/^".*"$/.test(t)) { try { t = JSON.parse(t); } catch (e) {   } }
 data.title = t;
 }
-const subjects = subs.filter(g => g.parent == null).map(g => {
-const o = { id: sid(g.id), name: g.title || g.id };
-if (g.classes.includes('collapsed')) o.collapsed = true;
-return o;
-});
-const subjectOf = new Map(subjects.map((s, i) => [subs.filter(g => g.parent == null)[i].id, s]));
 const byId = new Map();
 const actors = [], useCases = [];
 const slot = n => { const c = n.classes.find(x => /^c[1-8]$/.test(x)); return c ? c.slice(1) : null; };
 ast.nodes.forEach(n => {
 const k = kind.get(n.id);
-if (k === 'note') return;
+if (!k || k === 'note') return;
 const o = { id: sid(n.id), name: n.label };
 if (k === 'actor') {
 if (n.classes.includes('system')) o.kind = 'system'; else if (n.classes.includes('time')) o.kind = 'time';
@@ -8763,14 +9713,19 @@ const isActor = id => kind.get(id) === 'actor';
 const links = [];
 const EXT = /^(?:(?:<<|«)\s*extend\s*(?:>>|»)\s*(?:\(([^)]*)\))?|(?:<<|«)?\s*extend\s*(?:\(([^)]*)\))?\s*(?:>>|»)?)\s*(?::\s*([\s\S]*))?$/i;
 const INC = /^(?:<<|«)?\s*include\s*(?:>>|»)?(?:\s*:\s*([\s\S]*))?$/i;
+const CORRUPT_MARKER = /^(?:[^\x00-\x7F]*[^\x00-\x7F\u00AB\u00BB][^\x00-\x7F]*\s*(include|extend)\b|(?:<<|«)?\s*(include|extend)\s*(?:\([^)]*\))?\s*[^\x00-\x7F]*[^\x00-\x7F\u00AB\u00BB][^\x00-\x7F]*)/i;
 ast.edges.forEach(e => {
 const kf = kind.get(e.from), kt = kind.get(e.to);
-if (!kf || !kt) { warnings.push('[WARN] line ' + e.line + ': edge ends at a subgraph or unknown node, ignored'); return; }
+if (!kf || !kt) {
+if ((kf === 'note' && !kt && isBoundaryId(e.to)) || (kt === 'note' && !kf && isBoundaryId(e.from))) return;
+warnings.push('[WARN] line ' + e.line + ': edge ends at a subgraph or unknown node, ignored');
+return;
+}
 if (kf === 'note' || kt === 'note' || e.stroke === 'invisible') return;
 const label = String(e.label || '').trim();
 const from = sid(e.from), to = sid(e.to);
 const where = 'line ' + e.line + ': ' + e.from + ' -> ' + e.to;
-let m, mi;
+let m, mi, mc;
 if (/^is\s+an?$/i.test(label)) {
 if (kf !== kt) warnings.push('[WARN] ' + where + ' "is a" joins an actor and a use case; use two actors or two use cases');
 else if (byId.get(from).parent) warnings.push('[WARN] ' + where + ' "is a": ' + e.from + ' already has a parent');
@@ -8784,6 +9739,9 @@ const ep = m && (m[1] || m[2]) ? (m[1] || m[2]).trim() : '';
 if (cond) l.condition = cond;
 if (ep) l.extensionPoint = ep;
 links.push(l);
+} else if ((mc = CORRUPT_MARKER.exec(label))) {
+const marker = (mc[1] || mc[2]).toLowerCase();
+warnings.push('[WARN] ' + where + ' has a corrupted «' + marker + '» marker "' + label + '" because UTF-8 encoding broke the guillemets. Replace it with «' + marker + '» using a file-edit tool.');
 } else if (kf === kt) {
 warnings.push('[WARN] ' + where + ' joins two ' + (kf === 'uc' ? 'use cases' : 'actors') + ' without "include", "extend" or "is a"; label it or remove it');
 } else {
@@ -8794,14 +9752,20 @@ const notes = [];
 ast.nodes.forEach(n => {
 if (kind.get(n.id) !== 'note') return;
 const note = { id: sid(n.id), text: n.label, useCases: [], actors: [] };
+let hitBoundary = false;
 (edgesOf.get(n.id) || []).forEach(e => {
 const other = e.from === n.id ? e.to : e.from;
-if (isUc(other)) note.useCases.push(sid(other)); else if (isActor(other)) note.actors.push(sid(other));
+if (isUc(other)) note.useCases.push(sid(other));
+else if (isActor(other)) note.actors.push(sid(other));
+else if (!kind.has(other) && isBoundaryId(other)) {
+hitBoundary = true;
+warnings.push('[WARN] line ' + e.line + ': notes attach to actors or use cases, not to the boundary "' + other + '"');
+}
 });
-if (!note.useCases.length && !note.actors.length) warnings.push('[WARN] line ' + n.line + ': note "' + n.id + '" is linked to nothing');
+if (!note.useCases.length && !note.actors.length && !hitBoundary) warnings.push('[WARN] line ' + n.line + ': note "' + n.id + '" is linked to nothing');
 if (!note.useCases.length) delete note.useCases;
 if (!note.actors.length) delete note.actors;
-notes.push(note);
+if (note.useCases || note.actors) notes.push(note);
 });
 const target = (raw, key, line) => {
 const o = byId.get(sid(raw));
@@ -8848,8 +9812,12 @@ if ((m = /^(\S+)\s+(user|subfunction|summary)$/i.exec(a))) { const o = target(m[
 break;
 case 'note':
 if ((m = /^(\S+?):\s*([\s\S]+)$/.exec(a))) {
+if (!kind.has(m[1]) && isBoundaryId(m[1])) {
+warnings.push('[WARN] line ' + d.line + ': notes attach to actors or use cases, not to the boundary "' + m[1] + '"');
+} else {
 const o = target(m[1], 'note', d.line);
 if (o) notes.push(kind.get(m[1]) === 'uc' ? { id: 'n' + (notes.length + 1), text: m[2].trim(), useCases: [o.id] } : { id: 'n' + (notes.length + 1), text: m[2].trim(), actors: [o.id] });
+}
 }
 break;
 default: infos.push('[INFO] line ' + d.line + ': unknown directive @' + d.key + ' ignored');
@@ -8940,7 +9908,20 @@ const html = document.getElementById('uc-html');
 const btnRefs = document.getElementById('btn-refs');
 const btnLevels = document.getElementById('btn-levels');
 const btnNotes = document.getElementById('btn-notes');
+const btnCleanLines = document.getElementById('btn-clean-lines');
+const btnCompact = document.getElementById('btn-compact');
+const btnCollapseGroups = document.getElementById('btn-collapse-groups');
+const btnOutline = document.getElementById('btn-outline');
 const btnAutoLayout = document.getElementById('btn-auto-layout');
+const filterBar = document.getElementById('uc-filter-bar');
+const filterPillsEl = filterBar && filterBar.querySelector('.uc-filter-pills');
+const filterActorEl = filterBar && filterBar.querySelector('.uc-filter-actor');
+const filterIsolateEl = filterBar && filterBar.querySelector('.uc-filter-isolate');
+const filterClearEl = filterBar && filterBar.querySelector('.uc-filter-clear');
+const outlineEl = document.getElementById('uc-outline');
+const outlineTabsEl = outlineEl && outlineEl.querySelector('.uc-outline-tabs');
+const outlineCloseEl = outlineEl && outlineEl.querySelector('.uc-outline-close');
+const outlineBodyEl = outlineEl && outlineEl.querySelector('.uc-outline-body');
 const LINK_TYPES = ['association', 'include', 'extend'];
 const KIND_ICON = { human: 'user', system: 'server', time: 'clock' };
 const KIND_CAPTION = { system: '«system»', time: '«time»' };
@@ -8955,16 +9936,26 @@ let hoverItemId = null;
 let hoverSubjectId = null;
 let actorSw = new Map();
 let levelsOn = true;
+let cleanLinesOn = false;
 let autoTidy = true;
+let activeColorFilter = null;
+let activeActorFilter = null;
+let isolateActive = false;
+let outlineOpen = false;
+let outlineMode = 'feature';
+let filterPillsSig = '';
+let filterActorsSig = '';
 let uidCounter = 0;
 const uid = (prefix) => `${prefix}_${Date.now()}_${uidCounter++}`;
-const els = { items: new Map(), links: new Map(), subjects: new Map(), parents: [] };
+const els = { items: new Map(), pills: new Map(), links: new Map(), subjects: new Map(), parents: [] };
 const actors = () => chartData.actors || [];
 const cases = () => chartData.useCases || [];
 const linksOf = () => chartData.links || [];
 const notesList = () => (Array.isArray(chartData.notes) ? chartData.notes : []);
+const groupPills = () => (Array.isArray(chartData._groupPills) ? chartData._groupPills : []);
 const actorOf = (id) => actors().find((a) => a.id === id);
 const caseOf = (id) => cases().find((u) => u.id === id);
+const pillOf = (id) => groupPills().find((p) => p.id === id);
 const itemOf = (id) => actorOf(id) || caseOf(id);
 const kindOf = (id) => (actorOf(id) ? 'actor' : caseOf(id) ? 'case' : null);
 const linkOf = (id) => linksOf().find((l) => l.id === id);
@@ -9030,6 +10021,7 @@ if (!sticky) hintTimer = setTimeout(() => motion.hideHint(el), 3600);
 const FLIP_SPECS = [
 { selector: '.uc-actor[data-node-id]', key: 'nodeId' },
 { selector: '.uc-case[data-node-id]', key: 'nodeId', mode: 'size' },
+{ selector: '.uc-group-pill[data-pill-id]', key: 'pillId', mode: 'size' },
 { selector: '.uc-subject[data-subject-id]', key: 'subjectId', mode: 'clip' },
 { selector: '.uc-label[data-edge-id]', key: 'edgeId' },
 { selector: '.note[data-note-id]', key: 'noteId' }
@@ -9118,8 +10110,8 @@ drawEls.push(l);
 if (tracks.length) motion.tweenSvg(tracks, { duration: o.duration, easing: o.easing });
 for (let i = 0; i < drawEls.length; i++) motion.drawPath(drawEls[i], { duration: 140, easing: 'curve-out' });
 }
-function ensureLayout() {
-routeDiagram(chartData);
+function ensureLayout(skipRoute) {
+if (!skipRoute) routeDiagram(chartData);
 }
 const elState = new WeakMap();
 const sigOf = (o, extra) => JSON.stringify(o, (k, v) => (k === 'x' || k === 'y' ? undefined : v)) + extra;
@@ -9180,8 +10172,8 @@ liveNotes().forEach((n) => linkedItems(n).forEach((id) => { if (!by.has(id)) by.
 return by;
 }
 function render(motionOpts) {
-const useMotion = motionOpts !== false && motion.enabled();
 const mOpts = typeof motionOpts === 'object' && motionOpts ? motionOpts : {};
+const useMotion = motionOpts !== false && mOpts.motion !== false && motion.enabled();
 let snap = mOpts.snap || null, svgSnap = mOpts.svgSnap || null;
 if (useMotion && !snap) {
 cancelUcGhosts();
@@ -9190,7 +10182,8 @@ svgSnap = captureSvg();
 }
 html.querySelectorAll('.uc-actionbar').forEach((el) => motion.hideBar(el));
 motion.tweenSvg([]);
-ensureLayout();
+ensureLayout(mOpts.skipRoute);
+canvas.classList.toggle('uc-clean-lines', cleanLinesOn);
 const C = chartData.canvas || { width: 800, height: 400 };
 canvas.style.width = px(C.width);
 canvas.style.height = px(C.height);
@@ -9203,7 +10196,7 @@ selIds = selIds.filter((id) => itemOf(id));
 if (selOther && !otherExists(selOther)) selOther = null;
 if (hoverLinkId && !linkOf(hoverLinkId)) hoverLinkId = null;
 if (hoverSubjectId && !subjectOf(hoverSubjectId)) hoverSubjectId = null;
-const notesBy = notesByItem(), place = layerCursor(html), seenItems = new Set(), seenSubjects = new Set();
+const notesBy = notesByItem(), place = layerCursor(html), seenItems = new Set(), seenPills = new Set(), seenSubjects = new Set();
 allSubjects().forEach((s) => {
 const el = keyed(els.subjects, s.id, subjectSig(s), () => buildSubject(s));
 setBox(el, typeof s.x === 'number' ? s : { x: 0, y: 0, w: 200, h: 100 });
@@ -9225,11 +10218,20 @@ const el = keyed(els.items, u.id, itemSig(u, `${chartData.showRefs === true}|${n
 setBox(el, u);
 place(el); seenItems.add(u.id);
 });
+groupPills().forEach((p) => {
+if (!placed(p)) return;
+const el = keyed(els.pills, p.id, pillSig(p), () => buildGroupPill(p));
+setBox(el, p);
+place(el); seenPills.add(p.id);
+});
 renderLabels(place);
 place.sweep();
 pruneKeyed(els.items, seenItems);
+pruneKeyed(els.pills, seenPills);
 pruneKeyed(els.subjects, seenSubjects);
 renderLegend();
+renderFilterBar();
+if (outlineOpen) renderOutline();
 renderNotes(true);
 updateButtons();
 applySelection();
@@ -9241,6 +10243,25 @@ motion.play(snap, canvas, FLIP_SPECS, Object.assign({}, mOpts, { skipKeys }));
 playSvg(svgSnap, mOpts);
 if (mOpts.afterPlay) mOpts.afterPlay();
 }
+}
+const pillSig = (p) => `${p.id}|${p.name}|${p.color || ''}|${p._count}|${p._groupKey || ''}|${p.w}|${p.h}`;
+function buildGroupPill(p) {
+const el = htmlEl('button', 'uc-item uc-group-pill');
+el.type = 'button';
+el.dataset.pillId = p.id;
+el.dataset.groupKey = p._groupKey || '';
+const count = Number(p._count || 0);
+const rawName = nameOf(p), suffix = ` (${count})`;
+const label = count && rawName.endsWith(suffix) ? rawName.slice(0, -suffix.length) : rawName;
+el.setAttribute('aria-label', `${label} (${count} use cases) — expand feature group`);
+if (p.color) setSwatch(el, p.color);
+const icon = htmlEl('span', 'uc-group-pill-icon');
+icon.setAttribute('aria-hidden', 'true');
+icon.innerHTML = ui.icon('chevron-down', { size: 'sm' });
+const name = htmlEl('span', 'uc-group-pill-name t-label', label);
+const badge = htmlEl('span', 'uc-group-pill-count t-caption', String(count));
+el.append(icon, name, badge);
+return el;
 }
 function otherExists(o) {
 if (o.kind === 'link') return !!linkOf(o.id);
@@ -9383,14 +10404,16 @@ line.style.setProperty('--mk-e-sel', kind ? `url(#uc-mk-${kind}-sel)` : 'none');
 function renderLinks() {
 const place = layerCursor(linksG), seen = new Set(), seenParents = new Set(), parents = [];
 linksOf().forEach((l) => {
-if (!LINK_TYPES.includes(l.type) || !l.points || l.points.length < 2) return;
-if (isHiddenByLevel(l.from) || isHiddenByLevel(l.to)) return;
-const d = pathOf(l.points), sig = `${l.type}|${l.navigable === true}|${l.from}|${l.to}`;
+if (l._hidden || !LINK_TYPES.includes(l.type) || !l.points || l.points.length < 2) return;
+const effFrom = l._effFrom || l.from, effTo = l._effTo || l.to;
+if ((!l._effFrom && isHiddenByLevel(l.from)) || (!l._effTo && isHiddenByLevel(l.to))) return;
+if ((l._effFrom && !pillOf(l._effFrom)) || (l._effTo && !pillOf(l._effTo))) return;
+const d = pathOf(l.points), sig = `${l.type}|${l.navigable === true}|${effFrom}|${effTo}`;
 let rec = els.links.get(l.id), st = rec && elState.get(rec.g);
 const label = rec ? rec.label : null;
 if (rec && st.sig !== sig) { rec.g.remove(); rec = null; }
 if (!rec) {
-const g = svgEl('g', { class: `uc-link${l.type !== 'association' ? ' is-dashed' : ''}`, 'data-edge-id': l.id, 'data-from': l.from, 'data-to': l.to, 'data-type': l.type });
+const g = svgEl('g', { class: `uc-link${l.type !== 'association' ? ' is-dashed' : ''}`, 'data-edge-id': l.id, 'data-from': effFrom, 'data-to': effTo, 'data-type': l.type });
 const line = svgEl('path', { class: 'edge-line', d });
 setMarkers(line, l.type === 'association' ? (l.navigable === true ? 'open' : null) : 'open');
 g.append(svgEl('path', { class: 'edge-hit', d }), line);
@@ -9406,11 +10429,12 @@ if (line.getAttribute('d') !== d) line.setAttribute('d', d);
 place(rec.g); seen.add(l.id);
 });
 (chartData._parents || []).forEach((p) => {
-if (!p.points || p.points.length < 2 || !drawn(p.from) || !drawn(p.to)) return;
-const key = `${p.from}->${p.to}`, d = p.ortho ? roundedPath(p.points, 10) : pathOf(p.points);
+const pf = p._effFrom || p.from, pt = p._effTo || p.to;
+if (p._hidden || !p.points || p.points.length < 2 || (!drawn(pf) && !pillOf(pf)) || (!drawn(pt) && !pillOf(pt))) return;
+const key = `${pf}->${pt}`, d = p.ortho ? roundedPath(p.points, 10) : pathOf(p.points);
 let g = parentEls.get(key);
 if (!g) {
-g = svgEl('g', { class: 'uc-link uc-parent', 'data-from': p.from, 'data-to': p.to, 'data-parent': '1' });
+g = svgEl('g', { class: 'uc-link uc-parent', 'data-from': pf, 'data-to': pt, 'data-parent': '1' });
 const line = svgEl('path', { class: 'edge-line', d });
 setMarkers(line, 'tri');
 g.append(line);
@@ -9536,8 +10560,15 @@ html.querySelectorAll('.color-key-label').forEach((l) => l.classList.toggle('is-
 applyLinkState();
 applyNoteSelection();
 applyFocus();
+syncOutlineSelection();
 drawSelectionTools();
 if (typeof queueDeleteRefresh === 'function') queueDeleteRefresh();
+}
+function expandLitToPills(lit) {
+groupPills().forEach((p) => {
+if ((p._memberIds || []).some((mid) => lit.has(mid))) lit.add(p.id);
+});
+return lit;
 }
 function actorFamily(id) {
 const out = [], seen = new Set();
@@ -9575,13 +10606,50 @@ if (c && c.parent) lit.add(c.parent);
 cases().forEach((u) => { if (u.parent === id) lit.add(u.id); });
 actors().forEach((a) => { if (actorFamily(a.id).some((x) => lit.has(x) && actorOf(x))) lit.add(a.id); });
 }
-return lit;
+return expandLitToPills(lit);
+}
+function colorReach(color) {
+const lit = new Set();
+cases().forEach((u) => { if (u.color === color && drawn(u.id)) lit.add(u.id); });
+actors().forEach((a) => { if (a.color === color && drawn(a.id)) lit.add(a.id); });
+groupPills().forEach((p) => { if (p.color === color) { lit.add(p.id); (p._memberIds || []).forEach((mid) => lit.add(mid)); } });
+linksOf().forEach((l) => {
+if (l.type === 'association') {
+if (lit.has(l.from) && actorOf(l.to)) lit.add(l.to);
+if (lit.has(l.to) && actorOf(l.from)) lit.add(l.from);
+}
+});
+return expandLitToPills(lit);
+}
+function filterLit() {
+if (!activeColorFilter && !activeActorFilter) return null;
+if (activeActorFilter && !activeColorFilter) return reach(activeActorFilter);
+if (activeColorFilter && !activeActorFilter) return colorReach(activeColorFilter);
+const aLit = reach(activeActorFilter);
+const lit = new Set([activeActorFilter]);
+actorFamily(activeActorFilter).forEach((id) => lit.add(id));
+const matchCases = new Set();
+cases().forEach((u) => {
+if (u.color === activeColorFilter && aLit.has(u.id) && (drawn(u.id) || !!u._hidden)) {
+lit.add(u.id);
+matchCases.add(u.id);
+}
+});
+linksOf().forEach((l) => {
+if (l.type === 'association') {
+if (matchCases.has(l.from) && actorOf(l.to) && aLit.has(l.to)) lit.add(l.to);
+if (matchCases.has(l.to) && actorOf(l.from) && aLit.has(l.from)) lit.add(l.from);
+}
+});
+return expandLitToPills(lit);
 }
 function applyFocus() {
-if (hoverItemId && !itemOf(hoverItemId)) hoverItemId = null;
+if (hoverItemId && !itemOf(hoverItemId) && !pillOf(hoverItemId)) hoverItemId = null;
 const hover = hoverItemId && !drag ? hoverItemId : null;
 const selId = selIds.length === 1 && !selOther ? selIds[0] : null;
-const lit = selId ? reach(selId) : null;
+const fLit = filterLit();
+const lit = selId ? reach(selId) : fLit;
+const isolate = !!(isolateActive && fLit);
 const focusId = hover || selId;
 const dirOf = (from, to) => !focusId ? null : from === focusId ? 'out' : to === focusId ? 'in' : null;
 const peerDir = new Map();
@@ -9590,20 +10658,24 @@ if (!dir) return;
 const peer = dir === 'out' ? to : from;
 if (peer !== focusId && (!peerDir.has(peer) || dir === 'out')) peerDir.set(peer, dir);
 };
-const lineLit = (from, to) => !!lit && lit.has(from) && lit.has(to);
+const lineLit = (set, from, to) => !!set && set.has(from) && set.has(to);
 const linkById = new Map(linksOf().map((x) => [x.id, x]));
 els.links.forEach((rec, id) => {
 const l = linkById.get(id);
 if (!l) return;
-const on = lineLit(l.from, l.to);
-const dir = dirOf(l.from, l.to);
-notePeer(l.from, l.to, dir);
+const effFrom = l._effFrom || l.from, effTo = l._effTo || l.to;
+const on = lineLit(lit, effFrom, effTo);
+const isoHide = isolate && !lineLit(fLit, effFrom, effTo);
+const dir = dirOf(effFrom, effTo);
+notePeer(effFrom, effTo, dir);
 rec.g.classList.toggle('is-dim', !!lit && !on && !dir);
+rec.g.classList.toggle('uc-isolated-hide', isoHide);
 rec.g.classList.toggle('hl', on);
 rec.g.classList.toggle('hl-in', dir === 'in');
 rec.g.classList.toggle('hl-out', dir === 'out');
 if (rec.label) {
 rec.label.classList.toggle('is-dim', !!lit && !on && !dir);
+rec.label.classList.toggle('uc-isolated-hide', isoHide);
 rec.label.classList.toggle('hl', on);
 rec.label.classList.toggle('hl-in', dir === 'in');
 rec.label.classList.toggle('hl-out', dir === 'out');
@@ -9611,10 +10683,12 @@ rec.label.classList.toggle('hl-out', dir === 'out');
 });
 els.parents.forEach((g) => {
 const from = g.dataset.from, to = g.dataset.to;
-const on = lineLit(from, to);
+const on = lineLit(lit, from, to);
+const isoHide = isolate && !lineLit(fLit, from, to);
 const dir = dirOf(from, to);
 notePeer(from, to, dir);
 g.classList.toggle('is-dim', !!lit && !on && !dir);
+g.classList.toggle('uc-isolated-hide', isoHide);
 g.classList.toggle('hl', on);
 g.classList.toggle('hl-in', dir === 'in');
 g.classList.toggle('hl-out', dir === 'out');
@@ -9622,11 +10696,487 @@ g.classList.toggle('hl-out', dir === 'out');
 els.items.forEach((el, id) => {
 const dir = peerDir.get(id) || null;
 el.classList.toggle('is-dim', !!lit && !lit.has(id) && !dir && id !== hover);
+el.classList.toggle('uc-isolated-hide', isolate && !fLit.has(id));
 el.classList.toggle('hl-in', dir === 'in');
 el.classList.toggle('hl-out', dir === 'out');
 });
-els.subjects.forEach((el) => el.classList.remove('is-dim'));
+els.pills.forEach((el, id) => {
+const dir = peerDir.get(id) || null;
+el.classList.toggle('is-dim', !!lit && !lit.has(id) && !dir && id !== hover);
+el.classList.toggle('uc-isolated-hide', isolate && !fLit.has(id));
+el.classList.toggle('hl-in', dir === 'in');
+el.classList.toggle('hl-out', dir === 'out');
+});
+const visSubjects = new Set();
+if (isolate) {
+cases().forEach((u) => { if (drawn(u.id) && fLit.has(u.id)) visSubjects.add(caseSubjectId(u)); });
+groupPills().forEach((p) => { if (fLit.has(p.id) && p.subject) visSubjects.add(p.subject); });
+}
+els.subjects.forEach((el, id) => {
+el.classList.remove('is-dim');
+el.classList.toggle('uc-isolated-hide', isolate && !visSubjects.has(id));
+});
+if (notesLayer) {
+[...notesLayer.children].forEach((card) => {
+const n = noteOf(card.dataset.noteId);
+const hide = isolate && n && !isFreeNote(n) && !linkedItems(n).some((id) => fLit.has(id));
+card.classList.toggle('uc-isolated-hide', !!hide);
+});
+[...leadersG.children].forEach((l) => {
+l.classList.toggle('uc-isolated-hide', isolate && !fLit.has(l.dataset.itemId));
+});
+}
 document.body.classList.toggle('uc-has-match', !!lit);
+}
+function overviewGroups() {
+const keys = [];
+let hasMulti = false;
+allSubjects().forEach((s) => {
+if (s.collapsed === true) return;
+const counts = new Map();
+cases().forEach((u) => {
+if (caseSubjectId(u) !== s.id || !u.color) return;
+counts.set(u.color, (counts.get(u.color) || 0) + 1);
+});
+const multi = [...counts.entries()].filter(([, n]) => n >= 2);
+if (multi.length >= 2) hasMulti = true;
+multi.forEach(([color]) => keys.push(`${s.id}::${color}`));
+});
+return { available: hasMulti, keys };
+}
+function expandGroup(groupKey) {
+if (!groupKey) return;
+const cur = Array.isArray(chartData._collapsedGroups) ? chartData._collapsedGroups : [];
+if (!cur.includes(groupKey)) return;
+const snap = motion.enabled() ? motion.capture(canvas, FLIP_SPECS) : null;
+const svgSnap = captureSvg();
+const pill = groupPills().find((p) => p._groupKey === groupKey);
+const memberIds = pill && Array.isArray(pill._memberIds) ? pill._memberIds.slice() : [];
+chartData._collapsedGroups = cur.filter((k) => k !== groupKey);
+layoutDiagram(chartData);
+render({
+snap,
+svgSnap,
+skipRoute: true,
+duration: 220,
+afterPlay: () => {
+memberIds.forEach((cid, i) => {
+const el = els.items.get(cid);
+if (el) {
+const a = motion.anim(el, [{ opacity: 0, transform: 'scale(0.94)' }, { opacity: 1, transform: 'none' }], { duration: 180, delay: Math.min(i, 6) * 25, easing: motion.curve('curve-out'), fill: 'backwards' });
+if (a) ucGhosts.push(a);
+}
+});
+}
+});
+}
+function toggleGroupCollapsed(groupKey) {
+if (!groupKey) return;
+const cur = Array.isArray(chartData._collapsedGroups) ? chartData._collapsedGroups : [];
+if (cur.includes(groupKey)) { expandGroup(groupKey); return; }
+const snap = motion.enabled() ? motion.capture(canvas, FLIP_SPECS) : null;
+const svgSnap = captureSvg();
+chartData._collapsedGroups = cur.concat(groupKey);
+layoutDiagram(chartData);
+selIds = selIds.filter((id) => drawn(id));
+render({ snap, svgSnap, skipRoute: true, duration: 220 });
+}
+function actorConnCount(id) {
+let n = 0;
+linksOf().forEach((l) => { if (l.from === id || l.to === id) n++; });
+return n;
+}
+function updateCollapseGroupsButton() {
+if (!btnCollapseGroups) return;
+const ov = overviewGroups();
+const avail = ov.available && ov.keys.length > 0;
+const cur = new Set(Array.isArray(chartData._collapsedGroups) ? chartData._collapsedGroups : []);
+const allOn = avail && ov.keys.every((k) => cur.has(k));
+btnCollapseGroups.disabled = !avail;
+btnCollapseGroups.setAttribute('aria-checked', String(allOn));
+btnCollapseGroups.title = !avail
+? 'Collapse groups requires a subject with at least two multi-item colour groups'
+: allOn
+? 'Expand groups: show all use cases inside each colour group'
+: 'Collapse groups: summarize each colour group into a single expandable pill';
+}
+function syncFilterBarState() {
+updateCollapseGroupsButton();
+if (!filterBar) return;
+if (filterPillsEl) {
+filterPillsEl.querySelectorAll('.uc-filter-pill').forEach((btn) => {
+btn.setAttribute('aria-pressed', String(btn.dataset.color === activeColorFilter));
+});
+}
+if (filterActorEl && filterActorEl.value !== (activeActorFilter || '')) {
+filterActorEl.value = activeActorFilter || '';
+}
+const hasFilter = !!(activeColorFilter || activeActorFilter);
+if (filterIsolateEl) {
+filterIsolateEl.hidden = !hasFilter;
+filterIsolateEl.setAttribute('aria-pressed', String(hasFilter && isolateActive));
+}
+if (filterClearEl) filterClearEl.hidden = !hasFilter;
+}
+function renderFilterBar() {
+if (!filterBar) return;
+const keyColors = ucKeyColors();
+const ov = overviewGroups();
+const show = cases().length >= 8 || keyColors.length >= 2 || ov.available;
+if (!show) {
+filterBar.hidden = true;
+activeColorFilter = null;
+activeActorFilter = null;
+isolateActive = false;
+return;
+}
+filterBar.hidden = false;
+if (activeColorFilter && !keyColors.includes(activeColorFilter)) activeColorFilter = null;
+if (activeActorFilter && !actorOf(activeActorFilter)) activeActorFilter = null;
+if (!activeColorFilter && !activeActorFilter) isolateActive = false;
+const colorKey = chartData.colorKey || {};
+const pillsSig = keyColors.map((c, i) => `${c}:${colorKey[c] || `Group ${/^\d+$/.test(c) ? c : i + 1}`}`).join('|');
+if (pillsSig !== filterPillsSig) {
+filterPillsSig = pillsSig;
+filterPillsEl.textContent = '';
+keyColors.forEach((c, i) => {
+const label = colorKey[c] || `Group ${/^\d+$/.test(c) ? c : i + 1}`;
+const btn = htmlEl('button', 'uc-filter-pill');
+btn.type = 'button';
+btn.dataset.color = c;
+btn.setAttribute('aria-pressed', String(activeColorFilter === c));
+const dot = htmlEl('span', 'uc-filter-dot');
+dot.setAttribute('aria-hidden', 'true');
+setSwatch(dot, c);
+btn.append(dot, htmlEl('span', 'uc-filter-pill-label', label));
+filterPillsEl.appendChild(btn);
+});
+}
+filterPillsEl.hidden = !keyColors.length;
+const actorRows = actors()
+.map((a) => ({ id: a.id, name: nameOf(a) || a.id, count: actorConnCount(a.id) }))
+.sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+const actorsSig = actorRows.map((r) => `${r.id}:${r.name}:${r.count}`).join('|');
+if (actorsSig !== filterActorsSig) {
+filterActorsSig = actorsSig;
+filterActorEl.textContent = '';
+const allOpt = htmlEl('option', '', 'All actors');
+allOpt.value = '';
+filterActorEl.appendChild(allOpt);
+actorRows.forEach((r) => {
+const opt = htmlEl('option', '', `${r.name} (${r.count})`);
+opt.value = r.id;
+filterActorEl.appendChild(opt);
+});
+}
+filterActorEl.hidden = !actorRows.length;
+syncFilterBarState();
+}
+function fitIsolated(fLit) {
+const set = fLit || filterLit();
+if (!set) { fitView(true); return; }
+const boxes = [];
+actors().forEach((a) => { if (drawn(a.id) && set.has(a.id) && a.w) boxes.push(boxOf(a)); });
+cases().forEach((u) => { if (drawn(u.id) && set.has(u.id) && u.w) boxes.push(boxOf(u)); });
+groupPills().forEach((p) => { if (placed(p) && set.has(p.id) && p.w) boxes.push(boxOf(p)); });
+linksOf().forEach((l) => {
+const ef = l._effFrom || l.from, et = l._effTo || l.to;
+if (!l._hidden && l.labelBox && set.has(ef) && set.has(et)) boxes.push(l.labelBox);
+});
+if (!boxes.length) { fitView(true); return; }
+const pad = 24;
+const minX = Math.min(...boxes.map((b) => b.x)) - pad;
+const minY = Math.min(...boxes.map((b) => b.y)) - pad;
+const maxX = Math.max(...boxes.map((b) => b.x + b.w)) + pad;
+const maxY = Math.max(...boxes.map((b) => b.y + b.h)) + pad;
+const bw = Math.max(1, maxX - minX);
+const bh = Math.max(1, maxY - minY);
+const { vpRect, dockBand, topBand } = fitMetrics();
+const vpPad = (plugin.fitPad && plugin.fitPad(vpRect.width)) || 80;
+const availW = Math.max(80, vpRect.width - vpPad);
+const availH = Math.max(80, vpRect.height - dockBand - topBand - vpPad);
+const nextScale = Math.min(Math.max(Math.min(availW / bw, availH / bh), 0.25), 1.0);
+const ox = canvas.offsetLeft, oy = canvas.offsetTop;
+const nextPanX = (vpRect.width - bw * nextScale) / 2 - (ox + minX) * nextScale;
+const nextPanY = topBand + (vpRect.height - dockBand - topBand - bh * nextScale) / 2 - (oy + minY) * nextScale;
+animateViewport(nextPanX, nextPanY, nextScale, { duration: motion.dur('dur-camera', 240), easing: 'curve-out' });
+}
+function clearFilters() {
+if (!activeColorFilter && !activeActorFilter && !isolateActive) return false;
+const wasIsolated = isolateActive;
+activeColorFilter = null;
+activeActorFilter = null;
+isolateActive = false;
+syncFilterBarState();
+applyFocus();
+if (wasIsolated) fitView(true);
+return true;
+}
+if (filterPillsEl) {
+filterPillsEl.addEventListener('click', (e) => {
+const btn = e.target instanceof Element && e.target.closest('.uc-filter-pill');
+if (!btn) return;
+e.stopPropagation();
+const c = btn.dataset.color || null;
+const wasIsolated = isolateActive;
+activeColorFilter = activeColorFilter === c ? null : c;
+if (!activeColorFilter && !activeActorFilter) isolateActive = false;
+syncFilterBarState();
+applyFocus();
+const fLit = filterLit();
+if (isolateActive && fLit) fitIsolated(fLit);
+else if (wasIsolated && !fLit) fitView(true);
+});
+}
+if (filterActorEl) {
+filterActorEl.addEventListener('change', () => {
+const wasIsolated = isolateActive;
+activeActorFilter = filterActorEl.value || null;
+if (!activeColorFilter && !activeActorFilter) isolateActive = false;
+syncFilterBarState();
+applyFocus();
+const fLit = filterLit();
+if (isolateActive && fLit) fitIsolated(fLit);
+else if (wasIsolated && !fLit) fitView(true);
+});
+}
+if (filterIsolateEl) {
+filterIsolateEl.addEventListener('click', (e) => {
+e.stopPropagation();
+const fLit = filterLit();
+if (!fLit) return;
+isolateActive = !isolateActive;
+syncFilterBarState();
+applyFocus();
+if (isolateActive) fitIsolated(fLit);
+else fitView(true);
+});
+}
+if (filterClearEl) {
+filterClearEl.addEventListener('click', (e) => {
+e.stopPropagation();
+clearFilters();
+});
+}
+function setOutlineOpen(open) {
+if (!outlineEl) return;
+const next = !!open;
+if (next === outlineOpen) return;
+outlineOpen = next;
+outlineEl.hidden = !next;
+if (btnOutline) btnOutline.setAttribute('aria-checked', String(outlineOpen));
+syncFilterBarState();
+if (next) {
+renderOutline();
+if (motion.enabled()) {
+motion.anim(outlineEl, [{ opacity: 0, transform: 'translateX(-10px)' }, { opacity: 1, transform: 'none' }], { duration: motion.dur('dur-fast', 140), easing: motion.curve('curve-out') });
+}
+}
+}
+function setOutlineMode(mode) {
+if (mode !== 'feature' && mode !== 'actor') return;
+outlineMode = mode;
+if (outlineTabsEl) {
+outlineTabsEl.querySelectorAll('.uc-outline-tab').forEach((tab) => {
+tab.setAttribute('aria-selected', String(tab.dataset.outlineMode === outlineMode));
+});
+}
+if (outlineOpen) renderOutline();
+}
+function syncOutlineSelection() {
+if (!outlineBodyEl || !outlineOpen) return;
+const sset = new Set(selIds);
+outlineBodyEl.querySelectorAll('.uc-outline-item[data-jump-id]').forEach((btn) => {
+btn.classList.toggle('is-active', sset.has(btn.dataset.jumpId));
+});
+}
+function centerViewportOn(el) {
+if (!el) return;
+const vp = viewport.getBoundingClientRect();
+const r = el.getBoundingClientRect();
+const st = stage.getBoundingClientRect();
+const k = (stage.offsetWidth ? st.width / stage.offsetWidth : 0) || scale;
+if (!r.width || !r.height) return;
+let s = scale;
+if (s < 0.75) {
+const fit = Math.min((vp.width - 160) / (r.width / k), (vp.height - 160) / (r.height / k), 1);
+s = Math.max(s, Math.min(Math.max(fit, 0.25), 1));
+}
+let leftInset = 0;
+if (outlineOpen && outlineEl && !outlineEl.hidden) {
+const or = outlineEl.getBoundingClientRect();
+if (or.width && or.right > vp.left && or.right < vp.left + vp.width * 0.6) leftInset = or.right - vp.left;
+}
+const cx = (r.left + r.width / 2 - st.left) / k;
+const cy = (r.top + r.height / 2 - st.top) / k;
+const viewCx = leftInset + (vp.width - leftInset) / 2;
+const viewCy = vp.height / 2;
+animateViewport(viewCx - cx * s, viewCy - cy * s, s, { duration: motion.dur('dur-camera', 240), easing: 'curve-out' });
+}
+function jumpToItem(id) {
+if (!itemOf(id)) return;
+const u = caseOf(id);
+let relayoutNeeded = false;
+if (u) {
+const sid = caseSubjectId(u);
+const s = subjectOf(sid);
+const gKey = u.color ? `${sid}::${u.color}` : null;
+if (gKey && Array.isArray(chartData._collapsedGroups) && chartData._collapsedGroups.includes(gKey)) {
+chartData._collapsedGroups = chartData._collapsedGroups.filter((k) => k !== gKey);
+relayoutNeeded = true;
+}
+if (s && s.collapsed === true) {
+delete s.collapsed;
+relayoutNeeded = true;
+}
+if (!levelsOn && u.level === 'subfunction') {
+levelsOn = true;
+relayoutNeeded = true;
+}
+}
+if (relayoutNeeded) {
+const snap = motion.enabled() ? motion.capture(canvas, FLIP_SPECS) : null;
+const svgSnap = captureSvg();
+layoutDiagram(chartData);
+render({ snap, svgSnap, skipRoute: true, duration: 220 });
+}
+selectItem(id);
+centerViewportOn(els.items.get(id));
+}
+function renderOutline() {
+if (!outlineBodyEl) return;
+outlineBodyEl.textContent = '';
+const sset = new Set(selIds);
+const collapsedSet = new Set(Array.isArray(chartData._collapsedGroups) ? chartData._collapsedGroups : []);
+const colorKey = chartData.colorKey || {};
+const makeJumpBtn = (id, label, extraCls, countText) => {
+const btn = htmlEl('button', `uc-outline-item${extraCls ? ' ' + extraCls : ''}${sset.has(id) ? ' is-active' : ''}`);
+btn.type = 'button';
+btn.dataset.jumpId = id;
+btn.appendChild(htmlEl('span', 'uc-outline-item-name', label));
+if (countText !== undefined) btn.appendChild(htmlEl('span', 'uc-outline-count', String(countText)));
+return btn;
+};
+if (outlineMode === 'feature') {
+const subjects = allSubjects();
+if (!cases().length) {
+outlineBodyEl.appendChild(htmlEl('div', 'uc-outline-empty', 'No use cases yet.'));
+return;
+}
+const keyOrder = Object.keys(colorKey);
+subjects.forEach((s) => {
+const subCases = cases().filter((u) => caseSubjectId(u) === s.id);
+if (!subCases.length) return;
+const sec = htmlEl('div', 'uc-outline-section');
+sec.appendChild(htmlEl('div', 'uc-outline-subject', nameOf(s) || 'System'));
+const byColor = new Map();
+subCases.forEach((u) => {
+const c = u.color || '';
+if (!byColor.has(c)) byColor.set(c, []);
+byColor.get(c).push(u);
+});
+const orderedColors = [...byColor.keys()].sort((a, b) => {
+if (!a) return 1;
+if (!b) return -1;
+const ia = keyOrder.indexOf(a), ib = keyOrder.indexOf(b);
+if (ia !== -1 && ib !== -1) return ia - ib;
+if (ia !== -1) return -1;
+if (ib !== -1) return 1;
+return String(a).localeCompare(String(b));
+});
+orderedColors.forEach((color) => {
+const list = byColor.get(color);
+const gKey = color ? `${s.id}::${color}` : '';
+const isCollapsed = !!(gKey && collapsedSet.has(gKey));
+const grp = htmlEl('div', 'uc-outline-group');
+const head = htmlEl('div', 'uc-outline-group-head');
+const dot = htmlEl('span', 'uc-outline-dot');
+dot.setAttribute('aria-hidden', 'true');
+if (color) setSwatch(dot, color);
+const gName = color ? (colorKey[color] || `Group ${color}`) : 'Ungrouped';
+head.append(dot, htmlEl('span', 'uc-outline-group-title', gName), htmlEl('span', 'uc-outline-count', String(list.length)));
+if (color && list.length >= 2 && s.collapsed !== true) {
+const tog = htmlEl('button', 'uc-outline-group-toggle');
+tog.type = 'button';
+tog.dataset.groupKey = gKey;
+tog.setAttribute('aria-expanded', String(!isCollapsed));
+tog.setAttribute('aria-label', `${isCollapsed ? 'Expand' : 'Collapse'} ${gName}`);
+tog.innerHTML = ui.icon('chevron-down', { size: 'xs' });
+head.appendChild(tog);
+}
+grp.appendChild(head);
+const ul = htmlEl('div', 'uc-outline-list');
+list.forEach((u) => {
+const hiddenCls = (isCollapsed || s.collapsed === true) ? 'is-group-hidden' : '';
+ul.appendChild(makeJumpBtn(u.id, nameOf(u) || u.id, hiddenCls));
+});
+grp.appendChild(ul);
+sec.appendChild(grp);
+});
+outlineBodyEl.appendChild(sec);
+});
+} else {
+const actorRows = actors()
+.map((a) => ({ actor: a, count: actorConnCount(a.id) }))
+.sort((a, b) => b.count - a.count || nameOf(a.actor).localeCompare(nameOf(b.actor)));
+if (!actorRows.length) {
+outlineBodyEl.appendChild(htmlEl('div', 'uc-outline-empty', 'No actors yet.'));
+return;
+}
+actorRows.forEach(({ actor, count }) => {
+const sec = htmlEl('div', 'uc-outline-section');
+sec.appendChild(makeJumpBtn(actor.id, nameOf(actor) || actor.id, 'uc-outline-actor-btn', count));
+const seenU = new Set();
+const connected = [];
+linksOf().forEach((l) => {
+const other = l.from === actor.id ? l.to : l.to === actor.id ? l.from : null;
+const u = other && caseOf(other);
+if (u && !seenU.has(u.id)) { seenU.add(u.id); connected.push(u); }
+});
+if (connected.length) {
+const ul = htmlEl('div', 'uc-outline-list');
+connected.forEach((u) => {
+const sid = caseSubjectId(u);
+const gKey = u.color ? `${sid}::${u.color}` : '';
+const hiddenCls = (gKey && collapsedSet.has(gKey)) || subjectOf(sid)?.collapsed === true ? 'is-group-hidden' : '';
+ul.appendChild(makeJumpBtn(u.id, nameOf(u) || u.id, hiddenCls));
+});
+sec.appendChild(ul);
+}
+outlineBodyEl.appendChild(sec);
+});
+}
+}
+if (outlineTabsEl) {
+outlineTabsEl.addEventListener('click', (e) => {
+const tab = e.target instanceof Element && e.target.closest('.uc-outline-tab');
+if (!tab) return;
+e.stopPropagation();
+setOutlineMode(tab.dataset.outlineMode);
+});
+}
+if (outlineCloseEl) {
+outlineCloseEl.addEventListener('click', (e) => {
+e.stopPropagation();
+setOutlineOpen(false);
+});
+}
+if (outlineEl) {
+outlineEl.addEventListener('pointerdown', (e) => e.stopPropagation());
+}
+if (outlineBodyEl) {
+outlineBodyEl.addEventListener('click', (e) => {
+const tog = e.target instanceof Element && e.target.closest('.uc-outline-group-toggle');
+if (tog) {
+e.stopPropagation();
+toggleGroupCollapsed(tog.dataset.groupKey);
+return;
+}
+const btn = e.target instanceof Element && e.target.closest('.uc-outline-item[data-jump-id]');
+if (!btn) return;
+e.stopPropagation();
+jumpToItem(btn.dataset.jumpId);
+});
 }
 function updateButtons() {
 btnRefs.setAttribute('aria-checked', String(chartData.showRefs === true));
@@ -9639,6 +11189,25 @@ btnLevels.title = !hasSub
 : levelsOn
 ? 'Levels: showing every use case (click to hide subfunctions)'
 : 'Levels: hiding subfunctions (click to show every use case)';
+if (btnCleanLines) btnCleanLines.setAttribute('aria-checked', String(cleanLinesOn));
+if (btnCompact) {
+const subjCounts = new Map();
+cases().forEach((u) => {
+const sid = caseSubjectId(u) || '_main';
+subjCounts.set(sid, (subjCounts.get(sid) || 0) + 1);
+});
+const canCompact = [...subjCounts.values()].some((n) => n > 12);
+if (!canCompact && chartData._compact) delete chartData._compact;
+btnCompact.disabled = !canCompact;
+btnCompact.setAttribute('aria-checked', String(canCompact && !!chartData._compact));
+btnCompact.title = !canCompact
+? 'Compact layout requires a subject with more than 12 use cases'
+: chartData._compact
+? 'Compact: showing multi-column layout (click for standard layout)'
+: 'Compact: arrange large subjects in a tighter multi-column layout';
+}
+updateCollapseGroupsButton();
+if (btnOutline) btnOutline.setAttribute('aria-checked', String(outlineOpen));
 btnAutoLayout.setAttribute('aria-checked', String(autoTidy));
 btnAutoLayout.title = autoTidy
 ? 'Auto-Tidy is on: the diagram re-arranges itself after adding, deleting or connecting (click to place things by hand)'
@@ -9677,6 +11246,45 @@ else if (ext) toKey[u.id] = ext.to;
 }
 render({ snap, svgSnap, toKey, ghostExit: !levelsOn, duration: 220 });
 });
+if (btnCleanLines) {
+btnCleanLines.addEventListener('click', () => {
+cleanLinesOn = !cleanLinesOn;
+canvas.classList.toggle('uc-clean-lines', cleanLinesOn);
+updateButtons();
+});
+}
+if (btnCompact) {
+btnCompact.addEventListener('click', () => {
+if (btnCompact.disabled) return;
+const snap = motion.enabled() ? motion.capture(canvas, FLIP_SPECS) : null;
+const svgSnap = captureSvg();
+chartData._compact = !chartData._compact;
+layoutDiagram(chartData);
+render({ snap, svgSnap, skipRoute: true, duration: 220 });
+fitView(true);
+});
+}
+if (btnCollapseGroups) {
+btnCollapseGroups.addEventListener('click', () => {
+const ov = overviewGroups();
+if (!ov.available || !ov.keys.length) return;
+const cur = new Set(Array.isArray(chartData._collapsedGroups) ? chartData._collapsedGroups : []);
+const allOn = ov.keys.every((k) => cur.has(k));
+const snap = motion.enabled() ? motion.capture(canvas, FLIP_SPECS) : null;
+const svgSnap = captureSvg();
+chartData._collapsedGroups = allOn ? [] : ov.keys.slice();
+layoutDiagram(chartData);
+selIds = selIds.filter((id) => drawn(id));
+render({ snap, svgSnap, skipRoute: true, duration: 220 });
+fitView(true);
+});
+}
+if (btnOutline) {
+btnOutline.addEventListener('click', (e) => {
+e.stopPropagation();
+setOutlineOpen(!outlineOpen);
+});
+}
 btnAutoLayout.addEventListener('click', () => {
 autoTidy = !autoTidy;
 updateButtons();
@@ -9705,8 +11313,12 @@ cancelUcGhosts();
 mOpts.snap = motion.capture(canvas, FLIP_SPECS, mOpts.captureOpts);
 mOpts.svgSnap = captureSvg();
 }
-if (relayout && autoTidy) layoutDiagram(chartData);
-render(motionOpts === false ? false : mOpts);
+if (relayout && autoTidy) {
+layoutDiagram(chartData);
+mOpts.skipRoute = true;
+}
+if (motionOpts === false) mOpts.motion = false;
+render(motionOpts === false && !mOpts.skipRoute ? false : mOpts);
 updateStatus(true);
 }
 const NOTE_GAP = 8, NOTE_MIN_GAP = 10, NOTE_IDEAL_GAP = 20, NOTE_REACH = 160, NOTE_STEP = 8;
@@ -10092,7 +11704,7 @@ setHoverSubject(subEl ? subEl.dataset.subjectId : subjectIdAtClient(e.clientX, e
 });
 canvas.addEventListener('pointerleave', () => setHoverSubject(null));
 const PRESS_OWN = '.uc-subject-title > .chevron, .uc-actor > .note-badge, .uc-case > .note-badge';
-const itemElAt = (t) => (t instanceof Element && (t.classList.contains('uc-actor') || t.classList.contains('uc-case')) ? t : null);
+const itemElAt = (t) => (t instanceof Element && (t.classList.contains('uc-actor') || t.classList.contains('uc-case') || t.classList.contains('uc-group-pill')) ? t : null);
 function linkEnter(id, ev) {
 if (ev.pointerType === 'touch' || drag) return;
 hoverLinkId = id;
@@ -10108,16 +11720,16 @@ html.addEventListener('pointerenter', (ev) => {
 const t = ev.target, item = itemElAt(t);
 if (item) {
 if (ev.pointerType === 'touch' || drag) return;
-const id = item.dataset.nodeId;
+const id = item.dataset.nodeId || item.dataset.pillId;
 hoverItemId = id;
 applyFocus();
-if (notesOfItem(id).length) peekSoon(id, 100);
+if (item.dataset.nodeId && notesOfItem(id).length) peekSoon(id, 100);
 } else if (t instanceof Element && t.classList.contains('uc-label')) linkEnter(t.dataset.edgeId, ev);
 }, true);
 html.addEventListener('pointerleave', (ev) => {
 const t = ev.target, item = itemElAt(t);
 if (item) {
-const id = item.dataset.nodeId;
+const id = item.dataset.nodeId || item.dataset.pillId;
 if (peekId === id) unpeekSoon(id);
 if (hoverItemId === id) { hoverItemId = null; applyFocus(); }
 } else if (t instanceof Element && t.classList.contains('uc-label')) {
@@ -10170,7 +11782,7 @@ if (itemEl && !t.closest('.note-badge')) selectItem(itemEl.dataset.nodeId);
 else { const st = t.closest('.uc-subject-title'); if (st && !t.closest('.chevron')) selectOther('subject', st.parentNode.dataset.subjectId); }
 return;
 }
-if (t.closest('.uc-actionbar, .confirm, .chevron, .note-badge, .note-del, .note-link, .note, .uc-key')) return;
+if (t.closest('.uc-actionbar, .confirm, .chevron, .note-badge, .note-del, .note-link, .note, .uc-key, .uc-group-pill')) return;
 closeMenu();
 const grip = t.closest('.uc-subject-tab');
 if (grip) { e.preventDefault(); beginDrag(e, resizeDrag(grip.parentNode.dataset.subjectId, grip.dataset.axis)); return; }
@@ -10238,6 +11850,20 @@ cleanup() { liveEnd(this); }
 }
 function itemDrag(ids, keepSubject) {
 const targetSubjects = allSubjects();
+const hasCase = !keepSubject && ids.some((id) => kindOf(id) === 'case');
+let dragRect = null, dragScale = 1, dragCL = 0, dragCT = 0;
+const dragPoint = (e) => {
+if (!dragRect) {
+dragRect = canvas.getBoundingClientRect();
+dragScale = scale;
+dragCL = canvas.clientLeft;
+dragCT = canvas.clientTop;
+}
+return {
+x: (e.clientX - dragRect.left) / dragScale - dragCL,
+y: (e.clientY - dragRect.top) / dragScale - dragCT
+};
+};
 let faded = null;
 const fade = (on) => {
 if (!faded && on) {
@@ -10253,22 +11879,22 @@ els.parents.forEach((g) => { if (moving.has(g.dataset.from) || moving.has(g.data
 (faded || []).forEach((x) => x.classList.toggle('drag-fade', on));
 };
 return {
-cleanup() { fade(false); const f = keepSubject && els.subjects.get(keepSubject); if (f) f.style.translate = ''; },
+cleanup() { dragRect = null; fade(false); const f = keepSubject && els.subjects.get(keepSubject); if (f) f.style.translate = ''; },
 move(e, d) {
 fade(true);
 const frame = keepSubject && els.subjects.get(keepSubject);
 if (frame) frame.style.translate = `${d.dx}px ${d.dy}px`;
 ids.forEach((id) => { const el = els.items.get(id); if (el) { el.classList.add('is-dragging'); el.style.translate = `${d.dx}px ${d.dy}px`; } });
 let over = null;
-if (!keepSubject && ids.some((id) => kindOf(id) === 'case') && realSubjects().length) {
-const s = subjectAt(canvasPoint(e));
+if (hasCase && realSubjects().length) {
+const s = subjectAt(dragPoint(e));
 over = s && els.subjects.get(s.id);
 }
 setMarks(d, [[over, 'drop-target']]);
 },
 drop(e, d) {
 const dx = Math.round(d.dx), dy = Math.round(d.dy);
-const s = !keepSubject && realSubjects().length ? subjectAt(canvasPoint(e)) : null;
+const s = !keepSubject && realSubjects().length ? subjectAt(dragPoint(e)) : null;
 let moved = false;
 ids.forEach((id) => {
 const o = itemOf(id);
@@ -10526,7 +12152,7 @@ const s = realSubjects().find((x) => x.id === id);
 if (!s) return;
 cancelUcGhosts();
 const wasCollapsed = s.collapsed === true;
-const snap = motion.capture(canvas, FLIP_SPECS, { ghosts: !wasCollapsed });
+const snap = motion.capture(canvas, FLIP_SPECS, { ghosts: !wasCollapsed && (cases().length + actors().length) <= 30 });
 const svgSnap = captureSvg();
 const prevSub = snap && snap._raw ? snap._raw.get(id) : null;
 const memberIds = cases().filter((u) => caseSubjectId(u) === id).map((u) => u.id);
@@ -10767,6 +12393,8 @@ return { x: m.x, y: m.y, bottom: m.y };
 }
 html.addEventListener('click', (e) => {
 const t = e.target;
+const pill = t instanceof Element && t.closest('.uc-group-pill');
+if (pill) { e.stopPropagation(); expandGroup(pill.dataset.groupKey); return; }
 const kl = t instanceof Element && t.closest('.uc-key .color-key-label');
 if (kl) {
 if (kl.isContentEditable || presenting()) return;
@@ -10968,7 +12596,7 @@ return;
 }
 if (presenting()) return;
 const t = e.target;
-if (t.closest('.uc-actionbar, .chevron, .note-badge, .port, .note') || t.isContentEditable) return;
+if (t.closest('.uc-actionbar, .chevron, .note-badge, .port, .note, .uc-group-pill') || t.isContentEditable) return;
 const kl = t.closest('.uc-key .color-key-label');
 if (kl) { e.stopPropagation(); editKey(kl); return; }
 const ep = t.closest('.uc-ep');
@@ -11097,9 +12725,21 @@ window.addEventListener('keydown', (e) => {
 if (e.key !== 'Escape') return;
 const a = document.activeElement;
 if (a && a.isContentEditable) return;
-if (a && a.tagName === 'INPUT') return;
+if (a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA')) return;
 if (cancelInteraction()) return;
+if (document.getElementById('help-drawer')?.classList.contains('open')) return;
+if (document.getElementById('search-bar')?.hidden === false) return;
+if (outlineOpen) {
+e.stopPropagation();
+e.preventDefault();
+setOutlineOpen(false);
+return;
+}
 if (selIds.length || selOther) { clearSelectionNow(); return; }
+if (activeColorFilter || activeActorFilter) {
+if (presenting()) { e.stopPropagation(); e.preventDefault(); }
+clearFilters();
+}
 }, true);
 window.addEventListener('keydown', (e) => {
 if (presenting() ? !(e.key.startsWith('Arrow')) : false) return;
@@ -11118,7 +12758,7 @@ if (e.key.startsWith('Arrow') && !e.altKey) { e.preventDefault(); walk(e.key); }
 });
 const typingInField = () => { const a = document.activeElement; return !!a && (a.isContentEditable || a.tagName === 'INPUT' || a.tagName === 'TEXTAREA'); };
 function walk(key) {
-const all = [...actors(), ...cases()].filter((o) => drawn(o.id) && o.w);
+const all = [...actors(), ...cases()].filter((o) => drawn(o.id) && o.w && !els.items.get(o.id)?.classList.contains('uc-isolated-hide'));
 if (!all.length) return;
 const cur = itemOf(primaryId());
 if (!cur) { selectItem(all[0].id); focusItem(all[0].id); return; }
@@ -11226,6 +12866,7 @@ selectInRect(r, mode, start) {
 if (presenting()) return;
 if (start) selectInRect.base = selOther ? [] : selIds.slice();
 const hit = [...els.items.entries()].filter(([, el]) => {
+if (el.classList.contains('uc-isolated-hide')) return false;
 const b = el.getBoundingClientRect();
 return b.left < r.right && b.right > r.left && b.top < r.bottom && b.bottom > r.top;
 }).map(([id]) => id);
@@ -11234,13 +12875,13 @@ const next = mode === 'toggle' ? base.filter((id) => !hit.includes(id)).concat(h
 if (next.length === selIds.length && next.every((id) => selIds.includes(id)) && !selOther) return;
 setSel(next, null);
 },
-selectAll() { if (!presenting()) setSel([...actors(), ...cases()].filter((o) => drawn(o.id)).map((o) => o.id), null); },
+selectAll() { if (!presenting()) setSel([...actors(), ...cases()].filter((o) => drawn(o.id) && !els.items.get(o.id)?.classList.contains('uc-isolated-hide')).map((o) => o.id), null); },
 deleteSelection,
 searchItems() {
 const out = [], clean = (t) => (t || '').replace(/\s+/g, ' ').trim();
 const add = (id, el, text, at) => {
 text = clean(text);
-if (!text || !el) return;
+if (!text || !el || el.classList.contains('uc-isolated-hide')) return;
 const b = at || el;
 out.push({ id, text, el, y: parseFloat(b.style.top) || 0, x: parseFloat(b.style.left) || 0 });
 };
