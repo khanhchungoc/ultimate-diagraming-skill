@@ -3,5 +3,19 @@
     <div class="uc-filter-pills" role="group" aria-label="Filter by feature area"></div>
     <select class="uc-filter-actor" aria-label="Filter by actor"></select>
     <button type="button" class="uc-filter-isolate" aria-pressed="false" hidden>Isolate</button>
+    <button type="button" class="uc-filter-overview" aria-pressed="false" hidden>Overview</button>
+    <button type="button" class="uc-filter-outline" aria-pressed="false">Outline</button>
     <button type="button" class="uc-filter-clear" aria-label="Clear filter" hidden>Clear</button>
   </div>
+
+  <!-- Collapsible outline drawer (By Feature / By Actor) -->
+  <aside id="uc-outline" class="uc-outline" data-export-skip hidden aria-label="Diagram outline">
+    <div class="uc-outline-head">
+      <div class="uc-outline-tabs" role="tablist" aria-label="Outline view">
+        <button type="button" class="uc-outline-tab" role="tab" data-outline-mode="feature" aria-selected="true">By Feature</button>
+        <button type="button" class="uc-outline-tab" role="tab" data-outline-mode="actor" aria-selected="false">By Actor</button>
+      </div>
+      <button type="button" class="uc-outline-close" aria-label="Close outline" title="Close (Esc)">{{icon:close:sm}}</button>
+    </div>
+    <div class="uc-outline-body" role="tabpanel"></div>
+  </aside>

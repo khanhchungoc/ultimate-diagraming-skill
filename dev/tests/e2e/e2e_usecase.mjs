@@ -979,6 +979,143 @@ sys.stdout.write(f.format_json(out))`;
       (await t.ev(`document.body.classList.contains('presentation')`)) && (await dimmed()) === '');
   });
 
+  // --- Scale views (Phase 4 & 5): Overview + group pills, Clean lines, Compact, Outline drawer ---
+  await t.section('scale-views', async () => {
+    // Small diagram: Compact is disabled and Overview stays hidden
+    await freshPage(page);
+    await t.settle();
+    t.check('small diagram disables Compact and hides Overview',
+      (await t.ev(`document.getElementById('btn-compact').disabled === true`))
+      && (await t.ev(`document.querySelector('.uc-filter-overview').hidden === true`)));
+
+    const libHtml = join(work, 'library-platform-scale.html');
+    const rLib = spawnSync('python3', [join(root, 'scripts', 'layout_engine.py'), '--layout', join(root, 'dev', 'tests', 'fixtures', 'usecase', 'library-platform.json'), '-o', libHtml], { encoding: 'utf8' });
+    t.check('library-platform fixture builds for scale-views', rLib.status === 0, rLib.stderr);
+    await freshPage(libHtml);
+    await t.settle();
+
+    // 1. Overview toggle & group pills
+    const totalCases = await count('.uc-case');
+    t.check('large multi-group diagram shows Overview and enables Compact',
+      !(await t.ev(`document.querySelector('.uc-filter-overview').hidden`))
+      && (await t.ev(`document.querySelector('.uc-filter-overview').getAttribute('aria-pressed')`)) === 'false'
+      && (await t.ev(`document.getElementById('btn-compact').disabled === false`))
+      && (await count('.uc-group-pill')) === 0);
+
+    await t.clickOn('.uc-filter-overview');
+    await t.settle();
+    const pillsAfterOverview = await count('.uc-group-pill');
+    const casesAfterOverview = await count('.uc-case');
+    t.check('Overview collapses multi-item color groups into .uc-group-pill elements',
+      (await t.ev(`document.querySelector('.uc-filter-overview').getAttribute('aria-pressed')`)) === 'true'
+      && pillsAfterOverview >= 6 && casesAfterOverview < totalCases,
+      `pills=${pillsAfterOverview} cases=${casesAfterOverview}/${totalCases}`);
+
+    await t.clickOn('.uc-group-pill');
+    await t.settle();
+    const pillsAfterExpandOne = await count('.uc-group-pill');
+    const casesAfterExpandOne = await count('.uc-case');
+    t.check('clicking a .uc-group-pill expands that feature group',
+      pillsAfterExpandOne === pillsAfterOverview - 1 && casesAfterExpandOne > casesAfterOverview,
+      `pills=${pillsAfterExpandOne} cases=${casesAfterExpandOne}`);
+
+    // Collapse all again then expand all via Overview
+    await t.clickOn('.uc-filter-overview');
+    await t.settle();
+    await t.clickOn('.uc-filter-overview');
+    await t.settle();
+    t.check('toggling Overview off expands all groups back',
+      (await t.ev(`document.querySelector('.uc-filter-overview').getAttribute('aria-pressed')`)) === 'false'
+      && (await count('.uc-group-pill')) === 0 && (await count('.uc-case')) === totalCases);
+
+    // 2. Clean lines switch
+    await t.clickOn('#btn-clean-lines');
+    await t.leaveDisplay();
+    const cleanDimmedOpacity = await t.ev(`(() => {
+      const c = document.getElementById('uc-canvas');
+      const l = document.querySelector('.uc-link[data-type="association"]');
+      return { hasCls: c.classList.contains('uc-clean-lines'), op: l ? parseFloat(getComputedStyle(l).opacity) : null, checked: document.getElementById('btn-clean-lines').getAttribute('aria-checked') };
+    })()`);
+    const hovActor = await t.at('.uc-actor[data-node-id="member"]', 0.5, 0.3);
+    await t.mouse('mouseMoved', hovActor.x, hovActor.y);
+    await sleep(120);
+    const cleanHoverOpacity = await t.ev(`(() => {
+      const l = document.querySelector('.uc-link.hl-out[data-type="association"], .uc-link.hl-in[data-type="association"]');
+      return l ? parseFloat(getComputedStyle(l).opacity) : null;
+    })()`);
+    await t.mouse('mouseMoved', 6, 300);
+    await sleep(80);
+    t.check('Clean lines dims resting association lines and brings hovered connections to full contrast',
+      cleanDimmedOpacity.hasCls && cleanDimmedOpacity.checked === 'true' && cleanDimmedOpacity.op < 0.3 && cleanHoverOpacity === 1,
+      `${J(cleanDimmedOpacity)} hover=${cleanHoverOpacity}`);
+    await t.clickOn('#btn-clean-lines');
+    await t.leaveDisplay();
+
+    // 3. Compact switch
+    const sizeBeforeCompact = await t.ev(`(() => { const c = document.getElementById('uc-canvas'); return { w: c.offsetWidth, h: c.offsetHeight }; })()`);
+    await t.clickOn('#btn-compact');
+    await t.leaveDisplay();
+    await t.settle();
+    const compactOn = await t.ev(`(() => ({ checked: document.getElementById('btn-compact').getAttribute('aria-checked'), w: document.getElementById('uc-canvas').offsetWidth, h: document.getElementById('uc-canvas').offsetHeight }))()`);
+    t.check('Compact switch toggles compact layout on a large diagram',
+      compactOn.checked === 'true' && (compactOn.w !== sizeBeforeCompact.w || compactOn.h !== sizeBeforeCompact.h),
+      `${J(sizeBeforeCompact)} -> ${J(compactOn)}`);
+    await t.clickOn('#btn-compact');
+    await t.leaveDisplay();
+    await t.settle();
+
+    // 4. Outline drawer
+    await t.clickOn('.uc-filter-outline');
+    await sleep(150);
+    const outlineOpenInfo = await t.ev(`(() => {
+      const o = document.getElementById('uc-outline');
+      const r = o.getBoundingClientRect();
+      const fb = document.getElementById('uc-filter-bar').getBoundingClientRect();
+      const dock = document.querySelector('.dock-area .toolbar-center').getBoundingClientRect();
+      const overlaps = (a, b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+      return {
+        hidden: o.hidden,
+        pressed: document.querySelector('.uc-filter-outline').getAttribute('aria-pressed'),
+        featSelected: o.querySelector('[data-outline-mode="feature"]').getAttribute('aria-selected'),
+        groups: o.querySelectorAll('.uc-outline-group').length,
+        toggles: o.querySelectorAll('.uc-outline-group-toggle').length,
+        hitsFilter: overlaps(r, fb),
+        hitsDock: overlaps(r, dock)
+      };
+    })()`);
+    t.check('Outline drawer opens in By Feature mode without colliding with filter bar or dock',
+      !outlineOpenInfo.hidden && outlineOpenInfo.pressed === 'true' && outlineOpenInfo.featSelected === 'true'
+      && outlineOpenInfo.groups >= 6 && outlineOpenInfo.toggles >= 6 && !outlineOpenInfo.hitsFilter && !outlineOpenInfo.hitsDock,
+      J(outlineOpenInfo));
+
+    // Collapse a group from inside the outline, switch to By Actor, then jump to a hidden case in that group
+    await t.clickOn('#uc-outline .uc-outline-group-toggle[data-group-key="portal::1"]');
+    await t.settle();
+    const collapsedViaOutline = (await count('.uc-group-pill')) === 1 && !(await present('.uc-case[data-node-id="search_catalogue"]'));
+    await t.clickOn('#uc-outline [data-outline-mode="actor"]');
+    await sleep(100);
+    const actorModeInfo = await t.ev(`(() => ({
+      actorSelected: document.querySelector('#uc-outline [data-outline-mode="actor"]').getAttribute('aria-selected'),
+      actors: document.querySelectorAll('#uc-outline .uc-outline-actor-btn').length,
+      hasSearchLink: !!document.querySelector('#uc-outline .uc-outline-item[data-jump-id="search_catalogue"]')
+    }))()`);
+    const stageBeforeJump = await t.ev(`document.getElementById('stage').style.transform`);
+    await t.ev(`document.querySelector('#uc-outline .uc-outline-item[data-jump-id="search_catalogue"]').scrollIntoView({ block: 'center' })`);
+    await t.clickOn('#uc-outline .uc-outline-item[data-jump-id="search_catalogue"]');
+    await t.settle();
+    const stageAfterJump = await t.ev(`document.getElementById('stage').style.transform`);
+    t.check('Outline switches to By Actor and clicking a hidden use case expands its group, selects it, and centers viewport',
+      collapsedViaOutline && actorModeInfo.actorSelected === 'true' && actorModeInfo.actors === 10 && actorModeInfo.hasSearchLink
+      && (await count('.uc-group-pill')) === 0 && (await selectedIds()) === 'search_catalogue' && stageAfterJump !== stageBeforeJump,
+      `${collapsedViaOutline} ${J(actorModeInfo)} sel=${await selectedIds()}`);
+
+    await t.press('Escape');
+    await sleep(120);
+    t.check('Escape closes the outline drawer',
+      (await t.ev(`document.getElementById('uc-outline').hidden === true`))
+      && (await t.ev(`document.querySelector('.uc-filter-outline').getAttribute('aria-pressed')`)) === 'false');
+  });
+
   t.check('no errors in the whole run', t.errors.length === 0, t.errors.join(' | '));
 } catch (err) {
   console.error('[ERROR]', err.stack || err.message);
