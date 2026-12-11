@@ -272,8 +272,6 @@
     .uc-filter-pills[hidden],
     .uc-filter-actor[hidden],
     .uc-filter-isolate[hidden],
-    .uc-filter-overview[hidden],
-    .uc-filter-outline[hidden],
     .uc-filter-clear[hidden] { display: none; }
     body.capture .uc-filter-bar { display: none !important; }
     body:has(#search-bar:not([hidden])) .uc-filter-bar {
@@ -291,8 +289,6 @@
     }
     .uc-filter-pill,
     .uc-filter-isolate,
-    .uc-filter-overview,
-    .uc-filter-outline,
     .uc-filter-clear {
       flex: none;
       display: inline-flex;
@@ -313,10 +309,19 @@
       cursor: pointer;
       transition: background-color var(--dur-micro) var(--curve-out), border-color var(--dur-micro) var(--curve-out), color var(--dur-micro) var(--curve-out), transform var(--dur-micro) var(--curve-spring-tactile);
     }
+    .uc-filter-isolate,
+    .uc-filter-clear {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px; /* tokens-ok: icon-label gap in filter bar action buttons */
+    }
+    .uc-filter-isolate svg,
+    .uc-filter-clear svg {
+      flex: none;
+      display: block;
+    }
     .uc-filter-pill:hover,
     .uc-filter-isolate:hover,
-    .uc-filter-overview:hover,
-    .uc-filter-outline:hover,
     .uc-filter-clear:hover {
       background: var(--bg-hover);
       border-color: var(--border-dark);
@@ -324,33 +329,25 @@
     }
     .uc-filter-pill:active,
     .uc-filter-isolate:active,
-    .uc-filter-overview:active,
-    .uc-filter-outline:active,
     .uc-filter-clear:active {
       transform: scale(0.96);
     }
     .uc-filter-pill:focus-visible,
     .uc-filter-actor:focus-visible,
     .uc-filter-isolate:focus-visible,
-    .uc-filter-overview:focus-visible,
-    .uc-filter-outline:focus-visible,
     .uc-filter-clear:focus-visible {
       outline: 2px solid var(--focus-ring);
       outline-offset: -2px;
     }
     .uc-filter-pill[aria-pressed="true"],
-    .uc-filter-isolate[aria-pressed="true"],
-    .uc-filter-overview[aria-pressed="true"],
-    .uc-filter-outline[aria-pressed="true"] {
+    .uc-filter-isolate[aria-pressed="true"] {
       background: var(--primary-wash);
       border-color: var(--primary-ring);
       color: var(--primary);
       font-weight: var(--weight-semibold);
     }
     .uc-filter-pill[aria-pressed="true"]:hover,
-    .uc-filter-isolate[aria-pressed="true"]:hover,
-    .uc-filter-overview[aria-pressed="true"]:hover,
-    .uc-filter-outline[aria-pressed="true"]:hover {
+    .uc-filter-isolate[aria-pressed="true"]:hover {
       background: var(--primary-wash);
       border-color: var(--primary);
       color: var(--primary);
@@ -624,8 +621,6 @@
       }
       .uc-filter-pill:hover,
       .uc-filter-isolate:hover,
-      .uc-filter-overview:hover,
-      .uc-filter-outline:hover,
       .uc-filter-clear:hover,
       .uc-outline-tab:hover,
       .uc-outline-close:hover,
@@ -661,8 +656,6 @@
     @media (prefers-reduced-motion: reduce) {
       .uc-filter-pill:active,
       .uc-filter-isolate:active,
-      .uc-filter-overview:active,
-      .uc-filter-outline:active,
       .uc-filter-clear:active,
       .uc-group-pill:active { transform: none; }
       .uc-outline-group-toggle svg,
@@ -670,8 +663,6 @@
     }
     html[data-noanim] .uc-filter-pill:active,
     html[data-noanim] .uc-filter-isolate:active,
-    html[data-noanim] .uc-filter-overview:active,
-    html[data-noanim] .uc-filter-outline:active,
     html[data-noanim] .uc-filter-clear:active,
     html[data-noanim] .uc-group-pill:active { transform: none; }
     @media (max-width: 720px) {

@@ -40,6 +40,12 @@
       <button id="btn-compact" data-display-option class="btn btn-switch" role="switch" title="Compact: arrange large subjects in a tighter multi-column layout" aria-label="Compact" aria-checked="false">
         {{icon:columns}}<span class="btn-label">Compact</span>
       </button>
+      <button id="btn-collapse-groups" data-display-option class="btn btn-switch" role="switch" title="Collapse groups: summarize each colour group into a single expandable pill" aria-label="Collapse groups" aria-checked="false">
+        {{icon:cluster}}<span class="btn-label">Collapse groups</span>
+      </button>
+      <button id="btn-outline" class="btn btn-switch" role="switch" data-dock-group="layout" data-dock-priority="6" title="Outline: browse use cases by feature group or actor" aria-label="Outline" aria-checked="false">
+        {{icon:clipboard}}<span class="btn-label">Outline</span>
+      </button>
       <!-- Auto-Tidy on/off (see AUTO-TIDY in usecase.js): hidden for now, Auto-Tidy is always on (the code stays for when it returns) -->
       <button id="btn-auto-layout" hidden class="btn btn-switch" role="switch" data-dock-group="layout" title="Auto-Tidy is on: the diagram re-arranges itself after adding, deleting or connecting (click to place things by hand)" aria-label="Auto-Tidy" aria-checked="true">
         {{icon:auto}}<span class="btn-label">Auto-Tidy</span>
