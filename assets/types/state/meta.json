@@ -1,0 +1,5 @@
+{
+  "title": "State Diagram",
+  "dataNote": "`states` hold states, composite frames (`parent` nests inside them, `collapsed` folds them), and pseudostates (`start`, `end`, `choice`, `fork`, `join`); `transitions` link `from` to `to` with optional `label`; `notes` attach by `target`; `direction` is `LR` or `TB`; `colorKey` names palette slots; `layout` is display-only.",
+  "shellHelpers": ["curve-path.js"]
+}

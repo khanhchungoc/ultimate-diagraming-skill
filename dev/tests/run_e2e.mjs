@@ -143,6 +143,7 @@ const TESTS = [
     args: (f) => ['--page', f.erd_example, '--large', f.erd_large, '--blank', f.erd_blank] },
   { id: 'c4',              file: 'e2e_c4.mjs',              types: ['c4'],                      weight: 95,  shards: 3, fixtures: [], args: () => [] },
   { id: 'gantt',           file: 'e2e_gantt.mjs',           types: ['gantt'],                   weight: 30,  fixtures: [], args: () => [] },
+  { id: 'state',           file: 'e2e_state.mjs',           types: ['state'],                   weight: 30,  fixtures: [], args: () => [] },
   { id: 'a11y',            file: 'e2e_a11y.mjs',            types: ['cross', 'shell'],          weight: 40,  fixtures: [], args: () => [] },
   { id: 'components',      file: 'e2e_components.mjs',      types: ['cross', 'shell'],          weight: 25,  fixtures: [], args: () => [] },
   { id: 'device',          file: 'e2e_device.mjs',          types: ['cross', 'shell'],          weight: 45,  fixtures: [], args: () => [], motion: true },

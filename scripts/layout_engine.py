@@ -30,6 +30,7 @@ from typing import Any, Dict, List, Optional, Set, Tuple
 from audit_c4 import C4Audit
 from audit_erd import ErdAudit
 from audit_gantt import GanttAudit
+from audit_state import StateAudit
 from audit_sequence import SequenceAudit
 from audit_usecase import UsecaseAudit
 from disk_format import (DISK_CODECS, SUPPORTED_TYPES, authoring_json, color_kind, format_json, free_notes, from_disk,  # noqa: F401 (DISK_CODECS: registry)
@@ -1292,7 +1293,7 @@ def _load_input(path: Path, force_from_disk: bool = False) -> Tuple[Dict[str, An
         ))
     )
     data = from_disk(kind, raw) if is_disk else raw
-    needs_engine = "_readme" in raw or ("layout" in raw and kind in ("erd", "usecase", "c4"))
+    needs_engine = "_readme" in raw or ("layout" in raw and kind in ("erd", "usecase", "c4", "state"))
     return data, html_text, False, needs_engine
 
 
@@ -1318,8 +1319,10 @@ def mermaid_kind(text: str) -> str:
         return "c4"
     if header == "gantt":
         return "gantt"
+    if header in ("stateDiagram-v2", "stateDiagram"):
+        return "state"
     sys.exit(f"[ERROR] Not a Mermaid diagram this tool reads: the first line is {header!r}. "
-             "Supported: flowchart / graph (use case: add `%% @type usecase`), sequenceDiagram, erDiagram, C4Context / C4Container / C4Component, gantt.")
+             "Supported: flowchart / graph (use case: add `%% @type usecase`), sequenceDiagram, erDiagram, C4Context / C4Container / C4Component, gantt, stateDiagram-v2.")
 
 
 def theme_palette(tokens: Dict[str, Any]) -> List[str]:
@@ -1331,7 +1334,7 @@ def item_ids(kind: str, data: Dict[str, Any]) -> Set[Tuple[str, Any]]:
     """The ids --keep-from compares: lanes and steps, subjects / actors / use cases, tables, participants. A sequence's
     messages have positional ids in Mermaid, so only their count counts."""
     keys = {"flowchart": ("lanes", "nodes"), "usecase": ("subjects", "actors", "useCases"), "erd": ("entities",),
-            "sequence": ("participants",), "c4": ("groups", "elements"), "gantt": ("items", "markers")}[kind]
+            "sequence": ("participants",), "c4": ("groups", "elements"), "gantt": ("items", "markers"), "state": ("states",)}[kind]
     ids = {(k, it["id"]) for k in keys for it in data.get(k) or []}
     ids |= {("nodes", n["id"]) for c in (data.get("children") or {}).values() for n in c.get("nodes") or []}
     if kind == "sequence":
@@ -1410,7 +1413,7 @@ def resolve_theme(theme_arg: Optional[str], page_html: Optional[str] = None) -> 
     return tokens, theme, note
 
 
-AUDITS = {"flowchart": FlowchartAudit, "sequence": SequenceAudit, "erd": ErdAudit, "usecase": UsecaseAudit, "c4": C4Audit, "gantt": GanttAudit}
+AUDITS = {"flowchart": FlowchartAudit, "sequence": SequenceAudit, "erd": ErdAudit, "usecase": UsecaseAudit, "c4": C4Audit, "gantt": GanttAudit, "state": StateAudit}
 
 
 # Where local icon packs (icons/<pack>.json) are looked for: set by main() (--icons, else next to the input, else ./icons), plus bundled logos
@@ -2246,7 +2249,7 @@ def main():
             print(note)
 
         data = normalize_diagram_type(data)
-        if (is_html or needs_engine) and data["diagramType"] in ("sequence", "erd", "usecase", "c4"):
+        if (is_html or needs_engine) and data["diagramType"] in ("sequence", "erd", "usecase", "c4", "state"):
             # A sequence page saves no positions and an ER or use case page no routes: run the engine, as the page does on load
             try:
                 data = run_layout(data["diagramType"], data, timeout=args.timeout, browser=args.browser, tokens=tokens)

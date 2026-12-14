@@ -1,0 +1,392 @@
+{
+  "diagramType": "state",
+  "schemaVersion": 1,
+  "title": "Autonomous Fleet Mission Lifecycle",
+  "direction": "LR",
+  "showDetails": true,
+  "showNotes": true,
+  "colorKey": {
+    "1": "Pre-flight",
+    "2": "Active Mission",
+    "6": "Recovery & Fault",
+    "3": "Docked"
+  },
+  "states": [
+    {
+      "id": "start",
+      "kind": "start"
+    },
+    {
+      "id": "idle",
+      "kind": "state",
+      "name": "Idle at Base",
+      "color": "3"
+    },
+    {
+      "id": "preflight",
+      "kind": "composite",
+      "name": "Pre-flight Checks",
+      "color": "1",
+      "collapsed": false
+    },
+    {
+      "id": "pf_start",
+      "kind": "start",
+      "parent": "preflight"
+    },
+    {
+      "id": "boot",
+      "kind": "state",
+      "name": "System Boot",
+      "parent": "preflight"
+    },
+    {
+      "id": "sensors",
+      "kind": "state",
+      "name": "Sensor Calibration",
+      "parent": "preflight"
+    },
+    {
+      "id": "gps_lock",
+      "kind": "state",
+      "name": "GNSS Lock",
+      "parent": "preflight"
+    },
+    {
+      "id": "battery_ok",
+      "kind": "choice",
+      "parent": "preflight"
+    },
+    {
+      "id": "clearance",
+      "kind": "state",
+      "name": "Airspace Clearance",
+      "parent": "preflight"
+    },
+    {
+      "id": "pf_ready",
+      "kind": "state",
+      "name": "Armed",
+      "parent": "preflight"
+    },
+    {
+      "id": "mission",
+      "kind": "composite",
+      "name": "Mission Execution",
+      "color": "2",
+      "collapsed": false
+    },
+    {
+      "id": "m_start",
+      "kind": "start",
+      "parent": "mission"
+    },
+    {
+      "id": "takeoff",
+      "kind": "state",
+      "name": "Takeoff",
+      "parent": "mission"
+    },
+    {
+      "id": "transit",
+      "kind": "state",
+      "name": "Waypoint Transit",
+      "parent": "mission"
+    },
+    {
+      "id": "hover",
+      "kind": "state",
+      "name": "Station Keeping",
+      "parent": "mission"
+    },
+    {
+      "id": "scan",
+      "kind": "state",
+      "name": "Payload Capture",
+      "parent": "mission"
+    },
+    {
+      "id": "uplink",
+      "kind": "state",
+      "name": "Telemetry Uplink",
+      "parent": "mission"
+    },
+    {
+      "id": "rth",
+      "kind": "state",
+      "name": "Return to Home",
+      "parent": "mission"
+    },
+    {
+      "id": "landing",
+      "kind": "state",
+      "name": "Precision Landing",
+      "parent": "mission"
+    },
+    {
+      "id": "recovery",
+      "kind": "composite",
+      "name": "Fault Recovery",
+      "color": "6",
+      "collapsed": false
+    },
+    {
+      "id": "rec_start",
+      "kind": "start",
+      "parent": "recovery"
+    },
+    {
+      "id": "link_lost",
+      "kind": "state",
+      "name": "Link Lost Hold",
+      "parent": "recovery"
+    },
+    {
+      "id": "reroute",
+      "kind": "state",
+      "name": "Safe Reroute",
+      "parent": "recovery"
+    },
+    {
+      "id": "low_bat",
+      "kind": "state",
+      "name": "Low Battery Glide",
+      "parent": "recovery"
+    },
+    {
+      "id": "emergency",
+      "kind": "state",
+      "name": "Emergency Stop",
+      "parent": "recovery"
+    },
+    {
+      "id": "diag",
+      "kind": "state",
+      "name": "Post-Fault Diagnostics",
+      "parent": "recovery"
+    },
+    {
+      "id": "charging",
+      "kind": "state",
+      "name": "Dock Charging",
+      "color": "3"
+    },
+    {
+      "id": "maintenance",
+      "kind": "state",
+      "name": "Maintenance",
+      "color": "6"
+    },
+    {
+      "id": "archived",
+      "kind": "state",
+      "name": "Mission Logged",
+      "color": "3"
+    },
+    {
+      "id": "end",
+      "kind": "end"
+    }
+  ],
+  "transitions": [
+    {
+      "id": "t1",
+      "from": "start",
+      "to": "idle"
+    },
+    {
+      "id": "t2",
+      "from": "idle",
+      "to": "preflight",
+      "label": "dispatch"
+    },
+    {
+      "id": "t3",
+      "from": "pf_start",
+      "to": "boot"
+    },
+    {
+      "id": "t4",
+      "from": "boot",
+      "to": "sensors",
+      "label": "init ok"
+    },
+    {
+      "id": "t5",
+      "from": "sensors",
+      "to": "gps_lock",
+      "label": "calibrated"
+    },
+    {
+      "id": "t6",
+      "from": "gps_lock",
+      "to": "battery_ok",
+      "label": "fix acquired"
+    },
+    {
+      "id": "t7",
+      "from": "battery_ok",
+      "to": "clearance",
+      "label": "[soc >= 80%]"
+    },
+    {
+      "id": "t8",
+      "from": "battery_ok",
+      "to": "charging",
+      "label": "[soc < 80%]"
+    },
+    {
+      "id": "t9",
+      "from": "clearance",
+      "to": "pf_ready",
+      "label": "granted"
+    },
+    {
+      "id": "t10",
+      "from": "pf_ready",
+      "to": "mission",
+      "label": "launch"
+    },
+    {
+      "id": "t11",
+      "from": "m_start",
+      "to": "takeoff"
+    },
+    {
+      "id": "t12",
+      "from": "takeoff",
+      "to": "transit",
+      "label": "altitude reached"
+    },
+    {
+      "id": "t13",
+      "from": "transit",
+      "to": "hover",
+      "label": "arrived"
+    },
+    {
+      "id": "t14",
+      "from": "hover",
+      "to": "scan",
+      "label": "stabilized"
+    },
+    {
+      "id": "t15",
+      "from": "scan",
+      "to": "uplink",
+      "label": "batch ready"
+    },
+    {
+      "id": "t16",
+      "from": "uplink",
+      "to": "transit",
+      "label": "next waypoint"
+    },
+    {
+      "id": "t17",
+      "from": "uplink",
+      "to": "rth",
+      "label": "mission complete"
+    },
+    {
+      "id": "t18",
+      "from": "rth",
+      "to": "landing",
+      "label": "over pad"
+    },
+    {
+      "id": "t19",
+      "from": "landing",
+      "to": "charging",
+      "label": "touchdown"
+    },
+    {
+      "id": "t20",
+      "from": "mission",
+      "to": "recovery",
+      "label": "anomaly"
+    },
+    {
+      "id": "t21",
+      "from": "rec_start",
+      "to": "link_lost"
+    },
+    {
+      "id": "t22",
+      "from": "link_lost",
+      "to": "reroute",
+      "label": "reconnect"
+    },
+    {
+      "id": "t23",
+      "from": "reroute",
+      "to": "transit",
+      "label": "resume"
+    },
+    {
+      "id": "t24",
+      "from": "link_lost",
+      "to": "low_bat",
+      "label": "power drop"
+    },
+    {
+      "id": "t25",
+      "from": "low_bat",
+      "to": "emergency",
+      "label": "critical"
+    },
+    {
+      "id": "t26",
+      "from": "emergency",
+      "to": "diag",
+      "label": "secured"
+    },
+    {
+      "id": "t27",
+      "from": "diag",
+      "to": "maintenance",
+      "label": "needs service"
+    },
+    {
+      "id": "t28",
+      "from": "charging",
+      "to": "archived",
+      "label": "upload logs"
+    },
+    {
+      "id": "t29",
+      "from": "charging",
+      "to": "idle",
+      "label": "charged"
+    },
+    {
+      "id": "t30",
+      "from": "maintenance",
+      "to": "idle",
+      "label": "cleared"
+    },
+    {
+      "id": "t31",
+      "from": "archived",
+      "to": "end"
+    }
+  ],
+  "notes": [
+    {
+      "id": "n1",
+      "side": "bottom",
+      "text": "Hold at pad until weather telemetry clears.",
+      "states": [
+        "pf_ready"
+      ]
+    },
+    {
+      "id": "n2",
+      "side": "right",
+      "text": "Fault handler runs autonomously when ground link drops.",
+      "states": [
+        "recovery"
+      ]
+    }
+  ]
+}

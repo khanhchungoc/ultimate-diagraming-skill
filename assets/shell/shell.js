@@ -3125,6 +3125,7 @@
         erd: 'ER diagram',
         c4: 'C4 diagram',
         gantt: 'Gantt chart',
+        state: 'state diagram',
       };
       function detectMermaid(text) {
         if (typeof mmdDetectType === 'function') return mmdDetectType(text);

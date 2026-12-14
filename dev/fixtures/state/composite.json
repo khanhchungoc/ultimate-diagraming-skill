@@ -1,0 +1,167 @@
+{
+  "diagramType": "state",
+  "schemaVersion": 1,
+  "title": "Checkout & Fulfillment Nested States",
+  "direction": "LR",
+  "showDetails": true,
+  "showNotes": true,
+  "colorKey": {
+    "1": "Checkout",
+    "2": "Verification (Collapsed)",
+    "3": "Completed"
+  },
+  "states": [
+    {
+      "id": "start",
+      "kind": "start"
+    },
+    {
+      "id": "cart",
+      "kind": "state",
+      "name": "Shopping Cart"
+    },
+    {
+      "id": "checkout",
+      "kind": "composite",
+      "name": "Checkout Flow",
+      "color": "1",
+      "collapsed": false
+    },
+    {
+      "id": "co_start",
+      "kind": "start",
+      "parent": "checkout"
+    },
+    {
+      "id": "address",
+      "kind": "state",
+      "name": "Shipping Address",
+      "parent": "checkout"
+    },
+    {
+      "id": "verify",
+      "kind": "composite",
+      "name": "Payment Verification",
+      "parent": "checkout",
+      "color": "2",
+      "collapsed": true
+    },
+    {
+      "id": "v_card",
+      "kind": "state",
+      "name": "Card Auth",
+      "parent": "verify"
+    },
+    {
+      "id": "v_fraud",
+      "kind": "state",
+      "name": "Fraud Check",
+      "parent": "verify"
+    },
+    {
+      "id": "v_risk",
+      "kind": "state",
+      "name": "3DS Challenge",
+      "parent": "verify"
+    },
+    {
+      "id": "confirmed",
+      "kind": "state",
+      "name": "Order Confirmed",
+      "color": "3"
+    },
+    {
+      "id": "declined",
+      "kind": "state",
+      "name": "Payment Declined",
+      "color": "4"
+    },
+    {
+      "id": "end",
+      "kind": "end"
+    }
+  ],
+  "transitions": [
+    {
+      "id": "t1",
+      "from": "start",
+      "to": "cart"
+    },
+    {
+      "id": "t2",
+      "from": "cart",
+      "to": "checkout",
+      "label": "proceed"
+    },
+    {
+      "id": "t3",
+      "from": "co_start",
+      "to": "address"
+    },
+    {
+      "id": "t4",
+      "from": "address",
+      "to": "v_card",
+      "label": "continue"
+    },
+    {
+      "id": "t5",
+      "from": "v_card",
+      "to": "v_fraud",
+      "label": "authorized"
+    },
+    {
+      "id": "t6",
+      "from": "v_fraud",
+      "to": "v_risk",
+      "label": "step up"
+    },
+    {
+      "id": "t7",
+      "from": "v_fraud",
+      "to": "confirmed",
+      "label": "approved"
+    },
+    {
+      "id": "t8",
+      "from": "v_risk",
+      "to": "confirmed",
+      "label": "verified"
+    },
+    {
+      "id": "t9",
+      "from": "v_risk",
+      "to": "declined",
+      "label": "rejected"
+    },
+    {
+      "id": "t10",
+      "from": "confirmed",
+      "to": "end"
+    },
+    {
+      "id": "t11",
+      "from": "declined",
+      "to": "cart",
+      "label": "retry payment"
+    }
+  ],
+  "notes": [
+    {
+      "id": "n1",
+      "side": "right",
+      "text": "Collapsed verification sub-flow aggregates approval and rejection exits.",
+      "states": [
+        "verify"
+      ]
+    },
+    {
+      "id": "n2",
+      "side": "bottom",
+      "text": "Sends receipt email and reserves inventory.",
+      "states": [
+        "confirmed"
+      ]
+    }
+  ]
+}

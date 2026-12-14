@@ -198,6 +198,10 @@
             if (decisionBranchOnSide) cands.push(['left', 'left']);
             else cands.push(['left', dy < 0 ? 'bottom' : 'top']);
           }
+          if (!sameRow) {
+            const outer = dy > 30 ? 'top' : 'bottom';
+            if (outer !== uTurn) cands.push([outer, outer]);
+          }
           cands.push([uTurn, uTurn]);
           let best = null;
           cands.forEach(([fp, tp]) => {

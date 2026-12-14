@@ -1,0 +1,105 @@
+{
+  "diagramType": "state",
+  "schemaVersion": 1,
+  "title": "Order lifecycle",
+  "direction": "LR",
+  "showDetails": true,
+  "showNotes": false,
+  "colorKey": {
+    "2": "In progress",
+    "4": "Completed"
+  },
+  "states": [
+    {
+      "id": "start",
+      "kind": "start"
+    },
+    {
+      "id": "draft",
+      "kind": "state",
+      "name": "Draft",
+      "descriptions": [
+        "entry / reserve cart"
+      ]
+    },
+    {
+      "id": "active",
+      "kind": "composite",
+      "name": "Processing",
+      "color": "2",
+      "collapsed": false
+    },
+    {
+      "id": "active_start",
+      "kind": "start",
+      "parent": "active"
+    },
+    {
+      "id": "paid",
+      "kind": "state",
+      "name": "Paid",
+      "parent": "active"
+    },
+    {
+      "id": "shipped",
+      "kind": "state",
+      "name": "Shipped",
+      "parent": "active"
+    },
+    {
+      "id": "done",
+      "kind": "state",
+      "name": "Completed",
+      "color": "4"
+    },
+    {
+      "id": "end",
+      "kind": "end"
+    }
+  ],
+  "transitions": [
+    {
+      "id": "t1",
+      "from": "start",
+      "to": "draft"
+    },
+    {
+      "id": "t2",
+      "from": "draft",
+      "to": "active",
+      "label": "submit [valid]"
+    },
+    {
+      "id": "t3",
+      "from": "active_start",
+      "to": "paid"
+    },
+    {
+      "id": "t4",
+      "from": "paid",
+      "to": "shipped",
+      "label": "dispatch / send tracking"
+    },
+    {
+      "id": "t5",
+      "from": "shipped",
+      "to": "done",
+      "label": "deliver"
+    },
+    {
+      "id": "t6",
+      "from": "done",
+      "to": "end"
+    }
+  ],
+  "notes": [
+    {
+      "id": "n1",
+      "side": "right",
+      "text": "Auto-refund if not dispatched within 48 hours.",
+      "states": [
+        "paid"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,39 @@
+{
+  "diagramType": "state",
+  "schemaVersion": 1,
+  "title": "CI Release Pipeline Controls",
+  "direction": "LR",
+  "showDetails": true,
+  "showNotes": false,
+  "colorKey": {
+    "1": "Build & Test",
+    "2": "Decision",
+    "3": "Released"
+  },
+  "states": [
+    { "id": "start", "kind": "start" },
+    { "id": "ready", "kind": "state", "name": "Ready to Release", "color": "1" },
+    { "id": "gate", "kind": "choice" },
+    { "id": "split", "kind": "fork" },
+    { "id": "build_img", "kind": "state", "name": "Build Container", "color": "1" },
+    { "id": "smoke_test", "kind": "state", "name": "Run Smoke Suite", "color": "1" },
+    { "id": "merge", "kind": "join" },
+    { "id": "deployed", "kind": "state", "name": "Deployed", "color": "3" },
+    { "id": "blocked", "kind": "state", "name": "Release Blocked", "color": "4" },
+    { "id": "end", "kind": "end" }
+  ],
+  "transitions": [
+    { "id": "t1", "from": "start", "to": "ready" },
+    { "id": "t2", "from": "ready", "to": "gate", "label": "evaluate" },
+    { "id": "t3", "from": "gate", "to": "split", "label": "[checks pass]" },
+    { "id": "t4", "from": "gate", "to": "blocked", "label": "[checks fail]" },
+    { "id": "t5", "from": "split", "to": "build_img" },
+    { "id": "t6", "from": "split", "to": "smoke_test" },
+    { "id": "t7", "from": "build_img", "to": "merge" },
+    { "id": "t8", "from": "smoke_test", "to": "merge" },
+    { "id": "t9", "from": "merge", "to": "deployed", "label": "promote" },
+    { "id": "t10", "from": "deployed", "to": "end" },
+    { "id": "t11", "from": "blocked", "to": "end" }
+  ],
+  "notes": []
+}

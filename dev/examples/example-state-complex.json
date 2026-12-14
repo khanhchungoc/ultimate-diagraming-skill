@@ -1,0 +1,374 @@
+{
+  "diagramType": "state",
+  "schemaVersion": 1,
+  "title": "Payment & Fulfillment Lifecycle",
+  "direction": "LR",
+  "showDetails": true,
+  "showNotes": false,
+  "colorKey": {
+    "1": "Checkout & Risk",
+    "2": "Payment Processing",
+    "3": "Fulfillment & Dispatch",
+    "4": "Settled",
+    "7": "Exception & Refund"
+  },
+  "states": [
+    {
+      "id": "start",
+      "kind": "start"
+    },
+    {
+      "id": "checkout",
+      "kind": "state",
+      "name": "Checkout",
+      "color": "1",
+      "descriptions": [
+        "entry / lock prices",
+        "do / validate promo"
+      ]
+    },
+    {
+      "id": "risk_check",
+      "kind": "choice"
+    },
+    {
+      "id": "manual_review",
+      "kind": "state",
+      "name": "Fraud Review",
+      "color": "1",
+      "descriptions": [
+        "entry / flag analyst",
+        "exit / log decision"
+      ]
+    },
+    {
+      "id": "processing",
+      "kind": "composite",
+      "name": "Payment & Fulfillment",
+      "color": "2",
+      "collapsed": false
+    },
+    {
+      "id": "proc_start",
+      "kind": "start",
+      "parent": "processing"
+    },
+    {
+      "id": "payment_phase",
+      "kind": "composite",
+      "name": "Payment Capture",
+      "color": "2",
+      "parent": "processing",
+      "collapsed": false
+    },
+    {
+      "id": "pay_start",
+      "kind": "start",
+      "parent": "payment_phase"
+    },
+    {
+      "id": "authorizing",
+      "kind": "state",
+      "name": "Authorizing",
+      "color": "2",
+      "parent": "payment_phase",
+      "descriptions": [
+        "entry / call gateway"
+      ]
+    },
+    {
+      "id": "awaiting_3ds",
+      "kind": "state",
+      "name": "Awaiting 3DS",
+      "color": "2",
+      "parent": "payment_phase",
+      "descriptions": [
+        "do / poll challenge"
+      ]
+    },
+    {
+      "id": "captured",
+      "kind": "state",
+      "name": "Captured",
+      "color": "2",
+      "parent": "payment_phase",
+      "descriptions": [
+        "entry / post ledger"
+      ]
+    },
+    {
+      "id": "fork_fulfill",
+      "kind": "fork",
+      "parent": "processing"
+    },
+    {
+      "id": "warehouse_phase",
+      "kind": "composite",
+      "name": "Warehouse Dispatch",
+      "color": "3",
+      "parent": "processing",
+      "collapsed": false
+    },
+    {
+      "id": "picking",
+      "kind": "state",
+      "name": "Picking Items",
+      "color": "3",
+      "parent": "warehouse_phase",
+      "descriptions": [
+        "entry / assign bin"
+      ]
+    },
+    {
+      "id": "packed",
+      "kind": "state",
+      "name": "Packed",
+      "color": "3",
+      "parent": "warehouse_phase"
+    },
+    {
+      "id": "invoice_issued",
+      "kind": "state",
+      "name": "Invoice Issued",
+      "color": "3",
+      "parent": "processing",
+      "descriptions": [
+        "entry / email PDF"
+      ]
+    },
+    {
+      "id": "join_ready",
+      "kind": "join",
+      "parent": "processing"
+    },
+    {
+      "id": "in_transit",
+      "kind": "state",
+      "name": "In Transit",
+      "color": "3",
+      "parent": "processing",
+      "descriptions": [
+        "do / sync carrier"
+      ]
+    },
+    {
+      "id": "completed",
+      "kind": "state",
+      "name": "Settled & Delivered",
+      "color": "4",
+      "descriptions": [
+        "entry / close order"
+      ]
+    },
+    {
+      "id": "refunding",
+      "kind": "state",
+      "name": "Refunding",
+      "color": "7",
+      "descriptions": [
+        "entry / reverse capture"
+      ]
+    },
+    {
+      "id": "declined",
+      "kind": "state",
+      "name": "Declined",
+      "color": "7",
+      "descriptions": [
+        "entry / notify buyer"
+      ]
+    },
+    {
+      "id": "end",
+      "kind": "end"
+    }
+  ],
+  "transitions": [
+    {
+      "id": "t1",
+      "from": "start",
+      "to": "checkout"
+    },
+    {
+      "id": "t2",
+      "from": "checkout",
+      "to": "risk_check",
+      "label": "submit order"
+    },
+    {
+      "id": "t3",
+      "from": "risk_check",
+      "to": "processing",
+      "label": "[low risk]"
+    },
+    {
+      "id": "t4",
+      "from": "risk_check",
+      "to": "manual_review",
+      "label": "[medium risk]"
+    },
+    {
+      "id": "t5",
+      "from": "risk_check",
+      "to": "declined",
+      "label": "[blocked]"
+    },
+    {
+      "id": "t6",
+      "from": "manual_review",
+      "to": "processing",
+      "label": "approve"
+    },
+    {
+      "id": "t7",
+      "from": "manual_review",
+      "to": "declined",
+      "label": "reject"
+    },
+    {
+      "id": "t8",
+      "from": "proc_start",
+      "to": "payment_phase"
+    },
+    {
+      "id": "t9",
+      "from": "pay_start",
+      "to": "authorizing"
+    },
+    {
+      "id": "t10",
+      "from": "authorizing",
+      "to": "awaiting_3ds",
+      "label": "challenge [3DS]"
+    },
+    {
+      "id": "t11",
+      "from": "awaiting_3ds",
+      "to": "authorizing",
+      "label": "verify token"
+    },
+    {
+      "id": "t12",
+      "from": "authorizing",
+      "to": "captured",
+      "label": "capture [approved]"
+    },
+    {
+      "id": "t13",
+      "from": "authorizing",
+      "to": "declined",
+      "label": "fail [insufficient]"
+    },
+    {
+      "id": "t14",
+      "from": "captured",
+      "to": "fork_fulfill",
+      "label": "release order"
+    },
+    {
+      "id": "t15",
+      "from": "fork_fulfill",
+      "to": "picking"
+    },
+    {
+      "id": "t16",
+      "from": "fork_fulfill",
+      "to": "invoice_issued"
+    },
+    {
+      "id": "t17",
+      "from": "picking",
+      "to": "packed",
+      "label": "seal parcel"
+    },
+    {
+      "id": "t18",
+      "from": "packed",
+      "to": "join_ready"
+    },
+    {
+      "id": "t19",
+      "from": "invoice_issued",
+      "to": "join_ready"
+    },
+    {
+      "id": "t20",
+      "from": "join_ready",
+      "to": "in_transit",
+      "label": "hand to carrier"
+    },
+    {
+      "id": "t21",
+      "from": "in_transit",
+      "to": "in_transit",
+      "label": "scan hub"
+    },
+    {
+      "id": "t22",
+      "from": "in_transit",
+      "to": "completed",
+      "label": "deliver"
+    },
+    {
+      "id": "t23",
+      "from": "captured",
+      "to": "refunding",
+      "label": "buyer cancels"
+    },
+    {
+      "id": "t24",
+      "from": "completed",
+      "to": "refunding",
+      "label": "return approved"
+    },
+    {
+      "id": "t25",
+      "from": "refunding",
+      "to": "end"
+    },
+    {
+      "id": "t26",
+      "from": "completed",
+      "to": "end"
+    },
+    {
+      "id": "t27",
+      "from": "declined",
+      "to": "end"
+    }
+  ],
+  "notes": [
+    {
+      "id": "n1",
+      "side": "right",
+      "text": "Fraud SLA is 4 hours before auto-decline.",
+      "states": [
+        "manual_review"
+      ]
+    },
+    {
+      "id": "n2",
+      "side": "right",
+      "text": "3DS challenge times out after 10 minutes.",
+      "states": [
+        "awaiting_3ds"
+      ]
+    },
+    {
+      "id": "n3",
+      "side": "left",
+      "text": "Partial refunds settle within 3 to 5 business days.",
+      "states": [
+        "refunding"
+      ]
+    },
+    {
+      "id": "n4",
+      "side": "right",
+      "text": "Runs in parallel with invoice generation.",
+      "states": [
+        "warehouse_phase"
+      ]
+    }
+  ]
+}

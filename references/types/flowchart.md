@@ -13,15 +13,15 @@ title: Customer Loan Application Process
 flowchart
   subgraph lane_customer["Applicant / Customer"]
     submit(["Submit Application"])
-    upload_docs[/"Upload Missing Docs"/]
-    cooling_off@{ shape: delay, label: "Wait Cooling-Off Period" }
+    upload_docs["Upload Missing Docs"]
+    cooling_off["Wait Cooling-Off Period"]
     sign["Sign Loan Agreement"]
     rejected(["Application Rejected"])
   end
   subgraph lane_officer["Loan Officer"]
     docs_ok{"Docs Complete?"}
     verify["Verify Income & Employment"]
-    offer@{ shape: doc, label: "Issue Loan Offer" }
+    offer["Issue Loan Offer"]
     disburse["Disburse Loan Funds"]
     funded(["Loan Funded"])
   end
@@ -32,7 +32,7 @@ flowchart
   end
   subgraph lane_risk["Risk & Compliance Committee"]
     risk_ok{"Risk Acceptable?"}
-    decline_letter@{ shape: doc, label: "Issue Decline Letter" }
+    decline_letter["Issue Decline Letter"]
   end
   submit --> docs_ok
   docs_ok -->|"No"| upload_docs
@@ -109,7 +109,7 @@ A toggle on the flowchart toolbar (**Boxes** / **Swimlanes**) shows the same flo
 5. **Overview requests**: If the user asks for a summary, high-level overview, or one-slide flow, aim for about 7 columns and 12 nodes so it fits a 1080p screen without panning. Otherwise include every step the source has, because the page pans and zooms. Each flow (the parent and every child under rule 12) holds at most **30 steps** (starts and ends do not count) and **6 lanes**. `--layout` prints a `[WARN]` for more. Fix too many lanes in this order: (a) turn a system that only stores or reads data into a database shape `[("...")]` in the acting actor lane instead of its own lane, (b) merge actors with the same role into one lane (rule 7), and (c) move the multi-lane block into a subprocess (rule 12).
 6. **Exceptions end in their own end state.** A path that finishes unresolved (manual intervention, escalation, unhandled fallback) ends in a separate end node named for that outcome (`"Manual Payment Required"`), never merged into the success end (`"Claim Settled"`). Creating a task for someone else is not completion. If a failure path must undo earlier work (such as releasing reserved stock or reversing a charge), include the compensating step before that failure end node.
    - **Approvals are decisions.** Model every approval, sign-off, or authorisation as a decision node (`"Budget Approved?"`) with both outcomes, even when the source names only the approval. Keep a plain review or check with no stated failure outcome as a task. An unstated rejection ends in its own state (`"Request Rejected"`). Report that end state as an assumption, not the decision itself.
-   - **Timeouts, escalations, retries, and repeat limits**: Model any SLA timeout, retry limit, or repeat limit (such as repeating a probation review once) as an explicit decision node (`"Approved in 48h?"`, `"Retries < 3?"`, `"First Probation Extension?"`) with both branches (`Yes` looping back, `No` ending or escalating), rather than hiding the limit inside a step spec or edge label. Use a delay shape only for an unconditional wait along a path.
+   - **Timeouts, escalations, retries, and repeat limits**: Model any SLA timeout, retry limit, or repeat limit (such as repeating a probation review once) as an explicit decision node (`"Approved in 48h?"`, `"Retries < 3?"`, `"First Probation Extension?"`) with both branches (`Yes` looping back, `No` ending or escalating), rather than hiding the limit inside a step spec or edge label. Use a plain task for an unconditional wait along a path.
 7. **One lane per actor.** A lane shows who does the work: a role, team, organisation, or system that performs steps.
    - Name lanes as actor nouns (`"Loan Officer"`, `"Customer"`, `"Payment Gateway"`), never an activity (`"Review"`), a status (`"Pending"`), or a category (`"Manual Tasks"`). Prefer roles to personal names.
    - **One name per actor**: When sources name one actor differently (`"IT Support"`, `"IT Department"`), use the name that appears most often (on a tie, the shortest) and report the choice as an assumption.
@@ -123,17 +123,14 @@ A toggle on the flowchart toolbar (**Boxes** / **Swimlanes**) shows the same flo
    - **Format**: Write `%% @spec <stepId>` blocks at the bottom of the `.mmd` file, with `%% @spec _overview` for diagram-wide rules. Prefix every Markdown line in each block with `%% `.
    - **Supported Markdown and UI**: Spec Mode opens in a resizable right sidebar (closed by default on load) and supports headings, lists, checklists, links, callouts, and decision matrix tables.
    - **Shared rules across steps**: Put diagram-wide rules in `%% @spec _overview`. If one rule explains two or three steps, write it on the primary step (or in `_overview`) and add a short cross-reference on the related steps.
-10. **Classic symbols by the step's object**: use the shape whose row matches the step. Anything else is a plain task `["..."]`, including every step where the actor decides, writes content or does physical work, and every step you are unsure about. Each is a step in the sequence (arrows in and out), never a side box off the flow, with a task's size and colours. Labels stay verb + object (rule 1).
+10. **Special shapes (use sparingly)**: Use a plain task `["..."]` for regular steps, including data transfers, documents, and waits. Use only these two classic shapes when they add clear meaning. Each is a step in the sequence (arrows in and out), never a side box off the flow, with a task's size and colours. Labels stay verb + object (rule 1).
 
 | Write as | Use when the step |
 |---|---|
-| `id[["..."]]` subprocess | is a process documented elsewhere (`"Run Onboarding Process"`) |
-| `id[/"..."/]` io | only transfers a form, file or data between parties: upload, submit, send, receive (`"Upload Missing Docs"`) |
-| `id@{ shape: doc, label: "..." }` document | produces a named document for someone else: letter, purchase order, invoice, contract, report (`"Issue Decline Letter"`) |
+| `id[["..."]]` subprocess | is a process documented elsewhere or a child flow (`"Run Onboarding Process"`) |
 | `id[("...")]` database | reads or writes a named system of record: ERP, CRM, asset register (`"Store Claim Record"`) |
-| `id@{ shape: delay, label: "..." }` delay | is a wait: cooling-off, SLA timer, batch window (`"Wait for Payment Run"`) |
 
-Other Mermaid shapes (such as hexagon or trapezoid) are read as a task with an `[INFO]`.
+Avoid `io` (data), `doc` (document), and `delay` shapes unless the user explicitly asks for them (they remain supported if authored). Other Mermaid shapes (such as hexagon or trapezoid) are read as a task with an `[INFO]`.
 
 11. **Plain arrows only. Never write a connector** (`id(("A"))`). `--layout` splits a long, tangled arrow into a lettered connector pair itself and prints `[INFO] Added connector pair A: <from> -> <to>`, or `[INFO] Layout: Long arrow ...` for one it leaves. Report those lines, and do not edit the Mermaid for them. If the source draws connectors, write the arrow they stand for.
 
