@@ -3905,6 +3905,8 @@
       }
 
       const LINK_ICON = '<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 9.5l3-3"/><path d="M7 4.5a3 3 0 0 1 4.2 4.2l-.7.7"/><path d="M9 11.5l-.7.7a3 3 0 0 1-4.2-4.2l.7-.7"/></svg>';
+      const COLLAPSE_ALL_ICON = '<svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5L8 9.5l3 3"/><path d="M5 3.5L8 6.5l3-3"/></svg>';
+      const EXPAND_ALL_ICON = '<svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 6.5L8 3.5l3 3"/><path d="M5 9.5L8 12.5l3-3"/></svg>';
 
       function renderSpecSidebar(opts = {}) {
         if (!specOpen || !specBody) return;
@@ -3930,7 +3932,17 @@
         const ovTitle = document.createElement('div');
         ovTitle.className = 'spec-card-title';
         ovTitle.textContent = 'Diagram overview';
-        const ovCard = createSpecCard('_overview', ovTitle, flowBadgeEl(), false, null);
+        const ovActions = document.createElement('div');
+        ovActions.className = 'spec-overview-actions';
+        const fb = flowBadgeEl();
+        if (fb) ovActions.appendChild(fb);
+        const collapseAllBtn = document.createElement('button');
+        collapseAllBtn.type = 'button';
+        collapseAllBtn.id = 'spec-collapse-all';
+        collapseAllBtn.className = 'spec-collapse-all-btn';
+        collapseAllBtn.hidden = true;
+        ovActions.appendChild(collapseAllBtn);
+        const ovCard = createSpecCard('_overview', ovTitle, ovActions, false, null);
         ovCard.classList.add('spec-card-overview');
         if (!readOnly || specTextOf('_overview')) {
           const host = document.createElement('div');
@@ -4100,6 +4112,33 @@
           }
           if (isActive && !activeCard) activeCard = card;
         });
+
+        const syncCollapseAllBtn = () => {
+          const cards = [...specBody.querySelectorAll('.spec-card[data-spec-key]:not(.spec-card-overview)')];
+          if (!cards.length) { collapseAllBtn.hidden = true; return; }
+          collapseAllBtn.hidden = false;
+          const allCollapsed = cards.every(c => c.classList.contains('is-collapsed'));
+          collapseAllBtn.innerHTML = allCollapsed ? EXPAND_ALL_ICON : COLLAPSE_ALL_ICON;
+          const label = allCollapsed ? 'Expand all specs' : 'Collapse all specs';
+          collapseAllBtn.title = label;
+          collapseAllBtn.setAttribute('aria-label', label);
+          collapseAllBtn.setAttribute('aria-pressed', String(allCollapsed));
+        };
+        collapseAllBtn.addEventListener('click', () => {
+          const cards = [...specBody.querySelectorAll('.spec-card[data-spec-key]:not(.spec-card-overview)')];
+          if (!cards.length) return;
+          const shouldCollapse = !cards.every(c => c.classList.contains('is-collapsed'));
+          cards.forEach(c => {
+            const k = c.dataset.specKey;
+            const ck = specCollapseKey(k);
+            if (shouldCollapse) specCollapsed.add(ck);
+            else specCollapsed.delete(ck);
+            updateSpecCollapseState(c, c.dataset.specTitle || 'Step', shouldCollapse);
+          });
+          syncCollapseAllBtn();
+        });
+        specBody.onSpecCollapseToggle = syncCollapseAllBtn;
+        syncCollapseAllBtn();
 
         if (activeCard && !activeCard.contains(document.activeElement)) {
           activeCard.scrollIntoView({ block: 'nearest', behavior: motion.enabled() ? 'smooth' : 'auto' });
