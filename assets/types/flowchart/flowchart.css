@@ -988,48 +988,51 @@
       outline: none;
     }
 
-    .spec-sidebar-head {
-      flex: none;
-      display: flex;
-      align-items: center;
-      justify-content: flex-end;
-      gap: var(--space-8);
-      padding: var(--space-4) var(--space-8);
-      border-bottom: 1px solid var(--border-color);
-      background: var(--bg-page);
+    /* Spec Mode toolbar button: accented so it stands out in the dock, and stays visible next to Display in presentation mode */
+    body.presentation .toolbar-center > #btn-spec {
+      display: inline-flex !important;
     }
-    .spec-head-btn:focus-visible,
+    #btn-spec {
+      background: var(--primary-wash);
+      color: var(--primary);
+    }
+    #btn-spec:hover {
+      background: color-mix(in srgb, var(--primary) 16%, transparent);
+    }
+    #btn-spec .btn-count {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 18px;
+      height: 18px;
+      padding: 0 var(--space-4);
+      border-radius: var(--radius-pill);
+      background: color-mix(in srgb, var(--primary) 16%, transparent);
+      color: var(--primary);
+      font-size: var(--text-xs);
+      font-weight: var(--weight-semibold);
+      font-variant-numeric: tabular-nums;
+      line-height: var(--leading-none);
+    }
+    #btn-spec .btn-count[hidden] {
+      display: none;
+    }
+    #btn-spec[aria-pressed="true"] {
+      background: var(--primary);
+      color: var(--on-primary);
+    }
+    #btn-spec[aria-pressed="true"]:hover {
+      background: var(--primary-hover);
+    }
+    #btn-spec[aria-pressed="true"] .btn-count {
+      background: color-mix(in srgb, var(--on-primary) 22%, transparent);
+      color: var(--on-primary);
+    }
     .spec-card-title-btn:focus-visible,
     .spec-add-btn:focus-visible,
     .spec-jump-item:focus-visible {
       outline: 2px solid var(--focus-ring);
       outline-offset: -2px;
-    }
-
-    .spec-head-actions {
-      display: inline-flex;
-      align-items: center;
-      gap: var(--space-4);
-      flex: none;
-    }
-    .spec-head-btn {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      width: 28px;
-      height: 28px;
-      padding: 0;
-      border: 1px solid transparent;
-      border-radius: var(--radius-md);
-      background: transparent;
-      color: var(--text-muted);
-      cursor: pointer;
-      transition: background-color var(--dur-micro) var(--curve-out),
-                  color var(--dur-micro) var(--curve-out);
-    }
-    .spec-head-btn:hover {
-      background: var(--bg-hover);
-      color: var(--text-main);
     }
 
     .spec-body {

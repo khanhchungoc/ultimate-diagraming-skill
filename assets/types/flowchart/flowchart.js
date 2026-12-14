@@ -3384,9 +3384,12 @@
       const SVG_NS = 'http://www.w3.org/2000/svg';
       const NOTE_ICON = ui.icon('note-lines', { size: 'xs' });
       const btnSpec = document.getElementById('btn-spec');
+      if (btnSpec) {
+        const dockCenter = document.querySelector('.toolbar-center');
+        if (dockCenter) dockCenter.appendChild(btnSpec);
+      }
       const specSidebar = document.getElementById('spec-sidebar');
       const specSplitter = document.getElementById('spec-splitter');
-      const specCloseBtn = document.getElementById('spec-close');
       const specBody = document.getElementById('spec-body');
       // Floating scroll thumb for #spec-body (native bar hidden in CSS). shortcut: display only, wheel/touch scroll; add drag if needed.
       const specThumb = document.createElement('div');
@@ -3754,6 +3757,10 @@
             centerViewportOn(nodeElOf(n.id));
           });
           const card = createSpecCard(n.id, headBtn, null, isActive, stepTitle);
+          card.addEventListener('click', (e) => {
+            if (e.target.closest('.spec-collapse-btn, .spec-card-title-btn')) return;
+            if (selectedNodeId !== n.id || selectedNodeIds.size !== 1) selectNode(n.id);
+          });
           if (!hasText) card.dataset.specUndoc = '1';
           if (hasText || specAddingKey === n.id) {
             const host = document.createElement('div');
@@ -3856,7 +3863,6 @@
       }
 
       if (btnSpec) btnSpec.addEventListener('click', () => setSpecOpen(!specOpen));
-      if (specCloseBtn) specCloseBtn.addEventListener('click', () => setSpecOpen(false));
 
       if (specSplitter && specSidebar) {
         const applySpecWidth = (w) => {

@@ -85,9 +85,9 @@ try {
       && openOverview.cards[0] === '_overview' && openOverview.cards.length >= 4 && openOverview.hasCallout,
     JSON.stringify(openOverview));
 
-  await t.clickOn('#spec-close');
+  await t.clickOn('#btn-spec');
   await sleep(280);
-  t.check('clicking #spec-close closes Spec Mode and resets aria-pressed',
+  t.check('clicking #btn-spec again closes Spec Mode and resets aria-pressed',
     await t.ev(`document.getElementById('spec-sidebar').hidden && document.getElementById('btn-spec').getAttribute('aria-pressed') === 'false'`));
 
   // 3. Opening via clicking a step's .note-badge
@@ -192,7 +192,7 @@ try {
   await t.type('Verify tax exemption certificate before invoice.');
   await sleep(80);
   // Blur out of the editor so onCommit persists and updates count/badge cleanly
-  await t.ev(`document.getElementById('spec-close').focus()`);
+  await t.ev(`document.getElementById('btn-spec').focus()`);
   await sleep(120);
   const addedSpec = await t.ev(`(() => ({
     hasBadge: !!document.querySelector('.flow-node[data-node-id="${emptyStep}"] .note-badge'),
@@ -229,7 +229,7 @@ try {
   await t.type('VP Approval');
   await t.press('Tab');
   await t.type('24 hours');
-  await t.ev(`document.getElementById('spec-close').focus()`);
+  await t.ev(`document.getElementById('btn-spec').focus()`);
   await sleep(120);
   const tableText = await t.ev(`document.querySelector('#spec-body .spec-md-table')?.textContent || ''`);
   t.check('editing table cells updates the decision matrix table content',
