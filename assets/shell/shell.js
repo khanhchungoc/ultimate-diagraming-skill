@@ -3982,6 +3982,24 @@
         if (!n.outerHTML) return '';
         const c = n.cloneNode(true);
         c.querySelectorAll('.search-dim, .search-current').forEach(el => el.classList.remove('search-dim', 'search-current'));
+        const sb = c.querySelector('#spec-sidebar');
+        if (sb) {
+          sb.hidden = true;
+          sb.classList.remove('is-open');
+          sb.style.removeProperty('--spec-sidebar-w');
+          sb.style.removeProperty('transition');
+          const body = sb.querySelector('#spec-body');
+          if (body) {
+            body.textContent = '';
+            body.setAttribute('aria-labelledby', 'spec-tab-step');
+          }
+          const tabStep = sb.querySelector('#spec-tab-step');
+          const tabAll = sb.querySelector('#spec-tab-all');
+          if (tabStep) tabStep.setAttribute('aria-selected', 'true');
+          if (tabAll) tabAll.setAttribute('aria-selected', 'false');
+        }
+        const btnSpec = c.querySelector('#btn-spec');
+        if (btnSpec) btnSpec.setAttribute('aria-pressed', 'false');
         return c.outerHTML;
       }
 

@@ -90,8 +90,8 @@ check("reader: one child under its slug, named by the block", list(d.get("childr
 check("reader: lanes are global, first occurrence first", [x["id"] for x in d["lanes"]] == ["lane_a", "lane_b"])
 check("reader: parent holds only its steps", [n["id"] for n in d["nodes"]] == ["s", "sp", "d", "ok", "bad"], [n["id"] for n in d["nodes"]])
 kid = d["children"]["sp"]
-check("reader: child steps, lane order, arrows and note", [n["id"] for n in kid["nodes"]] == ["c0", "c1", "cy", "c2", "c3", "cn"]
-      and kid["laneOrder"] == ["lane_a", "lane_b"] and len(kid["edges"]) == 5 and kid["notes"][0]["nodes"] == ["c2"], kid)
+check("reader: child steps, lane order, arrows and migrated spec", [n["id"] for n in kid["nodes"]] == ["c0", "c1", "cy", "c2", "c3", "cn"]
+      and kid["laneOrder"] == ["lane_a", "lane_b"] and len(kid["edges"]) == 5 and kid.get("specs", {}).get("c2") == "Child note" and "notes" not in kid, kid)
 check("reader: a flowchart without sub_ has no children key", "children" not in read("flowchart\n  a[\"A\"] --> b[\"B\"]\n")["data"])
 
 bad = read(TEXT.replace('subgraph lane_a["Alpha"]\n      c0', 'subgraph lane_a["Other"]\n      c0').replace("  c0 --> c1", "  c1 --> s\n  c0 --> c1"))

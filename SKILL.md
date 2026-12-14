@@ -27,7 +27,7 @@ The first line of the Mermaid decides the type.
 
 | Mermaid | Use for | Type reference |
 |---|---|---|
-| `flowchart` | Swimlane process flows with decisions, loops and subprocess tabs | [references/types/flowchart.md](references/types/flowchart.md) |
+| `flowchart` | Swimlane process flows with decisions, loops, subprocess tabs, and Spec Mode | [references/types/flowchart.md](references/types/flowchart.md) |
 | `sequenceDiagram` | Time-ordered messages between participants (API calls, system flows) | [references/types/sequence.md](references/types/sequence.md) |
 | `erDiagram` | Database schema: tables, columns, keys and crow's-foot relationships | [references/types/erd.md](references/types/erd.md) |
 | `flowchart` + `%% @type usecase` | UML use cases: actors, system boundaries, include/extend and generalization | [references/types/usecase.md](references/types/usecase.md) |
@@ -42,8 +42,8 @@ The first line of the Mermaid decides the type.
 Make exactly these calls. The type reference and the command below are the complete interface: no `--help`, no reading scripts or `dev/`, no test runs on the example, no listing directories, no trying alternative structures.
 
 1. **Read** the type reference. Decide the structure once from it.
-   - **Trace the requirements** before writing, following the type reference's structure (for processes: *clause → actor → step, decision, outcome or detail*, splitting clauses joined by "and" such as `3 quotes AND budget approval` into two steps). Map every business rule, threshold, SLA or approval authority to a note. When sources disagree on an actor, order or figure, follow the more detailed source (step text over a summary table) and record the conflict for the report.
-2. **Write the Mermaid once** to `<scratch>.mmd` with your file-write tool. Keep every label within the type reference's word limit (longer text is cut with `...` and shows on hover). No pixel coordinates, no `PYTHONIOENCODING`, no `python -c`, no helper `.py` scripts. Include every step the user's scope asks for.
+   - **Trace the requirements** before writing. Follow the type reference structure. For processes, trace *clause → actor → step, decision, outcome, or detail*, and split clauses joined by "and" (such as `3 quotes AND budget approval`) into two steps. For `flowchart`, map business rules, decision matrices (Markdown tables), SLAs, thresholds, forms, and policy links to `%% @spec <stepId>` blocks (or `%% @spec _overview` for diagram-wide rules) at the bottom of the `.mmd` file, with each Markdown line prefixed by `%% `. Spec Mode opens in a resizable right sidebar (closed by default on load) and supports headings, lists, checklists, links, callouts, and decision matrix tables. For all other diagram types, map those details to notes as their type reference specifies. When sources disagree on an actor, order, or figure, follow the more detailed source (step text over a summary table) and record the conflict for the report.
+2. **Write the Mermaid once** to `<scratch>.mmd` with your file-write tool. Keep every label within the type reference word limit (for `flowchart`, target 3 to 5 words with a 6 to 7 word maximum). Longer text truncates with `...` and shows on hover. Do not add pixel coordinates, `PYTHONIOENCODING`, `python -c`, or helper `.py` scripts. Include every step in the user scope.
 3. **Run one command** (3 tool calls total: Read type reference, Write `<scratch.mmd>`, Run this command), writing the HTML straight to the target path (needs Node.js, else Chrome, Chromium or Edge; `--browser <path>` selects a browser):
    ```shell
    python "<skill-dir>/scripts/layout_engine.py" --layout <scratch.mmd> -o <target.html> --rm-input

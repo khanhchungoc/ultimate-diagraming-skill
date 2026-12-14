@@ -4,11 +4,99 @@
 //   toMermaid(data, opts)  -> string                      opts.palette: 8 hex colours for the slots c1..c8 (adds classDef lines);
 //                                                         opts.stock: write for stock Mermaid (a lane repeated in a sub_ block gets its own id)
 
-const MMD_FLOW_KNOWN_DIRECTIVES = ['type', 'icon', 'color', 'showNotes', 'laneOrder', 'schemaVersion', 'swimlanes', 'view'];
+const MMD_FLOW_KNOWN_DIRECTIVES = ['type', 'icon', 'color', 'showNotes', 'laneOrder', 'schemaVersion', 'swimlanes', 'view', 'spec'];
 const MMD_FLOW_FLAGS = ['isStart', 'isEnd'];
 const MMD_FLOW_LAYOUT_KEYS = ['x', 'y', 'bx', 'by', 'height', 'width', 'w', 'h', 'fw', 'fh'];
 const MMD_FLOW_MAX_DEPTH = 4;   // flow levels, 1 is the main flow (mirrors MAX_FLOW_DEPTH in scripts/subprocess_flow.py)
 const MMD_FLOW_ENGINE_CONN = /^c_[a-z]+_(?:in|out)(?:_\d+)?$/;
+
+function mmdFlowParseSpecs(text) {
+  const lines = String(text == null ? '' : text).replace(/\r\n?/g, '\n').split('\n');
+  let li = 0;
+  while (li < lines.length && !lines[li].trim()) li++;
+  if (li < lines.length && lines[li].trim() === '---') {
+    li++;
+    while (li < lines.length && lines[li].trim() !== '---') li++;
+    li++;
+  }
+  const entries = [];
+  let curKey = null, curLines = [], inAcc = false;
+  const flush = () => {
+    if (curKey === null) return;
+    while (curLines.length && !curLines[0].trim()) curLines.shift();
+    while (curLines.length && !curLines[curLines.length - 1].trim()) curLines.pop();
+    if (curLines.length) entries.push({ key: curKey, text: curLines.join('\n') });
+    curKey = null;
+    curLines = [];
+  };
+  for (; li < lines.length; li++) {
+    const line = lines[li], trimmed = line.trim();
+    if (inAcc) { if (trimmed.includes('}')) inAcc = false; continue; }
+    if (/^accDescr\s*\{/.test(trimmed) && !trimmed.includes('}')) { flush(); inAcc = true; continue; }
+    const start = /^\s*%%\s*@spec\s+(\S+)\s*$/.exec(line);
+    if (start) {
+      flush();
+      curKey = start[1];
+      continue;
+    }
+    if (curKey !== null) {
+      if (/^\s*%%/.test(line)) {
+        if (/^\s*%%\s*@\w+/.test(line)) flush();
+        else curLines.push(line.replace(/^\s*%%\s?/, ''));
+      } else {
+        flush();
+      }
+    }
+  }
+  flush();
+  return entries;
+}
+
+function mmdFlowAppendSpec(specs, key, entry) {
+  const text = String(entry == null ? '' : entry).trim();
+  if (!text) return;
+  specs[key] = specs[key] ? `${specs[key]}\n\n${text}` : text;
+}
+
+function mmdFlowOrderSpecs(specs, nodes) {
+  if (!specs || typeof specs !== 'object' || Array.isArray(specs)) return {};
+  const clean = {};
+  Object.keys(specs).forEach((k) => {
+    const v = specs[k];
+    if (typeof v === 'string') {
+      const trimmed = v.trim();
+      if (trimmed) clean[k] = trimmed;
+    }
+  });
+  const ordered = {};
+  if ('_overview' in clean) ordered._overview = clean._overview;
+  (nodes || []).forEach((n) => {
+    const id = n && n.id;
+    if (typeof id === 'string' && id in clean && !(id in ordered)) ordered[id] = clean[id];
+  });
+  Object.keys(clean).filter((k) => !(k in ordered)).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))
+    .forEach((k) => { ordered[k] = clean[k]; });
+  return ordered;
+}
+
+function mmdFlowMigrateNotesToSpecs(notes, specs) {
+  const out = {};
+  if (specs && typeof specs === 'object' && !Array.isArray(specs)) {
+    Object.keys(specs).forEach((k) => { mmdFlowAppendSpec(out, k, specs[k]); });
+  }
+  (notes || []).forEach((n) => {
+    if (!n || typeof n !== 'object') return;
+    const text = String(n.text == null ? '' : n.text).replace(/<br\s*\/?>/gi, '\n').trim();
+    if (!text) return;
+    const ids = Array.isArray(n.nodes) ? n.nodes.filter(Boolean).map(String) : [];
+    if (!ids.length) mmdFlowAppendSpec(out, '_overview', text);
+    else {
+      const entry = ids.length > 1 ? `${text}\n_Applies also to: ${ids.slice(1).join(', ')}_` : text;
+      mmdFlowAppendSpec(out, ids[0], entry);
+    }
+  });
+  return out;
+}
 
 function mmdFlowCollapseConnectors(nodes, edges) {
   const byId = new Map(nodes.map((n) => [n.id, n]));
@@ -64,22 +152,22 @@ function mmdFlowCollapseConnectors(nodes, edges) {
 }
 
 function fromMermaid(text) {
-  return fromMermaidAst(mmdParseFlow(text));
+  return fromMermaidAst(mmdParseFlow(text), mmdFlowParseSpecs(text));
 }
 
-function fromMermaidAst(ast) {
+function fromMermaidAst(ast, specEntries) {
   const infos = [], warnings = [];
   const seen = new Set();
   const infoOnce = (kind, msg) => { if (!seen.has(kind)) { seen.add(kind); infos.push(msg); } };
 
   // Directives: known keys first, then item extras (`%% @key id[,id] value` where an id is a node or lane)
-  const dir = { showNotes: false, laneOrder: null, schemaVersion: null, swimlanes: null, view: null, icons: {}, colors: {}, extras: [] };
+  const dir = { laneOrder: null, schemaVersion: null, swimlanes: null, view: null, icons: {}, colors: {}, extras: [] };
   const sgById = new Map(ast.subgraphs.map((s) => [s.id, s]));
   const nodeIds = new Set(ast.nodes.filter((n) => !sgById.has(n.id)).map((n) => n.id));
   ast.directives.forEach((d) => {
     const sp = d.args.search(/\s/);
     const first = sp < 0 ? d.args : d.args.slice(0, sp), rest = sp < 0 ? '' : d.args.slice(sp).trim();
-    if (d.key === 'showNotes') dir.showNotes = d.args !== 'false';
+    if (d.key === 'showNotes' || d.key === 'spec') { /* legacy showNotes ignored; @spec blocks parsed separately */ }
     else if (d.key === 'laneOrder') dir.laneOrder = d.args;
     else if (d.key === 'schemaVersion') dir.schemaVersion = Number(d.args);
     else if (d.key === 'swimlanes') dir.swimlanes = d.args !== 'false';
@@ -145,7 +233,7 @@ function fromMermaidAst(ast) {
   }));
   const tabOf = (id) => tabOfNode.get(id) || null;
 
-  // Notes: flag-shaped nodes whose every edge is dotted
+  // Legacy notes: flag-shaped nodes whose every edge is dotted (migrated into specs)
   const flowNodes = ast.nodes.filter((n) => !sgById.has(n.id));
   const incident = (id) => ast.edges.filter((e) => e.from === id || e.to === id);
   const noteSet = new Set(flowNodes.filter((n) => (n.shape === 'odd' || n.shape === 'flag')
@@ -157,7 +245,6 @@ function fromMermaidAst(ast) {
     const n = ast.nodes.find((x) => x.id === id);
     const links = [];
     incident(id).forEach((e) => { const o = e.from === id ? e.to : e.from; if (realIds.has(o) && !links.includes(o)) links.push(o); });
-    if (!links.length) warnings.push(`[WARN] line ${n.line}: note ${id} is linked to no step`);
     return { id, text: n.label, nodes: links };
   });
 
@@ -207,23 +294,36 @@ function fromMermaidAst(ast) {
     return o;
   });
 
-  // Child flows: each `sub_<slug>` block holds its own steps, arrows and notes; nothing crosses its boundary
+  // Child flows: each `sub_<slug>` block holds its own steps, arrows and specs; nothing crosses its boundary
   const children = {};
   ast.subgraphs.filter(isSub).forEach((s) => {
-    children[s.id.slice(4)] = { name: s.title, laneOrder: [...new Set(laneSgs.filter((l) => flowOf(l) === s.id).map((l) => laneIdOf(baseId(l))))], nodes: [], edges: [], notes: [] };
+    children[s.id.slice(4)] = { name: s.title, laneOrder: [...new Set(laneSgs.filter((l) => flowOf(l) === s.id).map((l) => laneIdOf(baseId(l))))], nodes: [], edges: [], specs: {} };
   });
-  const parentTab = { nodes: [], edges: [], notes: [] };
+  const parentTab = { nodes: [], edges: [], specs: {} };
   const into = (t) => (t ? children[t.slice(4)] : parentTab);
   nodes.forEach((n) => into(tabOf(n.id)).nodes.push(n));
   edges.forEach((e) => {
     if (tabOf(e.from) === tabOf(e.to)) into(tabOf(e.from)).edges.push(e);
     else warnings.push(`[WARN] edge ${e.from} --> ${e.to} crosses a sub_ boundary and is dropped (a child links to its parent by the slug only)`);
   });
+  (specEntries || []).forEach(({ key, text }) => {
+    if (key === '_overview') mmdFlowAppendSpec(parentTab.specs, '_overview', text);
+    else if (key.startsWith('sub_') && Object.prototype.hasOwnProperty.call(children, key.slice(4)) && !realIds.has(key)) {
+      mmdFlowAppendSpec(children[key.slice(4)].specs, '_overview', text);
+    } else mmdFlowAppendSpec(into(tabOf(key)).specs, key, text);
+  });
   notes.forEach((n) => {
-    const t = tabOf(n.nodes[0] || ''), other = n.nodes.find((x) => tabOf(x) !== t);
+    const t = n.nodes.length ? tabOf(n.nodes[0]) : tabOf(n.id), other = n.nodes.find((x) => tabOf(x) !== t);
     if (other) warnings.push(`[WARN] note ${n.id} is linked to steps in two flows; its link to ${other} is dropped`);
-    n.nodes = n.nodes.filter((x) => tabOf(x) === t);
-    into(t).notes.push(n);
+    const linked = n.nodes.filter((x) => tabOf(x) === t);
+    const target = into(t);
+    const text = String(n.text == null ? '' : n.text).replace(/<br\s*\/?>/gi, '\n').trim();
+    if (!text) return;
+    if (!linked.length) mmdFlowAppendSpec(target.specs, '_overview', text);
+    else {
+      const entry = linked.length > 1 ? `${text}\n_Applies also to: ${linked.slice(1).join(', ')}_` : text;
+      mmdFlowAppendSpec(target.specs, linked[0], entry);
+    }
   });
 
   const data = { diagramType: 'flowchart' };
@@ -232,14 +332,18 @@ function fromMermaidAst(ast) {
   if (ast.dir) data.direction = ast.dir;
   if (!swimlanes) data.swimlanes = false;
   if (dir.view) data.view = dir.view;
-  if (dir.showNotes) data.showNotes = true;
   if (dir.laneOrder) data.laneOrder = dir.laneOrder;
   data.lanes = lanes;
   data.nodes = parentTab.nodes;
   data.edges = parentTab.edges;
-  if (parentTab.notes.length) data.notes = parentTab.notes;
+  const rootSpecs = mmdFlowOrderSpecs(parentTab.specs, parentTab.nodes);
+  if (Object.keys(rootSpecs).length) data.specs = rootSpecs;
   if (Object.keys(children).length) {
-    Object.values(children).forEach((c) => { if (!c.notes.length) delete c.notes; });
+    Object.values(children).forEach((c) => {
+      const cSpecs = mmdFlowOrderSpecs(c.specs, c.nodes);
+      if (Object.keys(cSpecs).length) c.specs = cSpecs;
+      else delete c.specs;
+    });
     data.children = children;
   }
   return { data, infos, warnings };
@@ -262,7 +366,7 @@ function toMermaid(data, opts) {
   const kids = data.children || {};
   // The parent flow, then each child flow depth first, in the order its parent reaches the subprocess step; a flow whose step is
   // missing goes under the main flow. `depth` is 0 for the main flow; a child's block is written inside its parent's block.
-  const main = { slug: null, depth: 0, kids: [], nodes: data.nodes || [], edges: data.edges || [], notes: data.notes || [], lanes: mmdFlowParentLanes(data) };
+  const main = { slug: null, depth: 0, kids: [], nodes: data.nodes || [], edges: data.edges || [], specs: mmdFlowMigrateNotesToSpecs(data.notes, data.specs), lanes: mmdFlowParentLanes(data) };
   const tabs = [main];
   const seen = new Set();
   const addKids = (up, nodes) => (nodes || []).forEach((n) => {
@@ -270,7 +374,7 @@ function toMermaid(data, opts) {
     seen.add(n.id);
     const c = kids[n.id], byId = new Map(lanes.map((l) => [l.id, l]));
     const order = (c.laneOrder || []).concat((c.nodes || []).map((x) => x.laneId)).filter((id, i, a) => byId.has(id) && a.indexOf(id) === i);
-    const t = { slug: n.id, depth: up.depth + 1, kids: [], name: c.name, nodes: c.nodes || [], edges: c.edges || [], notes: c.notes || [], lanes: order.map((id) => byId.get(id)) };
+    const t = { slug: n.id, depth: up.depth + 1, kids: [], name: c.name, nodes: c.nodes || [], edges: c.edges || [], specs: mmdFlowMigrateNotesToSpecs(c.notes, c.specs), lanes: order.map((id) => byId.get(id)) };
     up.kids.push(t);
     tabs.push(t);
     if (t.depth < MMD_FLOW_MAX_DEPTH - 1) addKids(t, c.nodes);
@@ -285,7 +389,6 @@ function toMermaid(data, opts) {
   });
   lanes.forEach((l) => sid('l', l.id));
   tabs.forEach((t) => t.nodes.forEach((n) => sid('n', n.id)));
-  const nodeIds = new Set(tabs.flatMap((t) => t.nodes.map((n) => n.id)));
   const hasOut = new Set(tabs.flatMap((t) => t.edges.map((e) => e.from)));
   const nodes = tabs.flatMap((t) => t.nodes);
   const q = mmdQuote;
@@ -296,7 +399,6 @@ function toMermaid(data, opts) {
   out.push('flowchart' + (data.direction === 'LR' || data.direction === 'TB' ? ' ' + data.direction : ''));
 
   const dirs = [];
-  if (data.showNotes) dirs.push('%% @showNotes');
   if (data.laneOrder) dirs.push('%% @laneOrder ' + data.laneOrder);
   if (data.swimlanes === false && lanes.length) dirs.push('%% @swimlanes false');
   if (data.view) dirs.push('%% @view ' + data.view);
@@ -364,8 +466,8 @@ function toMermaid(data, opts) {
   };
 
   const stockIds = {};
-  // A flow's block holds its lanes and loose steps, then the blocks of its own children; its arrows and notes follow the
-  // top-level block, depth first. The main flow has no block of its own, its children's blocks follow its arrows and notes.
+  // A flow's block holds its lanes and loose steps, then the blocks of its own children; its arrows follow the
+  // top-level block, depth first. The main flow has no block of its own, its children's blocks follow its arrows.
   const block = (t) => {
     const pad = '  '.repeat(t.depth);
     const placed = new Set();
@@ -385,10 +487,6 @@ function toMermaid(data, opts) {
   };
   const tail = (t) => {
     emitEdges(t.edges);
-    t.notes.forEach((n) => {
-      const nid = sid('note', n.id), links = (n.nodes || []).filter((x) => nodeIds.has(x)).map((x) => sid('n', x));
-      out.push(`  ${nid}>${q(n.text)}]` + (links.length ? ` -.- ${links.join(' & ')}` : ''));
-    });
     if (t.slug !== null) t.kids.forEach(tail);
   };
   block(main);
@@ -403,5 +501,23 @@ function toMermaid(data, opts) {
   });
   flags.forEach((f) => out.push('  ' + f));
   if (opts.palette) [...slots].sort().forEach((s) => { if (opts.palette[s - 1]) out.push(`  classDef c${s} fill:${opts.palette[s - 1]}`); });
+
+  const specBlocks = [];
+  tabs.forEach((t) => {
+    const ordered = mmdFlowOrderSpecs(t.specs, t.nodes);
+    Object.keys(ordered).forEach((key) => {
+      const md = ordered[key];
+      const specKey = t.slug !== null && key === '_overview'
+        ? 'sub_' + sid('n', t.slug)
+        : (key === '_overview' ? '_overview' : (ids.has('n\0' + key) ? sid('n', key) : key));
+      const lines = [`%% @spec ${specKey}`];
+      md.replace(/\r\n?/g, '\n').split('\n').forEach((ln) => {
+        lines.push(ln.trim() ? `%% ${ln}` : '%%');
+      });
+      specBlocks.push(lines.join('\n'));
+    });
+  });
+  if (specBlocks.length) out.push('', specBlocks.join('\n\n'));
+
   return out.join('\n') + '\n';
 }

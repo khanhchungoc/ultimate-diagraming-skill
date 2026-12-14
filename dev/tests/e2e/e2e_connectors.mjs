@@ -160,11 +160,14 @@ try {
   })()`);
   const hint = await t.ev(`document.querySelector('.flow-hint')?.textContent || ''`);
   await click(conn('in'));
-  await t.ev(t.key('n'));
+  await t.ev(`document.getElementById('btn-spec')?.click()`);
   await sleep(100);
   const d3 = await state();
+  const connId = await t.ev(`(${conn('in')}).dataset.nodeId`);
+  const showsOverviewOnly = await t.ev(`document.querySelector('#spec-body .spec-card')?.dataset.specKey === '_overview'`);
+  await t.ev(`document.getElementById('spec-close')?.click()`);
   t.check('an arrow dragged onto a connector is refused with a hint', d3.edges.length === before && /splitting an arrow/.test(hint), `edges ${before} -> ${d3.edges.length}, hint=${hint}`);
-  t.check('a connector takes no note (N does nothing)', !(d3.notes || []).length && !(await t.ev(`document.querySelector('.note')`)));
+  t.check('a connector takes no spec (selecting it shows diagram overview instead)', !(d3.notes || []).length && !(d3.specs && d3.specs[connId]) && showsOverviewOnly && !(await t.ev(`document.querySelector('.note')`)));
 
   // 7. Deleting a stub arrow deletes the whole split arrow
   await selectStub();
