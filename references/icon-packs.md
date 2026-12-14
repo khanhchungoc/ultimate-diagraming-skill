@@ -4,7 +4,7 @@
 
 A curated **Devicon** pack (MIT license, 70 tech/cloud/database/language/framework logos) ships with the skill in `assets/logos/devicon.json` (with `assets/logos/devicon-LICENSE.txt`).
 
-Use entries directly in C4 diagrams as `"icon": "logo:devicon/<name>"` (for example `logo:devicon/postgresql`, `logo:devicon/kubernetes`, `logo:devicon/react`, `logo:devicon/aws`). They are also listed under **Tech logos** in the C4 icon picker.
+Use entries directly in C4 diagrams as `"icon": "logo:devicon/<name>"` (for example `logo:devicon/postgresql`, `logo:devicon/kubernetes`, `logo:devicon/react`, `logo:devicon/aws`).
 
 ## Local icon packs (custom brand and cloud logos)
 
@@ -13,7 +13,7 @@ For vendor packs whose terms do not allow bundling (such as full AWS or Azure ic
 ## Build
 
 ```
-python3 scripts/build_icon_pack.py <folder-or-zip-of-svgs> --name aws [--out icons]
+python "<skill-dir>/scripts/build_icon_pack.py" <folder-or-zip-of-svgs> --name aws [--out icons]
 ```
 
 - Each SVG keeps its `viewBox` and inner markup. Scripts, event attributes, `<image>`, `<style>` and references outside the file are removed or refused (a clear error names the file).
@@ -34,9 +34,9 @@ python3 scripts/build_icon_pack.py <folder-or-zip-of-svgs> --name aws [--out ico
 
 In the diagram: `"icon": "logo:aws/s3"`.
 
-The page build looks for `icons/<pack>.json` in the folder given with `--icons <dir>` of `scripts/layout_engine.py`; without it, in `icons/` next to the diagram file, then in `./icons`.
+The page build looks for `icons/<pack>.json` in the folder given with `--icons <dir>` of `python "<skill-dir>/scripts/layout_engine.py"`. Without `--icons`, it checks `icons/` next to the diagram file, then `./icons`.
 
-Only the entries the diagram uses are embedded in the page, so the file stays standalone and Save keeps them. The logo is drawn on a white disc in its own colours and aspect ratio (vendor terms forbid recolouring and distortion).
+Only the entries the diagram uses are embedded in the page, so the file stays standalone and Save keeps them.
 
 ## Missing
 
