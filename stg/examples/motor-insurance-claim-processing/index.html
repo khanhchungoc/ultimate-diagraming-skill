@@ -42,27 +42,27 @@
     { "id": "n_s_checks", "laneId": "lane-system", "type": "task", "label": "Assess Value & Fraud Risk" },
     { "id": "n_s_stp_dec", "laneId": "lane-system", "type": "decision", "label": "Value < £5k & Low Risk?" },
     { "id": "n_h_rev", "laneId": "lane-handler", "type": "task", "label": "Review Claim Details" },
+    { "id": "n_h_reassign", "laneId": "lane-handler", "type": "task", "label": "Select Alternative Partner" },
     { "id": "n_r_acc_dec", "laneId": "lane-repair", "type": "decision", "label": "Accept Request?" },
     { "id": "n_h_ev_dec", "laneId": "lane-handler", "type": "decision", "label": "Evidence Required?" },
-    { "id": "n_h_reassign", "laneId": "lane-handler", "type": "task", "label": "Select Alternative Partner" },
     { "id": "n_c_ev_dec", "laneId": "lane-customer", "type": "decision", "label": "Provided in 14 Days?" },
-    { "id": "n_h_fr_dec", "laneId": "lane-handler", "type": "decision", "label": "Fraud Risk High?" },
-    { "id": "n_f_inv", "laneId": "lane-fraud", "type": "task", "label": "Investigate High Risk Claim" },
-    { "id": "n_c_sub_ev", "laneId": "lane-customer", "type": "task", "label": "Submit Evidence" },
     { "id": "n_p_close_inc", "laneId": "lane-portal", "type": "end", "label": "Claim Closed as Incomplete" },
+    { "id": "n_h_fr_dec", "laneId": "lane-handler", "type": "decision", "label": "Fraud Risk High?" },
+    { "id": "n_c_sub_ev", "laneId": "lane-customer", "type": "task", "label": "Submit Evidence" },
+    { "id": "n_f_inv", "laneId": "lane-fraud", "type": "task", "label": "Investigate High Risk Claim" },
+    { "id": "n_h_rej_fraud", "laneId": "lane-handler", "type": "end", "label": "Claim Rejected: Confirmed Fraud" },
     { "id": "n_f_dec", "laneId": "lane-fraud", "type": "decision", "label": "Fraud Finding?" },
     { "id": "n_p_rej_hand", "laneId": "lane-portal", "type": "end", "label": "Claim Rejected by Handler" },
     { "id": "n_h_dec", "laneId": "lane-handler", "type": "decision", "label": "Claim Decision?" },
-    { "id": "n_h_rej_fraud", "laneId": "lane-handler", "type": "end", "label": "Claim Rejected: Confirmed Fraud" },
     { "id": "n_f_further", "laneId": "lane-fraud", "type": "task", "label": "Conduct In-Depth Inquiry" },
     { "id": "n_h_auth", "laneId": "lane-handler", "type": "task", "label": "Authorize Repair & Notify" },
     { "id": "n_s_inv_cmp", "laneId": "lane-system", "type": "task", "label": "Compare Invoice vs Approved" },
     { "id": "n_r_repair", "laneId": "lane-repair", "type": "task", "label": "Perform Repair & Submit Invoice" },
     { "id": "n_s_inv_dec", "laneId": "lane-system", "type": "decision", "label": "Invoice Variance?" },
-    { "id": "n_s_req_rev", "laneId": "lane-system", "type": "task", "label": "Request Revised Invoice (>10%)" },
     { "id": "n_h_inv_rev", "laneId": "lane-handler", "type": "task", "label": "Review Variance (<=10%)" },
-    { "id": "n_h_inv_dec", "laneId": "lane-handler", "type": "decision", "label": "Approve Variance?" },
+    { "id": "n_s_req_rev", "laneId": "lane-system", "type": "task", "label": "Request Revised Invoice (>10%)" },
     { "id": "n_r_rev", "laneId": "lane-repair", "type": "task", "label": "Revise Final Invoice" },
+    { "id": "n_h_inv_dec", "laneId": "lane-handler", "type": "decision", "label": "Approve Variance?" },
     { "id": "n_fn_pay", "laneId": "lane-finance", "type": "task", "label": "Process Payment" },
     { "id": "n_fn_dec", "laneId": "lane-finance", "type": "decision", "label": "Payment Succeeded?" },
     { "id": "n_fn_retry_dec", "laneId": "lane-finance", "type": "decision", "label": "Retries < 2?" },
@@ -156,33 +156,33 @@
     "n_s_checks": { "x": 1010.4000000000001, "y": 64 },
     "n_s_stp_dec": { "x": 1210.4, "y": 48 },
     "n_h_rev": { "x": 1464.8000000000002, "y": 56 },
+    "n_h_reassign": { "x": 1464.8000000000002, "y": 176 },
     "n_r_acc_dec": { "x": 1464.8000000000002, "y": 24 },
     "n_h_ev_dec": { "x": 1664.8000000000002, "y": 56 },
-    "n_h_reassign": { "x": 1664.8000000000002, "y": 176 },
     "n_c_ev_dec": { "x": 1870.0000000000002, "y": 48 },
+    "n_p_close_inc": { "x": 1870.0000000000002, "y": 56 },
     "n_h_fr_dec": { "x": 1870.0000000000002, "y": 56 },
-    "n_f_inv": { "x": 1870.0000000000002, "y": 40 },
     "n_c_sub_ev": { "x": 2075.2000000000003, "y": 64 },
-    "n_p_close_inc": { "x": 2075.2000000000003, "y": 56 },
-    "n_f_dec": { "x": 2075.2000000000003, "y": 24 },
-    "n_p_rej_hand": { "x": 2355.2000000000003, "y": 56 },
-    "n_h_dec": { "x": 2355.2000000000003, "y": 56 },
-    "n_h_rej_fraud": { "x": 2355.2000000000003, "y": 176 },
-    "n_f_further": { "x": 2355.2000000000003, "y": 40 },
-    "n_h_auth": { "x": 2592.4, "y": 72 },
-    "n_s_inv_cmp": { "x": 2736.4, "y": 64 },
-    "n_r_repair": { "x": 2736.4, "y": 40 },
-    "n_s_inv_dec": { "x": 2936.4, "y": 48 },
-    "n_s_req_rev": { "x": 3210, "y": 64 },
-    "n_h_inv_rev": { "x": 3210, "y": 56 },
-    "n_h_inv_dec": { "x": 3410, "y": 56 },
-    "n_r_rev": { "x": 3410, "y": 40 },
-    "n_fn_pay": { "x": 3647.2, "y": 40 },
-    "n_fn_dec": { "x": 3847.2, "y": 24 },
-    "n_fn_retry_dec": { "x": 4047.2, "y": 24 },
-    "n_s_settle": { "x": 4247.2, "y": 64 },
-    "n_fn_manual": { "x": 4247.2, "y": 40 },
-    "n_s_settled": { "x": 4447.2, "y": 64 }
+    "n_f_inv": { "x": 2075.2000000000003, "y": 40 },
+    "n_h_rej_fraud": { "x": 2275.2000000000003, "y": 56 },
+    "n_f_dec": { "x": 2275.2000000000003, "y": 24 },
+    "n_p_rej_hand": { "x": 2506.0000000000005, "y": 56 },
+    "n_h_dec": { "x": 2506.0000000000005, "y": 56 },
+    "n_f_further": { "x": 2506.0000000000005, "y": 40 },
+    "n_h_auth": { "x": 2743.2000000000003, "y": 72 },
+    "n_s_inv_cmp": { "x": 2887.2000000000003, "y": 64 },
+    "n_r_repair": { "x": 2887.2000000000003, "y": 40 },
+    "n_s_inv_dec": { "x": 3087.2000000000003, "y": 48 },
+    "n_h_inv_rev": { "x": 3360.8, "y": 56 },
+    "n_s_req_rev": { "x": 3544, "y": 64 },
+    "n_r_rev": { "x": 3544, "y": 40 },
+    "n_h_inv_dec": { "x": 3787.6, "y": 56 },
+    "n_fn_pay": { "x": 3787.6, "y": 40 },
+    "n_fn_dec": { "x": 3987.6, "y": 24 },
+    "n_fn_retry_dec": { "x": 4187.6, "y": 24 },
+    "n_s_settle": { "x": 4387.6, "y": 64 },
+    "n_fn_manual": { "x": 4387.6, "y": 40 },
+    "n_s_settled": { "x": 4587.6, "y": 64 }
   }
 }
   </script>
@@ -8505,6 +8505,10 @@ if (!sameRow && leftExitFree) {
 if (decisionBranchOnSide) cands.push(['left', 'left']);
 else cands.push(['left', dy < 0 ? 'bottom' : 'top']);
 }
+if (!sameRow) {
+const outer = dy > 30 ? 'top' : 'bottom';
+if (outer !== uTurn) cands.push([outer, outer]);
+}
 cands.push([uTurn, uTurn]);
 let best = null;
 cands.forEach(([fp, tp]) => {
@@ -10285,7 +10289,7 @@ seen.add(e.to); q.push(e.to);
 }
 });
 }
-if (ext.length) return ext.reduce((s, l) => s + l, 0) / ext.length;
+if (ext.length) return myL + (ext.reduce((s, l) => s + l, 0) / ext.length - myL) * 0.5;
 return myL;
 };
 const trackBarycenter = (id, sub, seen = new Set()) => {
@@ -10330,11 +10334,18 @@ if (g.list.length > 1) {
 const tbc = new Map(g.list.map(n => [n.id, trackBarycenter(n.id, sub)]));
 const bc = new Map(g.list.map(n => [n.id, barycenter(n.id, ranks, sub)]));
 const pl = new Map(g.list.map(n => [n.id, successorPull(n.id, g.laneId)]));
+const myL = laneIdx[g.laneId] || 0;
+const backOuterBias = (n) => {
+if ((fwdOut[n.id] || []).length || !hasOut.has(n.id)) return 0;
+const p = pl.get(n.id);
+return p > myL ? 1 : p < myL ? -1 : 0;
+};
 g.list.sort((a, b) => (Math.abs(tbc.get(a.id) - tbc.get(b.id)) > 1e-9
 ? tbc.get(a.id) - tbc.get(b.id)
 : Math.abs(pl.get(a.id) - pl.get(b.id)) > 1e-9
 ? pl.get(a.id) - pl.get(b.id)
-: (isTerminal(a) ? 1 : 0) - (isTerminal(b) ? 1 : 0)
+: (backOuterBias(a) - backOuterBias(b))
+|| (isTerminal(a) ? 1 : 0) - (isTerminal(b) ? 1 : 0)
 || (Math.abs(bc.get(a.id) - bc.get(b.id)) > 1e-9 ? bc.get(a.id) - bc.get(b.id) : 0)));
 }
 const maxSub = maxSubInLane[g.laneId] || 0;
@@ -10403,6 +10414,12 @@ if (g.list.length < 2) return;
 const usedAtRank = new Set(g.list.map(m => sub[m.id]));
 g.list.slice(1).forEach(n => {
 if (sub[n.id] === 0 || keptTrack.has(n.id)) return;
+const myL = laneIdx[n.laneId] || 0;
+const nbrLanes = [
+...(revAdj[n.id] || []).filter(p => nodeMap[p]).map(p => laneIdx[nodeMap[p].laneId] || 0),
+...(outLanes[n.id] || []),
+];
+if (nbrLanes.length && nbrLanes.every(l => l > myL)) return;
 const hasSameLanePredSub = (fwdIn[n.id] || []).some(p => nodeMap[p] && nodeMap[p].laneId === n.laneId && (sub[p] || 0) > 0);
 if (isTerminal(n) && hasSameLanePredSub) return;
 if (!g.list.some(m => m !== n && siblings(m, n))) {
@@ -10829,15 +10846,11 @@ length += Math.abs(pts[i + 1][0] - pts[i][0]) + Math.abs(pts[i + 1][1] - pts[i][
 const maxX = Math.max(...nodes.map(n => n.x));
 const defects = overlaps + penetrations + overflows;
 const columns = pyRound((maxX - LE.START_X) / LE.COL_WIDTH) + 1;
-const CROSSING_WEIGHT = 4;
-const EXTRA_BEND_WEIGHT = 1;
-const weighted = crossings * CROSSING_WEIGHT * LE.COL_WIDTH
-+ extraBends * EXTRA_BEND_WEIGHT * LE.COL_WIDTH
-+ pyRound(maxX - LE.START_X);
 return {
-key: [defects, weighted, crossings, bends, pyRound(length)],
+key: [defects, crossings, extraBends, bends, pyRound(maxX - LE.START_X), pyRound(length)],
 defects,
 crossings,
+bends,
 columns,
 maxX
 };
@@ -11099,10 +11112,41 @@ if (!laneClear) return;
 const trialXs = Object.assign({}, finalXs, { [id]: target });
 placeNodes(best.ranks, trialXs, best.zero, best.tight);
 const s = score();
-if (s.defects <= curBest.defects && s.crossings <= curBest.crossings && s.maxX <= curBest.maxX && s.key[4] < curBest.key[4]) {
+if (s.defects <= curBest.defects && s.crossings <= curBest.crossings && s.maxX <= curBest.maxX && s.key[5] < curBest.key[5]) {
 finalXs = trialXs;
 floor[id] = target;
 curBest = s;
+}
+});
+placeNodes(best.ranks, finalXs, best.zero, best.tight);
+order.forEach(id => {
+const n = nodeMap[id];
+const succ = fwdOut[id] || [], preds = fwdIn[id] || [];
+if (succ.length === 1 && preds.length) {
+const v = nodeMap[succ[0]];
+if (v && v.laneId !== n.laneId && finalXs[v.id] > finalXs[id] + 1) {
+const cand = { from: id, to: v.id, side: (laneIdx[v.laneId] || 0) < (laneIdx[n.laneId] || 0) ? 'up' : 'down' };
+if (exitBlocked(cand) || loopBlocked(cand)) return;
+const target = finalXs[v.id];
+const sameRowClear = nodes.every(m => m.id === id || m.laneId !== n.laneId
+|| Math.abs(m.y - n.y) >= LE.NODE_H + 8 || Math.abs(target - finalXs[m.id]) >= MIN_SPAN);
+if (sameRowClear) {
+const ek = KEY(id, v.id);
+const trialZero = new Set(best.zero);
+trialZero.add(ek);
+const trialXs = Object.assign({}, finalXs, { [id]: target });
+placeNodes(best.ranks, trialXs, trialZero, best.tight);
+const s = score();
+if (s.defects <= curBest.defects && s.crossings <= curBest.crossings && s.maxX <= curBest.maxX && s.bends < curBest.bends) {
+finalXs = trialXs;
+best.zero = trialZero;
+floor[id] = target;
+curBest = s;
+} else {
+placeNodes(best.ranks, finalXs, best.zero, best.tight);
+}
+}
+}
 }
 });
 let curRanks = Object.assign({}, best.ranks);
@@ -11176,6 +11220,52 @@ finalXs = xPositions(best.zero, best.tight, floor);
 }
 }
 placeNodes(best.ranks, finalXs, best.zero, best.tight);
+{
+const fwdOut = {}, fwdIn = {};
+forwardEdges.forEach(e => {
+(fwdOut[e.from] = fwdOut[e.from] || []).push(e.to);
+(fwdIn[e.to] = fwdIn[e.to] || []).push(e.from);
+});
+const MIN_SPAN = LE.NODE_W + LE.MIN_GAP;
+let curBest = score();
+const order = nodes.map(n => n.id).sort((a, b) => (
+(finalXs[a] - finalXs[b]) || ((laneIdx[nodeMap[a].laneId] || 0) - (laneIdx[nodeMap[b].laneId] || 0)) || (a < b ? -1 : a > b ? 1 : 0)
+));
+order.forEach(id => {
+const n = nodeMap[id];
+const succ = fwdOut[id] || [], preds = fwdIn[id] || [];
+if (succ.length || preds.length !== 1) return;
+const p = nodeMap[preds[0]];
+if (!p || p.laneId === n.laneId || finalXs[id] <= finalXs[p.id] + LE.TIGHT_STEP + 1) return;
+const pAbove = (laneIdx[p.laneId] || 0) < (laneIdx[n.laneId] || 0);
+const blockedBySibling = nodes.some(m => m.id !== id && m.laneId === n.laneId
+&& Math.abs(finalXs[m.id] - finalXs[id]) < LE.NODE_W
+&& (pAbove ? m.y < n.y : m.y > n.y));
+if (!blockedBySibling) return;
+const target = finalXs[p.id] + LE.TIGHT_STEP;
+const sameRowClear = nodes.every(m => m.id === id || m.laneId !== n.laneId
+|| Math.abs(m.y - n.y) >= LE.NODE_H + 8 || Math.abs(target - finalXs[m.id]) >= MIN_SPAN);
+const li = laneIdx[n.laneId] || 0;
+const passClear = !forwardEdges.some(e => {
+const u = nodeMap[e.from], v = nodeMap[e.to];
+if (!u || !v || u.id === id || v.id === id) return false;
+const lu = laneIdx[u.laneId] || 0, lv = laneIdx[v.laneId] || 0;
+const cx = finalXs[u.id] + LE.NODE_W / 2;
+return Math.abs(finalXs[u.id] - finalXs[v.id]) < 1 && Math.min(lu, lv) < li && li < Math.max(lu, lv)
+&& target - 12 < cx && cx < target + LE.NODE_W + 12;
+});
+if (!sameRowClear || !passClear) return;
+const trialXs = Object.assign({}, finalXs, { [id]: target });
+placeNodes(best.ranks, trialXs, best.zero, best.tight);
+const s = score();
+if (s.defects <= curBest.defects && s.crossings <= curBest.crossings && s.maxX <= curBest.maxX && s.bends <= curBest.bends) {
+finalXs = trialXs;
+curBest = s;
+} else {
+placeNodes(best.ranks, finalXs, best.zero, best.tight);
+}
+});
+}
 {
 const hasOut = new Set(edges.map(e => e.from));
 const preds = {};
