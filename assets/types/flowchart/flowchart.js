@@ -3696,6 +3696,15 @@
         const readOnly = isPresenting();
 
         // Unified document view: Diagram overview + documented steps in flow order (+ selected undocumented step when editing)
+        const attachCardBody = (card, el) => {
+          const body = document.createElement('div');
+          body.className = 'spec-card-body';
+          const inner = document.createElement('div');
+          inner.className = 'spec-card-body-inner';
+          inner.appendChild(el);
+          body.appendChild(inner);
+          card.appendChild(body);
+        };
         const ovTitle = document.createElement('div');
         ovTitle.className = 'spec-card-title';
         ovTitle.textContent = 'Diagram overview';
@@ -3703,14 +3712,14 @@
         if (!readOnly || specTextOf('_overview')) {
           const host = document.createElement('div');
           host.className = 'spec-editor-host';
-          ovCard.appendChild(host);
+          attachCardBody(ovCard, host);
           specBody.appendChild(ovCard);
           mountSpecEditor(host, '_overview', 'Add a high-level overview for this flow...');
         } else {
           const empty = document.createElement('div');
           empty.className = 'spec-empty-inline';
           empty.textContent = 'No overview for this flow.';
-          ovCard.appendChild(empty);
+          attachCardBody(ovCard, empty);
           specBody.appendChild(ovCard);
         }
 
@@ -3749,7 +3758,7 @@
           if (hasText || specAddingKey === n.id) {
             const host = document.createElement('div');
             host.className = 'spec-editor-host';
-            card.appendChild(host);
+            attachCardBody(card, host);
             specBody.appendChild(card);
             mountSpecEditor(host, n.id, 'Write specification for this step...');
           } else {
@@ -3768,7 +3777,7 @@
               if (ed) ed.focus();
             });
             empty.append(msg, btn);
-            card.appendChild(empty);
+            attachCardBody(card, empty);
             specBody.appendChild(card);
           }
           if (isActive) activeCard = card;

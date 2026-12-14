@@ -135,7 +135,7 @@ try {
     return {
       isCollapsed: !!card?.classList.contains('is-collapsed'),
       expanded: btn?.getAttribute('aria-expanded'),
-      hostDisplay: host ? getComputedStyle(host).display : null,
+      hostDisplay: host ? ((host.closest('.spec-card-body') || host).getBoundingClientRect().height < 2 ? 'none' : getComputedStyle(host).display) : null,
       selectedStep: document.querySelector('.flow-node.selected')?.dataset.nodeId || null,
     };
   })()`);
@@ -153,7 +153,7 @@ try {
     return {
       isCollapsed: !!card?.classList.contains('is-collapsed'),
       expanded: btn?.getAttribute('aria-expanded'),
-      hostDisplay: host ? getComputedStyle(host).display : null,
+      hostDisplay: host ? ((host.closest('.spec-card-body') || host).getBoundingClientRect().height < 2 ? 'none' : getComputedStyle(host).display) : null,
     };
   })()`);
   t.check('clicking collapse chevron again re-expands section and sets aria-expanded="true"',
@@ -172,7 +172,7 @@ try {
       isCollapsed: !!card?.classList.contains('is-collapsed'),
       isActive: !!card?.classList.contains('is-active'),
       expanded: btn?.getAttribute('aria-expanded'),
-      hostDisplay: host ? getComputedStyle(host).display : null,
+      hostDisplay: host ? ((host.closest('.spec-card-body') || host).getBoundingClientRect().height < 2 ? 'none' : getComputedStyle(host).display) : null,
     };
   })()`);
   t.check('clicking a collapsed step on the canvas in All steps view auto-expands it and sets aria-expanded="true"',

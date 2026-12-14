@@ -1120,9 +1120,21 @@
     .spec-collapse-btn {
       margin-left: calc(-1 * var(--space-4));
     }
-    .spec-card.is-collapsed .spec-editor-host,
-    .spec-card.is-collapsed .spec-empty-inline {
-      display: none;
+    .spec-card-body {
+      display: grid;
+      grid-template-rows: 1fr;
+      opacity: 1;
+      transition: grid-template-rows var(--dur-fast) var(--curve-out),
+                  opacity var(--dur-fast) var(--curve-out);
+    }
+    .spec-card-body-inner {
+      overflow: hidden;
+      min-height: 0;
+    }
+    .spec-card.is-collapsed .spec-card-body {
+      grid-template-rows: 0fr;
+      opacity: 0;
+      pointer-events: none;
     }
     .spec-card-title {
       flex: 1 1 auto;

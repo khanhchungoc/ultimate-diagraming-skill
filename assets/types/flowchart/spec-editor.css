@@ -197,36 +197,18 @@
 /* --- Editable Rich Surface & Raw Fallback --- */
 .spec-ed-surface {
   position: relative;
-  min-height: 72px;
-  padding: var(--space-8);
-  margin: 0 calc(-1 * var(--space-8));
+  min-height: 48px;
+  padding: 0;
+  margin: 0;
   border: 0;
-  border-radius: var(--radius-md);
+  border-radius: 0;
+  background: transparent;
   outline: none;
   cursor: text;
-  transition: box-shadow var(--dur-micro) var(--curve-out),
-              background-color var(--dur-micro) var(--curve-out);
-}
-
-/* Editable text always sits on a solid input surface (readable over the frosted sidebar); focus adds a soft ring, not a border */
-.spec-ed[data-readonly="false"] .spec-ed-surface {
-  background: var(--bg-input);
-}
-
-.spec-ed[data-readonly="false"] .spec-ed-surface:hover {
-  background: var(--bg-input);
-  box-shadow: inset 0 0 0 var(--ring-thin) var(--border-color);
-}
-
-.spec-ed[data-readonly="false"] .spec-ed-surface:focus,
-.spec-ed[data-readonly="false"].is-focused .spec-ed-surface {
-  box-shadow: 0 0 0 var(--ring-md) var(--primary-wash);
 }
 
 .spec-ed[data-readonly="true"] .spec-ed-surface {
   min-height: 0;
-  padding: 0;
-  margin: 0;
   cursor: default;
 }
 
@@ -237,15 +219,10 @@
 .spec-ed-surface.is-empty::before {
   content: attr(data-placeholder);
   position: absolute;
-  top: var(--space-8);
-  left: var(--space-8);
-  color: var(--text-muted);
-  pointer-events: none;
-}
-
-.spec-ed[data-readonly="true"] .spec-ed-surface.is-empty::before {
   top: 0;
   left: 0;
+  color: var(--text-muted);
+  pointer-events: none;
 }
 
 .spec-ed-raw {
