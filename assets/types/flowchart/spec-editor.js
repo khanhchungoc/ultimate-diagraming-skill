@@ -2465,12 +2465,19 @@ const FlowchartSpecEditor = (function () {
           hideTableHandles(w);
         });
         rootEl.classList.remove('is-focused');
+        surfaceEl.querySelectorAll('.spec-ed-cell-active').forEach(function (c) { c.classList.remove('spec-ed-cell-active'); });
         if (!readOnly) emitCommit(false);
       }
     });
 
     if (typeof document !== 'undefined') {
       listen(document, 'mousedown', function (e) {
+        // A click outside this editor always drops focus from it, even when the click target blocks default focus change
+        var ae = document.activeElement;
+        if (ae && ae !== document.body && rootEl.contains(ae) && !rootEl.contains(e.target)
+            && !(activeTableMenu && activeTableMenu.menuEl.contains(e.target))) {
+          ae.blur();
+        }
         if (!activeTableMenu) return;
         var t = e.target;
         if (t && (activeTableMenu.menuEl.contains(t) || activeTableMenu.anchorBtn === t || (activeTableMenu.anchorBtn.contains && activeTableMenu.anchorBtn.contains(t)))) {

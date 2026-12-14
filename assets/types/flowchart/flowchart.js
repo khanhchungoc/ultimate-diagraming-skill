@@ -3390,6 +3390,28 @@
       const specTabAll = document.getElementById('spec-tab-all');
       const specCloseBtn = document.getElementById('spec-close');
       const specBody = document.getElementById('spec-body');
+      // Floating scroll thumb for #spec-body (native bar hidden in CSS). shortcut: display only, wheel/touch scroll; add drag if needed.
+      const specThumb = document.createElement('div');
+      specThumb.className = 'spec-scroll-thumb';
+      specThumb.setAttribute('aria-hidden', 'true');
+      specSidebar.appendChild(specThumb);
+      let specThumbTimer = 0;
+      function updateSpecThumb(show) {
+        const { scrollHeight, clientHeight, scrollTop, offsetTop } = specBody;
+        if (scrollHeight <= clientHeight + 1) { specThumb.classList.remove('is-visible'); return; }
+        const inset = 8;
+        const track = clientHeight - inset * 2;
+        const h = Math.max(32, track * clientHeight / scrollHeight);
+        specThumb.style.height = h + 'px';
+        specThumb.style.top = (offsetTop + inset + (track - h) * scrollTop / (scrollHeight - clientHeight)) + 'px';
+        if (!show) return;
+        specThumb.classList.add('is-visible');
+        clearTimeout(specThumbTimer);
+        specThumbTimer = setTimeout(() => specThumb.classList.remove('is-visible'), 900);
+      }
+      specBody.addEventListener('scroll', () => updateSpecThumb(true), { passive: true });
+      specBody.addEventListener('mouseenter', () => updateSpecThumb(true));
+      if (window.ResizeObserver) new ResizeObserver(() => updateSpecThumb(false)).observe(specBody);
       const SPEC_MIN_W = 340;
       const SPEC_MAX_W = 560;
       const SPEC_CLOSE_MS = 230;
