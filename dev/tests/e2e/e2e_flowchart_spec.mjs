@@ -232,10 +232,15 @@ try {
   await t.clickOn(`.flow-node[data-node-id="${tableStep}"] .note-badge`);
   await sleep(120);
   const rowsBefore = await t.ev(`document.querySelectorAll('#spec-body .spec-md-table tbody tr').length`);
-  await t.clickOn('#spec-body [data-tbl-act="add-row"]');
+  const lastCell = '#spec-body .spec-md-table tbody tr:last-child td';
+  await t.clickOn(lastCell);
+  await sleep(120);
+  await t.clickOn('#spec-body .spec-tbl-row-grip');
+  await sleep(80);
+  await t.clickOn('#spec-body [data-tbl-menu-act="row-insert-below"]');
   await sleep(80);
   const rowsAfter = await t.ev(`document.querySelectorAll('#spec-body .spec-md-table tbody tr').length`);
-  t.check('"+ Row" button in Tier 2 table editor appends a new body row and focuses its first cell',
+  t.check('row menu "Insert below" in Tier 2 table editor appends a new body row and focuses its first cell',
     rowsBefore >= 1 && rowsAfter === rowsBefore + 1 && await t.ev(`document.activeElement?.tagName === 'TD'`),
     `rows ${rowsBefore} -> ${rowsAfter}`);
 
@@ -291,7 +296,7 @@ try {
       const ed = document.querySelector('#spec-body .spec-ed');
       const tb = document.querySelector('#spec-body .spec-ed-toolbar');
       const surface = document.querySelector('#spec-body .spec-ed-surface');
-      const tblBar = document.querySelector('#spec-body .spec-ed-table-bar');
+      const tblCtl = [...document.querySelectorAll('#spec-body .spec-tbl-row-grip, #spec-body .spec-tbl-col-grip, #spec-body .spec-tbl-insert-btn, #spec-body .spec-tbl-menu')];
       const cellsEditable = [...document.querySelectorAll('#spec-body .spec-md-table th, #spec-body .spec-md-table td')]
         .some((c) => c.contentEditable === 'true');
       return {
@@ -300,7 +305,7 @@ try {
         readonlyAttr: ed ? ed.dataset.readonly : null,
         toolbarHidden: !!tb && tb.hidden,
         surfaceEditable: surface ? surface.contentEditable : null,
-        tableBarHidden: !!tblBar && tblBar.hidden,
+        tableBarHidden: tblCtl.every((el) => el.hidden),
         cellsEditable,
         hasAddBtn: !!document.querySelector('#spec-body .spec-add-btn'),
       };
