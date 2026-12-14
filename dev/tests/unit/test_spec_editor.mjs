@@ -800,7 +800,7 @@ test('mount() lifecycle, Spec Browser table CRUD, hover rail, menus, and readOnl
     const toolbar = container.querySelector('.spec-ed-toolbar');
     assert.equal(toolbar.hidden, false);
     const tbButtons = toolbar.querySelectorAll('.spec-ed-tb-btn');
-    assert.equal(tbButtons.length, 9);
+    assert.equal(tbButtons.length, 10);
     for (const btn of tbButtons) {
       assert.ok(btn.querySelector('svg'), 'toolbar button must render an SVG icon');
       assert.ok(btn.getAttribute('aria-label'), 'toolbar button must have aria-label');
@@ -882,6 +882,6 @@ test('spec-editor.js and spec-editor.css obey artifact shape and UX constraints'
   assert.match(cssText, /\.spec-md\s+h2\s*\{[\s\S]*?font-size:\s*var\(--text-2xl\);/);
   assert.match(cssText, /\.spec-md\s+h3\s*\{[\s\S]*?font-size:\s*var\(--text-xl\);/);
   assert.match(cssText, /\.spec-md\s+h4\s*\{[\s\S]*?font-size:\s*var\(--text-lg\);/);
-  assert.match(cssText, /\.spec-ed-table-wrap\s*\{[\s\S]*?padding-left:\s*var\(--space-24\);[\s\S]*?padding-top:\s*var\(--space-16\);/);
+  assert.match(cssText, /\.spec-ed-table-wrap\s*\{[\s\S]*?padding:\s*0;/);
 });
 

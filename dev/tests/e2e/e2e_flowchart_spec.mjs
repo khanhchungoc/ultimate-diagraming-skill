@@ -71,22 +71,18 @@ try {
   const openOverview = await t.ev(`(() => {
     const sb = document.getElementById('spec-sidebar');
     const btn = document.getElementById('btn-spec');
-    const tabStep = document.getElementById('spec-tab-step');
-    const tabAll = document.getElementById('spec-tab-all');
-    const ov = document.querySelector('#spec-body .spec-card[data-spec-key="_overview"]');
-    const jumps = document.querySelectorAll('#spec-body .spec-jump-item').length;
+    const cards = [...document.querySelectorAll('#spec-body .spec-card[data-spec-key]')].map((c) => c.dataset.specKey);
     return {
       open: !!sb && !sb.hidden && sb.classList.contains('is-open'),
       pressed: btn.getAttribute('aria-pressed'),
-      stepSelected: tabStep.getAttribute('aria-selected'),
-      allSelected: tabAll.getAttribute('aria-selected'),
-      hasOverview: !!ov,
-      jumps,
+      noTabs: !document.getElementById('spec-tab-step') && !document.getElementById('spec-tab-all'),
+      cards,
+      hasCallout: !!document.querySelector('#spec-body .spec-md-callout'),
     };
   })()`);
-  t.check('clicking #btn-spec opens Spec Mode on "This step" with diagram overview and documented steps list',
-    openOverview.open && openOverview.pressed === 'true' && openOverview.stepSelected === 'true' && openOverview.allSelected === 'false'
-      && openOverview.hasOverview && openOverview.jumps >= 2,
+  t.check('clicking #btn-spec opens Spec Mode with overview and all documented steps (no view tabs)',
+    openOverview.open && openOverview.pressed === 'true' && openOverview.noTabs
+      && openOverview.cards[0] === '_overview' && openOverview.cards.length >= 4 && openOverview.hasCallout,
     JSON.stringify(openOverview));
 
   await t.clickOn('#spec-close');
@@ -101,7 +97,7 @@ try {
   await sleep(120);
   const badgeOpened = await t.ev(`(() => {
     const sb = document.getElementById('spec-sidebar');
-    const card = document.querySelector('#spec-body .spec-card[data-spec-key]');
+    const card = document.querySelector('#spec-body .spec-card.is-active[data-spec-key]');
     const node = document.querySelector('.flow-node[data-node-id="${badgeStep}"]');
     return {
       open: !!sb && !sb.hidden && sb.classList.contains('is-open'),
@@ -114,21 +110,7 @@ try {
     badgeOpened.open && badgeOpened.selected && badgeOpened.cardKey === badgeStep,
     JSON.stringify(badgeOpened));
 
-  // 4. Switching between "This step" (#spec-tab-step) and "All steps" (#spec-tab-all)
-  await t.clickOn('#spec-tab-all');
-  await sleep(100);
-  const allView = await t.ev(`(() => {
-    const cards = [...document.querySelectorAll('#spec-body .spec-card[data-spec-key]')].map((c) => c.dataset.specKey);
-    return {
-      stepSelected: document.getElementById('spec-tab-step').getAttribute('aria-selected'),
-      allSelected: document.getElementById('spec-tab-all').getAttribute('aria-selected'),
-      cards,
-      hasCallout: !!document.querySelector('#spec-body .spec-md-callout'),
-    };
-  })()`);
-  t.check('switching to #spec-tab-all shows overview and all documented steps in flow order',
-    allView.stepSelected === 'false' && allView.allSelected === 'true' && allView.cards[0] === '_overview' && allView.cards.length >= 4 && allView.hasCallout,
-    JSON.stringify(allView));
+  // 4. Unified all-steps view shows overview and all documented steps in flow order
 
   const collapseKey = await t.ev(`(() => {
     const sb = document.getElementById('spec-sidebar').getBoundingClientRect();
@@ -198,10 +180,7 @@ try {
       && canvasExpandedState.hostDisplay !== 'none',
     JSON.stringify(canvasExpandedState));
 
-  await t.clickOn('#spec-tab-step');
-  await sleep(100);
-  t.check('switching back to #spec-tab-step restores the single-step view',
-    await t.ev(`document.getElementById('spec-tab-step').getAttribute('aria-selected') === 'true' && document.querySelectorAll('#spec-body .spec-card[data-spec-key]').length === 1`));
+
 
   // 5. Editing Markdown text on an undocumented step + editing a decision matrix table cell and "+ Row"
   const emptyStep = await t.ev(`document.querySelector('.flow-node.type-task:not(:has(.note-badge))')?.dataset.nodeId || ''`);
@@ -213,12 +192,12 @@ try {
   await t.type('Verify tax exemption certificate before invoice.');
   await sleep(80);
   // Blur out of the editor so onCommit persists and updates count/badge cleanly
-  await t.ev(`document.getElementById('spec-tab-step').focus()`);
+  await t.ev(`document.getElementById('spec-close').focus()`);
   await sleep(120);
   const addedSpec = await t.ev(`(() => ({
     hasBadge: !!document.querySelector('.flow-node[data-node-id="${emptyStep}"] .note-badge'),
     count: Number(document.querySelector('#btn-spec .btn-count').textContent || 0),
-    text: document.querySelector('#spec-body .spec-ed-surface')?.textContent || '',
+    text: document.querySelector('.spec-card[data-spec-key="${emptyStep}"] .spec-ed-surface')?.textContent || '',
   }))()`);
   t.check('adding and typing Markdown text in Tier 2 editor saves draft, adds .note-badge, and increments count',
     addedSpec.hasBadge && addedSpec.count === Number(loadState.countText) + 1 && addedSpec.text.includes('Verify tax exemption certificate'),
@@ -250,7 +229,7 @@ try {
   await t.type('VP Approval');
   await t.press('Tab');
   await t.type('24 hours');
-  await t.ev(`document.getElementById('spec-tab-step').focus()`);
+  await t.ev(`document.getElementById('spec-close').focus()`);
   await sleep(120);
   const tableText = await t.ev(`document.querySelector('#spec-body .spec-md-table')?.textContent || ''`);
   t.check('editing table cells updates the decision matrix table content',
@@ -327,7 +306,7 @@ try {
       await t.clickOn(`.flow-node[data-node-id="${legNode}"] .note-badge`);
       await sleep(100);
       t.check('clicking a migrated .note-badge opens its migrated spec in Spec Mode',
-        await t.ev(`!document.getElementById('spec-sidebar').hidden && (document.querySelector('#spec-body .spec-ed-surface')?.textContent || '').trim().length > 0`));
+        await t.ev(`!document.getElementById('spec-sidebar').hidden && (document.querySelector('#spec-body .spec-card.is-active .spec-ed-surface')?.textContent || '').trim().length > 0`));
     }
   }
 

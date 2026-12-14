@@ -1163,6 +1163,8 @@ const FlowchartSpecEditor = (function () {
     toolbarEl.hidden = readOnly;
 
     var buttons = [
+      { cmd: 'heading', label: 'Heading style', title: 'Cycle heading (H2 / H3 / H4 / Text)', html: renderIcon('heading', '<path d="M4 3.5v9M12 3.5v9M4 8h8"/>', 16) },
+      { sep: true },
       { cmd: 'bold', label: 'Bold', title: 'Bold (Ctrl+B)', html: renderIcon('bold', '<path d="M4.5 3.5h4a2.5 2.5 0 0 1 0 5h-4z"/><path d="M4.5 8.5h4.5a2.5 2.5 0 0 1 0 5h-4.5z"/>', 16) },
       { cmd: 'italic', label: 'Italic', title: 'Italic (Ctrl+I)', html: renderIcon('italic', '<path d="M7.5 3.5h4M4.5 12.5h4M9.5 3.5l-3 9"/>', 16) },
       { cmd: 'code', label: 'Inline code', title: 'Inline code (Ctrl+E)', html: renderIcon('code', '<path d="M5 5l-3 3l3 3M11 5l3 3l-3 3M9 3l-2 10"/>', 16) },
@@ -1348,7 +1350,7 @@ const FlowchartSpecEditor = (function () {
       var scrollRect = safeRect(wrap.querySelector('.spec-ed-table-scroll')) || safeRect(table);
       var trRect = safeRect(tr);
       if (wrapRect && scrollRect && trRect) {
-        var left = Math.max(2, Math.round(scrollRect.left - wrapRect.left - 22));
+        var left = Math.round(scrollRect.left - wrapRect.left - 10);
         var top = Math.round(trRect.top - wrapRect.top + (trRect.height - 20) / 2);
         handle.style.left = left + 'px';
         handle.style.top = top + 'px';
@@ -1547,7 +1549,7 @@ const FlowchartSpecEditor = (function () {
           var side = bestRow.side;
           var sLeft = Math.round(scrollRect.left - wrapRect.left);
           var sRight = Math.round(scrollRect.right - wrapRect.left);
-          var btnX = side === 'right' ? sRight + 12 : Math.max(10, sLeft - 12);
+          var btnX = side === 'right' ? sRight + 10 : sLeft - 10;
           var btnY = Math.round(bestRow.pos - wrapRect.top);
           wrap._tblInsertBtn.setAttribute('data-tbl-insert', 'row');
           wrap._tblInsertBtn.setAttribute('data-tbl-index', String(bestRow.idx));
@@ -2391,6 +2393,21 @@ const FlowchartSpecEditor = (function () {
       emitCommit(false);
     }
 
+    function cycleHeadingBlock() {
+      if (readOnly || isRaw) return;
+      ensureEditableBlock();
+      var block = findClosestBlock(getCaretNode());
+      if (!block || !block.parentNode || block.classList.contains('spec-ed-table-wrap')) return;
+      var tag = block.tagName;
+      var nextTag = tag === 'H2' ? 'h3' : tag === 'H3' ? 'h4' : tag === 'H4' ? 'p' : 'h2';
+      var nextEl = document.createElement(nextTag);
+      while (block.firstChild) nextEl.appendChild(block.firstChild);
+      if (!nextEl.firstChild) nextEl.innerHTML = '<br>';
+      block.parentNode.replaceChild(nextEl, block);
+      placeCaretAtEnd(nextEl);
+      emitCommit(false);
+    }
+
     /* --- Event Wiring --- */
 
     listen(toolbarEl, 'mousedown', function (e) {
@@ -2401,7 +2418,8 @@ const FlowchartSpecEditor = (function () {
       var btn = e.target.closest('button[data-cmd]');
       if (!btn || readOnly) return;
       var cmd = btn.getAttribute('data-cmd');
-      if (cmd === 'bold') toggleInlineFormat('strong');
+      if (cmd === 'heading') cycleHeadingBlock();
+      else if (cmd === 'bold') toggleInlineFormat('strong');
       else if (cmd === 'italic') toggleInlineFormat('em');
       else if (cmd === 'code') toggleInlineFormat('code');
       else if (cmd === 'link') openLinkPopover();

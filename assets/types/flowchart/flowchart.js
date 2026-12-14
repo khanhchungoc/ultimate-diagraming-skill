@@ -3386,8 +3386,6 @@
       const btnSpec = document.getElementById('btn-spec');
       const specSidebar = document.getElementById('spec-sidebar');
       const specSplitter = document.getElementById('spec-splitter');
-      const specTabStep = document.getElementById('spec-tab-step');
-      const specTabAll = document.getElementById('spec-tab-all');
       const specCloseBtn = document.getElementById('spec-close');
       const specBody = document.getElementById('spec-body');
       // Floating scroll thumb for #spec-body (native bar hidden in CSS). shortcut: display only, wheel/touch scroll; add drag if needed.
@@ -3418,7 +3416,6 @@
       const SPEC_DIRTY_DEBOUNCE_MS = 600;
 
       let specOpen = false;
-      let specView = 'step';        // 'step' | 'all'
       let specWidthPx = 400;
       let specAddingKey = null;     // empty step key with an active inline editor in "This step"
       let specDirtyTimer = 0;
@@ -3693,114 +3690,12 @@
         if (!specOpen || !specBody) return;
         const step = activeSpecStep();
         if (!opts.force && specBody.contains(document.activeElement)) return;
-        if (specSidebar) specSidebar.dataset.specView = specView;
-        specBody.dataset.specView = specView;
+        if (specSidebar) specSidebar.dataset.specView = 'all';
+        specBody.dataset.specView = 'all';
         destroySpecEditors();
         const readOnly = isPresenting();
 
-        if (specView === 'step') {
-          if (step) {
-            const title = document.createElement('div');
-            title.className = 'spec-card-title';
-            title.textContent = step.label || 'Untitled step';
-            const card = createSpecCard(step.id, title, laneBadgeEl(step), true);
-            const hasText = !!specTextOf(step.id);
-            if (hasText || specAddingKey === step.id) {
-              const host = document.createElement('div');
-              host.className = 'spec-editor-host';
-              card.appendChild(host);
-              specBody.appendChild(card);
-              mountSpecEditor(host, step.id, 'Write specification for this step...');
-            } else if (readOnly) {
-              const empty = document.createElement('div');
-              empty.className = 'spec-empty-inline';
-              empty.textContent = 'No specification for this step.';
-              card.appendChild(empty);
-              specBody.appendChild(card);
-            } else {
-              const empty = document.createElement('div');
-              empty.className = 'spec-empty';
-              const msg = document.createElement('div');
-              msg.textContent = 'No specification for this step yet.';
-              const btn = document.createElement('button');
-              btn.type = 'button';
-              btn.className = 'spec-add-btn';
-              btn.textContent = 'Add spec';
-              btn.addEventListener('click', () => {
-                specAddingKey = step.id;
-                renderSpecSidebar({ force: true });
-                const ed = specEditors.get(step.id);
-                if (ed) ed.focus();
-              });
-              empty.append(msg, btn);
-              card.appendChild(empty);
-              specBody.appendChild(card);
-            }
-          } else {
-            const ovTitle = document.createElement('div');
-            ovTitle.className = 'spec-card-title';
-            ovTitle.textContent = 'Diagram overview';
-            const ovCard = createSpecCard('_overview', ovTitle, flowBadgeEl(), false);
-            if (!readOnly || specTextOf('_overview')) {
-              const host = document.createElement('div');
-              host.className = 'spec-editor-host';
-              ovCard.appendChild(host);
-              specBody.appendChild(ovCard);
-              mountSpecEditor(host, '_overview', 'Add a high-level overview for this flow...');
-            } else {
-              const empty = document.createElement('div');
-              empty.className = 'spec-empty-inline';
-              empty.textContent = 'No overview for this flow.';
-              ovCard.appendChild(empty);
-              specBody.appendChild(ovCard);
-            }
-
-            const documented = orderedFlowNodes().filter(n => specTextOf(n.id));
-            const listSec = document.createElement('div');
-            listSec.className = 'spec-list-section';
-            const heading = document.createElement('div');
-            heading.className = 'spec-list-heading';
-            heading.textContent = `Documented steps (${documented.length})`;
-            listSec.appendChild(heading);
-
-            if (!documented.length) {
-              const emptyList = document.createElement('div');
-              emptyList.className = 'spec-empty-inline';
-              emptyList.textContent = readOnly ? 'No documented steps in this flow.' : 'No documented steps yet. Select a step to add a specification.';
-              listSec.appendChild(emptyList);
-            } else {
-              const list = document.createElement('div');
-              list.className = 'spec-jump-list';
-              documented.forEach(n => {
-                const item = document.createElement('button');
-                item.type = 'button';
-                item.className = 'spec-jump-item';
-                const top = document.createElement('div');
-                top.className = 'spec-jump-top';
-                const name = document.createElement('span');
-                name.className = 'spec-jump-name';
-                name.textContent = n.label || 'Untitled step';
-                top.appendChild(name);
-                const lb = laneBadgeEl(n);
-                if (lb) top.appendChild(lb);
-                const prev = document.createElement('div');
-                prev.className = 'spec-jump-preview';
-                prev.textContent = buildSpecPreviewLine(specTextOf(n.id));
-                item.append(top, prev);
-                item.addEventListener('click', () => {
-                  selectNode(n.id);
-                  centerViewportOn(nodeElOf(n.id));
-                });
-                list.appendChild(item);
-              });
-              listSec.appendChild(list);
-            }
-            specBody.appendChild(listSec);
-          }
-          return;
-        }
-
-        // "All steps" view: Diagram overview + every documented step in flow order
+        // Unified document view: Diagram overview + documented steps in flow order (+ selected undocumented step when editing)
         const ovTitle = document.createElement('div');
         ovTitle.className = 'spec-card-title';
         ovTitle.textContent = 'Diagram overview';
@@ -3819,17 +3714,22 @@
           specBody.appendChild(ovCard);
         }
 
-        const documented = orderedFlowNodes().filter(n => specTextOf(n.id));
-        if (!documented.length) {
+        const items = orderedFlowNodes().filter(n =>
+          specTextOf(n.id) || (!readOnly && ((step && step.id === n.id) || specAddingKey === n.id))
+        );
+        if (!items.length) {
           const empty = document.createElement('div');
           empty.className = 'spec-empty-inline';
-          empty.textContent = readOnly ? 'No documented steps in this flow.' : 'No documented steps yet. Switch to "This step" and select a step to write one.';
+          empty.textContent = readOnly ? 'No documented steps in this flow.' : 'No documented steps yet. Select a step on the diagram to write one.';
           specBody.appendChild(empty);
           return;
         }
 
-        documented.forEach(n => {
+        let activeCard = null;
+        items.forEach(n => {
           const stepTitle = n.label || 'Untitled step';
+          const isActive = !!(step && step.id === n.id);
+          const hasText = !!specTextOf(n.id);
           const headBtn = document.createElement('button');
           headBtn.type = 'button';
           headBtn.className = 'spec-card-title-btn';
@@ -3844,33 +3744,56 @@
             selectNode(n.id);
             centerViewportOn(nodeElOf(n.id));
           });
-          const card = createSpecCard(n.id, headBtn, null, !!(step && step.id === n.id), stepTitle);
-          const host = document.createElement('div');
-          host.className = 'spec-editor-host';
-          card.appendChild(host);
-          specBody.appendChild(card);
-          mountSpecEditor(host, n.id, 'Write specification for this step...');
+          const card = createSpecCard(n.id, headBtn, null, isActive, stepTitle);
+          if (!hasText) card.dataset.specUndoc = '1';
+          if (hasText || specAddingKey === n.id) {
+            const host = document.createElement('div');
+            host.className = 'spec-editor-host';
+            card.appendChild(host);
+            specBody.appendChild(card);
+            mountSpecEditor(host, n.id, 'Write specification for this step...');
+          } else {
+            const empty = document.createElement('div');
+            empty.className = 'spec-empty';
+            const msg = document.createElement('div');
+            msg.textContent = 'No specification for this step yet.';
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'spec-add-btn';
+            btn.textContent = 'Add spec';
+            btn.addEventListener('click', () => {
+              specAddingKey = n.id;
+              renderSpecSidebar({ force: true });
+              const ed = specEditors.get(n.id);
+              if (ed) ed.focus();
+            });
+            empty.append(msg, btn);
+            card.appendChild(empty);
+            specBody.appendChild(card);
+          }
+          if (isActive) activeCard = card;
         });
+
+        if (activeCard && !activeCard.contains(document.activeElement)) {
+          activeCard.scrollIntoView({ block: 'nearest', behavior: motion.enabled() ? 'smooth' : 'auto' });
+        }
       }
 
       function syncSpecOnSelection() {
         if (!specOpen || !specBody) return;
         const step = activeSpecStep();
-        if (specView === 'step') {
-          const currentCard = specBody.querySelector('.spec-card[data-spec-key]');
-          const currentKey = currentCard ? currentCard.dataset.specKey : null;
-          const nextKey = step ? step.id : '_overview';
-          if (currentKey !== nextKey) {
-            specAddingKey = null;
-            renderSpecSidebar({ force: true });
-          }
+        const needsCard = !!(step && !isPresenting() && !specTextOf(step.id) && !specBody.querySelector(`.spec-card[data-spec-key="${CSS.escape(step.id)}"]`));
+        const staleUndoc = [...specBody.querySelectorAll('.spec-card[data-spec-undoc="1"]')].some(c => !step || c.dataset.specKey !== step.id);
+        if (needsCard || staleUndoc) {
+          specAddingKey = null;
+          renderSpecSidebar({ force: true });
           return;
         }
         let activeCard = null;
         specBody.querySelectorAll('.spec-card[data-spec-key]').forEach(card => {
-          const isMatch = !!(step && card.dataset.specKey === step.id);
-          card.classList.toggle('is-active', isMatch);
-          if (isMatch) {
+          const active = !!(step && card.dataset.specKey === step.id);
+          card.classList.toggle('is-active', active);
+          if (active) {
             activeCard = card;
             const ck = specCollapseKey(step.id);
             if (specCollapsed.has(ck)) {
@@ -3882,19 +3805,6 @@
         if (activeCard && !activeCard.contains(document.activeElement)) {
           activeCard.scrollIntoView({ block: 'nearest', behavior: motion.enabled() ? 'smooth' : 'auto' });
         }
-      }
-
-      function setSpecView(view) {
-        flushSpecDirty();
-        specView = view === 'all' ? 'all' : 'step';
-        if (specSidebar) specSidebar.dataset.specView = specView;
-        if (specTabStep) specTabStep.setAttribute('aria-selected', String(specView === 'step'));
-        if (specTabAll) specTabAll.setAttribute('aria-selected', String(specView === 'all'));
-        if (specBody) {
-          specBody.dataset.specView = specView;
-          specBody.setAttribute('aria-labelledby', specView === 'step' ? 'spec-tab-step' : 'spec-tab-all');
-        }
-        if (specOpen) renderSpecSidebar({ force: true });
       }
 
       function setSpecOpen(open, opts = {}) {
@@ -3932,15 +3842,12 @@
         const node = nodeById(nodeId);
         if (!node || isConnector(node)) return;
         if (selectedNodeId !== nodeId || selectedNodeIds.size !== 1) selectNode(nodeId);
-        if (specView !== 'step') setSpecView('step');
         if (focusEditor && !specTextOf(nodeId) && !isPresenting()) specAddingKey = nodeId;
         setSpecOpen(true, { focusKey: focusEditor && !isPresenting() ? nodeId : null });
       }
 
       if (btnSpec) btnSpec.addEventListener('click', () => setSpecOpen(!specOpen));
       if (specCloseBtn) specCloseBtn.addEventListener('click', () => setSpecOpen(false));
-      if (specTabStep) specTabStep.addEventListener('click', () => setSpecView('step'));
-      if (specTabAll) specTabAll.addEventListener('click', () => setSpecView('all'));
 
       if (specSplitter && specSidebar) {
         const applySpecWidth = (w) => {
@@ -4020,7 +3927,6 @@
           if (!node || isConnector(node)) return;
           if (fold(specTextOf(nid)).includes(q) && !fold(node.label || '').includes(q)) {
             if (selectedNodeId !== nid || selectedNodeIds.size !== 1) selectNode(nid);
-            if (specView !== 'step') setSpecView('step');
             if (!specOpen) setSpecOpen(true);
           }
         };

@@ -2,16 +2,12 @@
   <div id="flow-tabs" class="flow-tabs" role="tablist" aria-label="Flows" data-overlay-top hidden></div>
 
   <!-- Spec Mode sidebar: step and flow Markdown specification -->
-  <aside id="spec-sidebar" class="spec-sidebar" data-spec-view="step" data-export-skip hidden role="complementary" aria-label="Flowchart specification">
+  <aside id="spec-sidebar" class="spec-sidebar" data-spec-view="all" data-export-skip hidden role="complementary" aria-label="Flowchart specification">
     <div id="spec-splitter" class="spec-splitter" role="separator" aria-orientation="vertical" aria-label="Resize specification sidebar" tabindex="0" aria-valuemin="340" aria-valuemax="560" aria-valuenow="400"></div>
     <div class="spec-sidebar-head">
-      <div class="spec-tabs" role="tablist" aria-label="Specification view">
-        <button type="button" id="spec-tab-step" class="spec-tab" role="tab" data-spec-view="step" aria-selected="true">This step</button>
-        <button type="button" id="spec-tab-all" class="spec-tab" role="tab" data-spec-view="all" aria-selected="false">All steps</button>
-      </div>
       <div class="spec-head-actions">
         <button type="button" id="spec-close" class="spec-head-btn spec-close-btn" title="Close (Esc)" aria-label="Close Spec Mode">{{icon:close:sm}}</button>
       </div>
     </div>
-    <div id="spec-body" class="spec-body" data-spec-view="step" role="tabpanel" aria-labelledby="spec-tab-step"></div>
+    <div id="spec-body" class="spec-body" data-spec-view="all"></div>
   </aside>
