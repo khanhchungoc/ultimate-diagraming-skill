@@ -24,7 +24,7 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 import subprocess_flow
 from tokens import load_tokens
 
-SUPPORTED_TYPES = ("flowchart", "sequence", "erd", "usecase", "c4", "gantt")  # add a type here when its engine and reference exist
+SUPPORTED_TYPES = ("flowchart", "sequence", "erd", "usecase", "c4", "gantt", "state")  # add a type here when its engine and reference exist
 
 FLOWCHART_KEYS = ("diagramType", "schemaVersion", "title", "direction", "swimlanes", "view", "showNotes",
                   "lanes", "nodes", "edges", "notes", "children", "layout")
@@ -58,6 +58,12 @@ GANTT_ZOOMS = (
     "day", "week", "2week", "month", "2month", "3month", "4month", "5month",
     "6month", "7month", "8month", "9month", "10month", "11month", "year", "quarter",
 )
+STATE_KEYS = ("diagramType", "schemaVersion", "title", "direction", "showDetails", "showNotes", "colorKey",
+              "states", "transitions", "notes", "layout")
+STATE_SCHEMA_VERSION = 1
+STATE_KINDS = ("state", "composite", "start", "end", "choice", "fork", "join")
+STATE_DERIVED = (("states", ("w", "h")), ("transitions", ("curve", "points", "labelBox", "selfLoop")))
+STATE_OBJECTS = ("states", "transitions", "notes")
 NODE_LAYOUT = ("x", "y", "bx", "by")
 LANE_LAYOUT = ("height", "color")
 GENERATED_ID = re.compile(r"^(n|c|e|lane|t|m)_\d{12,}(_\d+)?$")  # editor ids: <prefix>_<Date.now()>[_k]
@@ -815,6 +821,103 @@ def gantt_from_disk(data: Dict[str, Any]) -> Dict[str, Any]:
     return d
 
 
+def _rename_state_ids(d: Dict[str, Any]) -> Dict[str, str]:
+    """Rename editor-generated state/transition/note ids to readable slugs and follow every reference."""
+    sts, trs, ns = d.get("states") or [], d.get("transitions") or [], d.get("notes") or []
+    gen = lambda o, p: isinstance(o, dict) and isinstance(o.get("id"), str) and bool(re.match(rf"^{p}_\d{{12,}}(_\d+)?$", o["id"]))
+    used = {o["id"] for o in sts if isinstance(o, dict) and isinstance(o.get("id"), str) and not gen(o, "s")}
+    rename: Dict[str, str] = {}
+    for s in sts:
+        if not gen(s, "s"):
+            continue
+        base = slug(s.get("name") or s.get("kind") or "state", "_") or "state"
+        cand, i = base, 2
+        while cand in used:
+            cand, i = f"{base}_{i}", i + 1
+        used.add(cand)
+        rename[s["id"]] = cand
+        s["id"] = cand
+    for prefix, items, p in (("t", trs, "t"), ("n", ns, "n")):
+        taken = {o["id"] for o in items if isinstance(o, dict) and isinstance(o.get("id"), str) and not gen(o, p)}
+        idx = 1
+        for o in items:
+            if not gen(o, p):
+                continue
+            while f"{prefix}{idx}" in taken:
+                idx += 1
+            cand = f"{prefix}{idx}"
+            taken.add(cand)
+            rename[o["id"]] = cand
+            o["id"] = cand
+    if not rename:
+        return rename
+    r = lambda v: rename.get(v, v)  # noqa: E731
+    for s in sts:
+        if isinstance(s, dict) and isinstance(s.get("parent"), str):
+            s["parent"] = r(s["parent"])
+    for t in trs:
+        if isinstance(t, dict):
+            if isinstance(t.get("from"), str):
+                t["from"] = r(t["from"])
+            if isinstance(t.get("to"), str):
+                t["to"] = r(t["to"])
+    for n in ns:
+        if isinstance(n, dict) and isinstance(n.get("states"), list):
+            n["states"] = [r(i) for i in n["states"]]
+    return rename
+
+
+def state_to_disk(data: Dict[str, Any]) -> Dict[str, Any]:
+    d = copy.deepcopy(data)
+    for k in [k for k in d if k in ("layout", "canvas") or (k.startswith("_") and k != README_KEY)]:
+        del d[k]
+    d["schemaVersion"] = STATE_SCHEMA_VERSION
+    if "direction" not in d or d["direction"] not in ("LR", "TB"):
+        d["direction"] = "LR"
+    _slot_colors(d, "states")
+    for list_key in STATE_OBJECTS:
+        for o in d.get(list_key) or []:
+            if isinstance(o, dict):
+                for k in [k for k in o if k.startswith("_")]:
+                    del o[k]
+    for list_key, fields in STATE_DERIVED:
+        for o in d.get(list_key) or []:
+            if isinstance(o, dict):
+                for f in fields:
+                    o.pop(f, None)
+    _rename_state_ids(d)
+    if isinstance(d.get("colorKey"), dict):
+        used = {o.get("color") for o in d.get("states") or [] if isinstance(o, dict) and o.get("color")}
+        d["colorKey"] = {k: v for k, v in d["colorKey"].items() if k in used}
+        if not d["colorKey"]:
+            d.pop("colorKey", None)
+    layout: Dict[str, Dict[str, Any]] = {}
+    for o in d.get("states") or []:
+        if not isinstance(o, dict):
+            continue
+        x, y = o.pop("x", None), o.pop("y", None)
+        if isinstance(x, (int, float)) and isinstance(y, (int, float)) and not isinstance(x, bool) and not isinstance(y, bool):
+            layout[o["id"]] = {"x": x, "y": y}
+    if layout:
+        d["layout"] = layout
+    return _ordered(d, STATE_KEYS)
+
+
+def state_from_disk(data: Dict[str, Any]) -> Dict[str, Any]:
+    d = copy.deepcopy(data)
+    layout = d.pop("layout", None) or {}
+    if d.get("schemaVersion") == STATE_SCHEMA_VERSION and isinstance(layout, dict):
+        for o in d.get("states") or []:
+            if isinstance(o, dict) and o.get("id") in layout and isinstance(layout[o["id"]], dict):
+                pos = layout[o["id"]]
+                if "x" in pos and "y" in pos:
+                    o["x"], o["y"] = pos["x"], pos["y"]
+    if "direction" not in d or d["direction"] not in ("LR", "TB"):
+        d["direction"] = "LR"
+    _slot_colors(d, "states")
+    return d
+
+
 Codec = Tuple[Callable[[Dict[str, Any]], Dict[str, Any]], Callable[[Dict[str, Any]], Dict[str, Any]]]
 DISK_CODECS: Dict[str, Codec] = {
     "flowchart": (flowchart_to_disk, flowchart_from_disk),
@@ -823,6 +926,7 @@ DISK_CODECS: Dict[str, Codec] = {
     "usecase": (usecase_to_disk, usecase_from_disk),
     "c4": (c4_to_disk, c4_from_disk),
     "gantt": (gantt_to_disk, gantt_from_disk),
+    "state": (state_to_disk, state_from_disk),
 }
 
 
@@ -855,11 +959,11 @@ def format_json(v: Any, indent: str = "") -> str:
     return opening + "\n" + body + "\n" + indent + closing
 
 
-# --- Free notes (flowchart, ERD, use case) ---
-# A note explains steps, tables or use cases through a link list. An empty list makes it free: no new key, its `pos` is
-# absolute (the coordinates a step, table or use case has), so a free note without a numeric pos is not a note. The codecs
+# --- Free notes (flowchart, ERD, use case, state) ---
+# A note explains steps, tables, use cases or states through a link list. An empty list makes it free: no new key, its `pos` is
+# absolute (the coordinates a step, table, use case or state has), so a free note without a numeric pos is not a note. The codecs
 # above pass notes through untouched (a use case note loses its "_" fields only); `pos` stays where the page put it.
-NOTE_LINKS = {"flowchart": ("nodes",), "erd": ("entities",), "usecase": ("useCases", "actors")}
+NOTE_LINKS = {"flowchart": ("nodes",), "erd": ("entities",), "usecase": ("useCases", "actors"), "state": ("states",)}
 
 
 def free_notes(kind: str, data: Dict[str, Any]) -> List[Dict[str, Any]]:

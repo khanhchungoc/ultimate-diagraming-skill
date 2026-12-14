@@ -1,0 +1,53 @@
+      <!-- Add popover: click a tile to add at the centre of the view, or drag onto the canvas -->
+      <div class="dock-pop-wrap" data-dock-pop>
+        <button id="btn-add-state-menu" type="button" class="btn dock-pop-trigger" aria-label="Add" aria-haspopup="true" aria-expanded="false" aria-controls="state-pop">
+          {{icon:plus}}<span class="btn-label">Add</span>
+          <span class="dock-pop-caret" aria-hidden="true">{{icon:chevron-up:xs:bold}}</span>
+        </button>
+        <div id="state-pop" class="dock-pop" role="group" aria-label="Add: click to add, or drag onto the canvas">
+          <div class="dock-pop-grid" role="group" aria-label="Add">
+            <button type="button" class="btn btn-shape" data-add-kind="state" title="State: a lifecycle stage (click, or drag onto the canvas)" aria-label="State">
+              {{icon:shape-process:tile:fine}}<span class="tile-caption">State</span>
+            </button>
+            <button type="button" class="btn btn-shape" data-add-kind="composite" title="Composite state: a frame holding nested states (click, or drag onto the canvas)" aria-label="Composite">
+              {{icon:frame:tile:fine}}<span class="tile-caption">Composite</span>
+            </button>
+            <button type="button" class="btn btn-shape" data-add-kind="start" title="Start pseudostate: initial entry point (click, or drag onto the canvas)" aria-label="Start">
+              {{icon:shape-terminator:tile:fine}}<span class="tile-caption">Start</span>
+            </button>
+            <button type="button" class="btn btn-shape" data-add-kind="end" title="End pseudostate: terminal exit point (click, or drag onto the canvas)" aria-label="End">
+              {{icon:focus:tile:fine}}<span class="tile-caption">End</span>
+            </button>
+            <button type="button" class="btn btn-shape" data-add-kind="choice" title="Choice pseudostate: conditional branch (click, or drag onto the canvas)" aria-label="Choice">
+              {{icon:shape-decision:tile:fine}}<span class="tile-caption">Choice</span>
+            </button>
+            <button type="button" class="btn btn-shape" data-add-kind="fork" title="Fork or Join bar: parallel branch split or merge (click, or drag onto the canvas)" aria-label="Fork / Join">
+              {{icon:split:tile:fine}}<span class="tile-caption">Fork / Join</span>
+            </button>
+            <button type="button" class="btn btn-shape btn-note-tool" data-add-kind="note" title="Note: drag onto a state, or click to add one to the selected state" aria-label="Note">
+              {{icon:note:tile:fine}}<span class="tile-caption">Note</span>
+            </button>
+          </div>
+        </div>
+      </div>
+      <span class="dock-sep" aria-hidden="true"></span>
+      <!-- Walk-through toggle: keeps data-level so it stays visible in Present mode -->
+      <button id="btn-walkthrough" type="button" class="btn" data-level data-dock-priority="6" aria-pressed="false" title="Step through transitions one state at a time" aria-label="Walk through">
+        {{icon:play:sm}}<span>Walk through</span>
+      </button>
+      <!-- Display options (gathered by shell.js into #display-wrap): Direction, Details, and Notes -->
+      <div id="opt-dir-group" class="st-dir-menu" role="radiogroup" aria-label="Direction" data-display-option>
+        <div class="display-heading">Direction</div>
+        <button type="button" class="btn st-dir-opt" role="radio" data-dir="LR" aria-checked="true" title="Left to right layout" aria-label="Left to right">
+          {{icon:direction-lr}}<span class="btn-label">Left to right</span>
+        </button>
+        <button type="button" class="btn st-dir-opt" role="radio" data-dir="TB" aria-checked="false" title="Top to bottom layout" aria-label="Top to bottom">
+          {{icon:direction-tb}}<span class="btn-label">Top to bottom</span>
+        </button>
+      </div>
+      <button id="opt-show-details" type="button" data-display-option class="btn btn-switch" role="switch" title="Show entry, exit, and internal action lines inside states" aria-label="Details" aria-checked="true">
+        {{icon:note-lines}}<span class="btn-label">Details</span>
+      </button>
+      <button id="opt-show-notes" type="button" data-display-option class="btn btn-switch" role="switch" title="Show all notes" aria-label="Notes" aria-checked="false">
+        {{icon:notes}}<span class="btn-label">Notes</span><span class="btn-count" hidden></span>
+      </button>

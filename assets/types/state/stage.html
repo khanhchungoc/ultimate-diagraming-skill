@@ -1,0 +1,17 @@
+      <div id="st-canvas" class="st-canvas">
+        <svg id="st-svg" class="st-svg" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <!-- Arrowhead: the tip (x = 0) sits on the state outline and orient="auto" turns it along the curve.
+                 state.js clones -in, -out, and -sel variants for hover, selection, and walk-through highlights. -->
+            <marker id="st-mk" class="st-mk" viewBox="-12 -7 14 14" markerWidth="14" markerHeight="14" refX="0" refY="0" orient="auto" markerUnits="userSpaceOnUse">
+              <path d="M-9 -4.5 0 0 -9 4.5 -6.5 0z"/>
+            </marker>
+          </defs>
+          <g id="st-edges"></g>
+          <g id="st-overlay"></g>
+        </svg>
+        <div id="st-html" class="st-html"></div>
+        <div id="st-labels" class="st-labels"></div>
+        <div id="st-notes" class="note-layer"></div>
+        <div id="st-colorkey"></div>
+      </div>
