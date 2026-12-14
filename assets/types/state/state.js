@@ -16,6 +16,7 @@
   const wtBarEl = document.getElementById('st-wt-bar');
   const wtTrailEl = document.getElementById('st-wt-trail');
   const wtBackBtn = document.getElementById('st-wt-back');
+  const wtNextBtn = document.getElementById('st-wt-next');
   const wtResetBtn = document.getElementById('st-wt-reset');
   const wtExitBtn = document.getElementById('st-wt-exit');
   const wtBtn = document.getElementById('btn-walkthrough');
@@ -589,6 +590,13 @@
     stepEl.className = 'st-wt-step t-caption';
     stepEl.textContent = `Step ${wtStepCount()}`;
     wtTrailEl.appendChild(stepEl);
+    const nextOpts = wt.currentId ? wtOptions() : [];
+    const tip = document.createElement('span');
+    tip.className = 'st-wt-tip t-caption';
+    tip.textContent = nextOpts.length > 1 ? `Pick a path: click a highlighted label or press 1-${Math.min(nextOpts.length, 9)}`
+      : nextOpts.length === 1 ? 'One way forward' : 'End of this path';
+    wtTrailEl.appendChild(tip);
+    if (wtNextBtn) wtNextBtn.disabled = nextOpts.length !== 1;
     const minSteps = wt.initialStartId && wt.history.length >= 2 && wt.history[0].id === wt.initialStartId ? 2 : 1;
     wtBackBtn.disabled = wt.history.length <= minSteps;
   }
@@ -1260,11 +1268,27 @@
     ensureData(chartData);
     const id = nextUid('n');
     const targetId = stateId || (states()[0] ? states()[0].id : null);
+    const note = targetId
+      ? { id, side: 'right', text: 'Note', states: [targetId] }
+      : { id, text: 'Note', states: [], pos: { x: 40, y: 40 } };
+    if (notesMgr) notesMgr.begin(note, true);
+    chartData.notes.push(note);
+    chartData.showNotes = true;
+    syncDisplayButtons();
+    render();
+    updateStatus(true);
+    if (notesMgr) notesMgr.edit(id);
+  }
+
+  function addFreeNoteAt(pt) {
+    if (isReadOnly()) return;
+    ensureData(chartData);
+    const id = nextUid('n');
     const note = {
       id,
-      side: 'right',
       text: 'Note',
-      states: targetId ? [targetId] : []
+      states: [],
+      pos: { x: Math.round(pt.x), y: Math.round(pt.y) }
     };
     if (notesMgr) notesMgr.begin(note, true);
     chartData.notes.push(note);
@@ -1293,14 +1317,23 @@
       const visible = chartData.showNotes !== false || isWtNote;
       if (!visible) continue;
 
+      const linkedIds = Array.isArray(n.states) ? n.states : [];
+      const hasAnchor = linkedIds.some((sid) => {
+        const target = visibleTargetFor(sid);
+        return !!(target && typeof target.x === 'number' && typeof target.y === 'number');
+      });
       const anchorBox = noteAnchorBox(n);
       const textStr = String(n.text || '');
       const lineCount = Math.max(1, textStr.split('\n').length);
       const estW = Math.min(220, Math.max(132, textStr.length * 6.5 + 32));
       const estH = Math.max(44, lineCount * 18 + 20);
 
+      const hasPos = !!(n.pos && typeof n.pos.x === 'number' && Number.isFinite(n.pos.x) && typeof n.pos.y === 'number' && Number.isFinite(n.pos.y));
+      const hadXY = typeof n.x === 'number' && Number.isFinite(n.x) && typeof n.y === 'number' && Number.isFinite(n.y);
       let box;
-      if (typeof n.x === 'number' && Number.isFinite(n.x) && typeof n.y === 'number' && Number.isFinite(n.y)) {
+      if (hasPos) {
+        box = { x: n.pos.x, y: n.pos.y, w: estW, h: estH };
+      } else if (hadXY) {
         box = { x: n.x, y: n.y, w: estW, h: estH };
       } else if (typeof fitNoteBox === 'function') {
         box = fitNoteBox(anchorBox, { w: estW, h: estH }, obstacles, {
@@ -1351,18 +1384,23 @@
 
       card.style.left = `${box.x}px`;
       card.style.top = `${box.y}px`;
+      if (chartData.showNotes !== false) card.classList.add('show');
       if (isWtNote) card.classList.add('st-wt-note', 'open');
 
-      const pts = connectLeaderPoints(anchorBox, box);
-      const leader = svgEl('line', {
-        class: 'note-leader' + (isWtNote ? ' st-wt-note' : ''),
-        'data-note-id': n.id,
-        x1: pts.p1.x,
-        y1: pts.p1.y,
-        x2: pts.p2.x,
-        y2: pts.p2.y
-      }, leadersG);
+      let leader = null;
+      if (hasAnchor) {
+        const pts = connectLeaderPoints(anchorBox, box);
+        leader = svgEl('line', {
+          class: 'note-leader' + (chartData.showNotes !== false ? ' show' : '') + (isWtNote ? ' st-wt-note' : ''),
+          'data-note-id': n.id,
+          x1: pts.p1.x,
+          y1: pts.p1.y,
+          x2: pts.p2.x,
+          y2: pts.p2.y
+        }, leadersG);
+      }
 
+      const isFree = linkedIds.length === 0;
       card.addEventListener('pointerdown', (e) => {
         if (isReadOnly()) return;
         if (e.target.closest('button, textarea, [contenteditable="true"]')) return;
@@ -1371,6 +1409,9 @@
         dragState = {
           type: 'note',
           note: n,
+          isFree,
+          hadXY,
+          origPos: hasPos ? { x: n.pos.x, y: n.pos.y } : null,
           card,
           leader,
           anchorBox,
@@ -1679,6 +1720,15 @@
         const idx = n.states.indexOf(id);
         if (idx >= 0) n.states.splice(idx, 1);
         else n.states.push(id);
+        if (n.states.length > 0 && n.pos) {
+          n.x = n.pos.x;
+          n.y = n.pos.y;
+          delete n.pos;
+        } else if (n.states.length === 0 && !n.pos && typeof n.x === 'number' && typeof n.y === 'number') {
+          n.pos = { x: n.x, y: n.y };
+          delete n.x;
+          delete n.y;
+        }
         linkingNoteId = null;
         showHint('');
         render();
@@ -1945,20 +1995,26 @@
       dragState.moved = true;
       const nx = Math.round(dragState.origX + dx);
       const ny = Math.round(dragState.origY + dy);
-      dragState.note.x = nx;
-      dragState.note.y = ny;
+      if (dragState.isFree) {
+        dragState.note.pos = { x: nx, y: ny };
+      } else {
+        dragState.note.x = nx;
+        dragState.note.y = ny;
+      }
       dragState.card.style.left = `${nx}px`;
       dragState.card.style.top = `${ny}px`;
-      const pts = connectLeaderPoints(dragState.anchorBox, {
-        x: nx,
-        y: ny,
-        w: dragState.boxW,
-        h: dragState.boxH
-      });
-      dragState.leader.setAttribute('x1', String(pts.p1.x));
-      dragState.leader.setAttribute('y1', String(pts.p1.y));
-      dragState.leader.setAttribute('x2', String(pts.p2.x));
-      dragState.leader.setAttribute('y2', String(pts.p2.y));
+      if (dragState.leader) {
+        const pts = connectLeaderPoints(dragState.anchorBox, {
+          x: nx,
+          y: ny,
+          w: dragState.boxW,
+          h: dragState.boxH
+        });
+        dragState.leader.setAttribute('x1', String(pts.p1.x));
+        dragState.leader.setAttribute('y1', String(pts.p1.y));
+        dragState.leader.setAttribute('x2', String(pts.p2.x));
+        dragState.leader.setAttribute('y2', String(pts.p2.y));
+      }
     }
   });
 
@@ -2014,6 +2070,53 @@
 
   /* --- Toolbar Add Menu & Display Controls --- */
 
+  function createStateObject(kind, x, y, parentId) {
+    const id = nextUid('s');
+    const st = { id, kind, x, y };
+    if (parentId) st.parent = parentId;
+    if (kind === 'state') {
+      st.name = 'New State';
+    } else if (kind === 'composite') {
+      st.name = 'Composite State';
+      st.collapsed = false;
+    }
+    return st;
+  }
+
+  function compositeAtPoint(x, y) {
+    let bestId = '';
+    let bestDepth = -1;
+    for (const s of states()) {
+      if (s.kind !== 'composite' || s.collapsed || s._hidden) continue;
+      if (typeof s.x !== 'number' || typeof s.y !== 'number' || typeof s.w !== 'number' || typeof s.h !== 'number') continue;
+      if (x >= s.x && x <= s.x + s.w && y >= s.y && y <= s.y + s.h) {
+        const d = depthOf(s);
+        if (d > bestDepth) {
+          bestDepth = d;
+          bestId = s.id;
+        }
+      }
+    }
+    return bestId;
+  }
+
+  function ghostSize(kind) {
+    if (kind === 'composite') {
+      const charW = (typeof TOKENS !== 'undefined' && TOKENS.font && TOKENS.font.metrics && TOKENS.font.metrics.label) || 7.4;
+      const compHeaderW = Math.ceil('Composite State'.length * charW) + 48 + 34;
+      return { w: Math.max(168, compHeaderW), h: 80 };
+    }
+    if (kind === 'start') return { w: 22, h: 22 };
+    if (kind === 'end') return { w: 26, h: 26 };
+    if (kind === 'choice') return { w: 36, h: 36 };
+    if (kind === 'fork' || kind === 'join') {
+      const isTB = chartData && chartData.direction === 'TB';
+      return isTB ? { w: 64, h: 10 } : { w: 10, h: 64 };
+    }
+    if (kind === 'note') return { w: 160, h: 56 };
+    return { w: 112, h: 44 };
+  }
+
   function addStateByKind(kind) {
     if (wt.active || isPresentation()) return;
     ensureData(chartData);
@@ -2025,38 +2128,12 @@
     const vw = viewport ? viewport.clientWidth : 800;
     const vh = viewport ? viewport.clientHeight : 600;
     const center = clientToCanvas(vw / 2, vh / 2);
-
-    let parentId = null;
-    let bestDepth = -1;
-    for (const s of states()) {
-      if (s.kind !== 'composite' || s.collapsed || s._hidden) continue;
-      if (center.x >= s.x && center.x <= s.x + s.w && center.y >= s.y && center.y <= s.y + s.h) {
-        const d = depthOf(s);
-        if (d > bestDepth) {
-          bestDepth = d;
-          parentId = s.id;
-        }
-      }
-    }
-
-    const id = nextUid('s');
-    const st = {
-      id,
-      kind,
-      x: Math.round(center.x - 60),
-      y: Math.round(center.y - 24)
-    };
-    if (parentId) st.parent = parentId;
-    if (kind === 'state') {
-      st.name = 'New State';
-    } else if (kind === 'composite') {
-      st.name = 'Composite State';
-      st.collapsed = false;
-    }
+    const parentId = compositeAtPoint(center.x, center.y) || null;
+    const st = createStateObject(kind, Math.round(center.x - 60), Math.round(center.y - 24), parentId);
 
     chartData.states.push(st);
     sel.clear();
-    sel.add(id);
+    sel.add(st.id);
     selEdgeId = null;
     if (typeof layoutDiagram === 'function') layoutDiagram(chartData);
     render();
@@ -2064,14 +2141,247 @@
     updateStatus(true);
   }
 
+  function dropStateAt(kind, pt, hostId) {
+    if (isReadOnly()) return;
+    ensureData(chartData);
+    const { w, h } = ghostSize(kind);
+    const x = Math.round(pt.x - w / 2);
+    const y = Math.round(pt.y - h / 2);
+    const st = createStateObject(kind, x, y, hostId || null);
+
+    chartData.states.push(st);
+    sel.clear();
+    sel.add(st.id);
+    selEdgeId = null;
+    if (typeof routeDiagram === 'function') routeDiagram(chartData);
+    render();
+    showSelectionBar();
+    updateStatus(true);
+  }
+
+  let paletteDrag = null; // { kind, btn, startX, startY, pointerId, ghost, w, h, curScale, canvasLeft, canvasTop, onCanvas, hostId, noteTargetId, dropEl }
+
+  function closeDockPop(btn) {
+    const wrap = btn && btn.closest('.dock-pop-wrap');
+    if (!wrap) return;
+    wrap.classList.remove('open');
+    const trig = wrap.querySelector('.dock-pop-trigger');
+    if (trig) trig.setAttribute('aria-expanded', 'false');
+  }
+
+  function canvasPointFromClient(cx, cy) {
+    const curScale = (typeof scale === 'number' && scale > 0) ? scale : 1;
+    if (canvas) {
+      const r = canvas.getBoundingClientRect();
+      return { x: (cx - r.left) / curScale, y: (cy - r.top) / curScale };
+    }
+    return clientToCanvas(cx, cy);
+  }
+
+  function buildPaletteGhost(kind) {
+    const { w, h } = ghostSize(kind);
+    const el = document.createElement('div');
+    if (kind === 'note') {
+      el.className = 'note st-ghost';
+      const textEl = document.createElement('div');
+      textEl.className = 'note-text';
+      textEl.textContent = 'Note';
+      el.appendChild(textEl);
+    } else if (kind === 'composite') {
+      el.className = 'st-node st-composite st-ghost';
+      const tag = document.createElement('div');
+      tag.className = 'frame-tag';
+      const titleEl = document.createElement('span');
+      titleEl.className = 'st-node-title t-label';
+      titleEl.textContent = 'Composite State';
+      tag.appendChild(titleEl);
+      el.appendChild(tag);
+    } else if (kind === 'start') {
+      el.className = 'st-node st-start st-ghost';
+    } else if (kind === 'end') {
+      el.className = 'st-node st-end st-ghost';
+      const core = document.createElement('span');
+      core.className = 'st-end-core';
+      el.appendChild(core);
+    } else if (kind === 'choice') {
+      el.className = 'st-node st-choice st-ghost';
+      const chSvg = svgEl('svg', {
+        class: 'st-choice-svg',
+        width: w,
+        height: h,
+        viewBox: `0 0 ${w} ${h}`,
+        'aria-hidden': 'true'
+      }, el);
+      const hw = w / 2;
+      const hh = h / 2;
+      const pad = 2;
+      svgEl('polygon', {
+        class: 'item-shape st-choice-poly',
+        points: `${hw},${pad} ${w - pad},${hh} ${hw},${h - pad} ${pad},${hh}`
+      }, chSvg);
+    } else if (kind === 'fork' || kind === 'join') {
+      el.className = 'st-node st-bar st-ghost';
+    } else {
+      el.className = 'st-node st-state st-ghost';
+      const titleEl = document.createElement('div');
+      titleEl.className = 'st-node-title t-label';
+      titleEl.textContent = 'New State';
+      el.appendChild(titleEl);
+    }
+    el.style.width = `${w}px`;
+    el.style.height = `${h}px`;
+    document.body.appendChild(el);
+    return { el, w, h };
+  }
+
+  function setPaletteDropEl(pd, nextEl) {
+    if (pd.dropEl && pd.dropEl !== nextEl) {
+      pd.dropEl.classList.remove('st-drop-target');
+    }
+    if (nextEl && pd.dropEl !== nextEl) {
+      nextEl.classList.add('st-drop-target');
+    }
+    pd.dropEl = nextEl || null;
+  }
+
+  function startPaletteDrag(e, kind, btn) {
+    delete btn.dataset.dragged;
+    if (e.button !== 0 || e.isPrimary === false || btn.disabled || isReadOnly() || paletteDrag) return;
+    paletteDrag = {
+      kind,
+      btn,
+      startX: e.clientX,
+      startY: e.clientY,
+      pointerId: e.pointerId,
+      ghost: null,
+      w: 0,
+      h: 0,
+      curScale: 1,
+      canvasLeft: 0,
+      canvasTop: 0,
+      onCanvas: false,
+      hostId: '',
+      noteTargetId: '',
+      dropEl: null
+    };
+    window.addEventListener('pointermove', onPaletteMove);
+    window.addEventListener('pointerup', onPaletteUp);
+    window.addEventListener('pointercancel', cancelPaletteDrag);
+  }
+
+  function onPaletteMove(e) {
+    const pd = paletteDrag;
+    if (!pd || e.pointerId !== pd.pointerId) return;
+    if (!pd.ghost) {
+      if (Math.hypot(e.clientX - pd.startX, e.clientY - pd.startY) <= 5) return;
+      closeDockPop(pd.btn);
+      document.body.classList.add('palette-dragging');
+      const built = buildPaletteGhost(pd.kind);
+      pd.ghost = built.el;
+      pd.w = built.w;
+      pd.h = built.h;
+      pd.curScale = (typeof scale === 'number' && scale > 0) ? scale : 1;
+      const cr = canvas ? canvas.getBoundingClientRect() : null;
+      pd.canvasLeft = cr ? cr.left : (typeof panX === 'number' ? panX : 0);
+      pd.canvasTop = cr ? cr.top : (typeof panY === 'number' ? panY : 0);
+    }
+
+    const under = document.elementFromPoint(e.clientX, e.clientY);
+    const vpEl = typeof viewport !== 'undefined' && viewport ? viewport : document.getElementById('viewport');
+    pd.onCanvas = !!under && (!vpEl || vpEl.contains(under)) && !(under.closest && under.closest('.dock-area'));
+    pd.ghost.classList.toggle('off-target', !pd.onCanvas);
+
+    const tx = e.clientX - (pd.w * pd.curScale) / 2;
+    const ty = e.clientY - (pd.h * pd.curScale) / 2;
+    pd.ghost.style.transform = `translate3d(${tx}px, ${ty}px, 0) scale(${pd.curScale})`;
+
+    if (!pd.onCanvas) {
+      pd.hostId = '';
+      pd.noteTargetId = '';
+      setPaletteDropEl(pd, null);
+      return;
+    }
+
+    if (pd.kind === 'note') {
+      const hitEl = under && under.closest ? under.closest('.st-node[data-node-id]:not(.st-ghost)') : null;
+      pd.hostId = '';
+      pd.noteTargetId = hitEl ? hitEl.dataset.nodeId : '';
+      setPaletteDropEl(pd, hitEl);
+    } else {
+      const cx = (e.clientX - pd.canvasLeft) / pd.curScale;
+      const cy = (e.clientY - pd.canvasTop) / pd.curScale;
+      const hostId = compositeAtPoint(cx, cy);
+      const hostEl = hostId && htmlEl ? htmlEl.querySelector(`.st-node[data-node-id="${CSS.escape(hostId)}"]`) : null;
+      pd.hostId = hostId;
+      pd.noteTargetId = '';
+      setPaletteDropEl(pd, hostEl);
+    }
+  }
+
+  function endPaletteDrag() {
+    window.removeEventListener('pointermove', onPaletteMove);
+    window.removeEventListener('pointerup', onPaletteUp);
+    window.removeEventListener('pointercancel', cancelPaletteDrag);
+    const pd = paletteDrag;
+    paletteDrag = null;
+    if (pd) {
+      if (pd.dropEl) pd.dropEl.classList.remove('st-drop-target');
+      if (pd.ghost) pd.ghost.remove();
+    }
+    document.body.classList.remove('palette-dragging');
+    return pd;
+  }
+
+  function onPaletteUp(e) {
+    if (!paletteDrag || e.pointerId !== paletteDrag.pointerId) return;
+    const pd = endPaletteDrag();
+    const dragged = !!(pd && pd.ghost);
+    if (dragged && pd.btn) {
+      const btn = pd.btn;
+      btn.dataset.dragged = '1';
+      setTimeout(() => { delete btn.dataset.dragged; }, 150);
+    }
+    if (!dragged || !pd.onCanvas) return;
+    const pt = canvasPointFromClient(e.clientX, e.clientY);
+    if (pd.kind === 'note') {
+      if (pd.noteTargetId) {
+        addNoteForState(pd.noteTargetId);
+      } else {
+        addFreeNoteAt({
+          x: Math.round(pt.x - pd.w / 2),
+          y: Math.round(pt.y - pd.h / 2)
+        });
+      }
+    } else {
+      dropStateAt(pd.kind, pt, pd.hostId);
+    }
+  }
+
+  function cancelPaletteDrag() {
+    const pd = endPaletteDrag();
+    if (pd && !pd.ghost && pd.btn) delete pd.btn.dataset.dragged;
+    return !!(pd && pd.ghost);
+  }
+
   if (addPopEl) {
     addPopEl.addEventListener('click', (e) => {
       const item = e.target.closest('[data-add-kind]');
       if (!item) return;
+      if (item.dataset.dragged) {
+        delete item.dataset.dragged;
+        e.preventDefault();
+        e.stopPropagation();
+        return;
+      }
       e.stopPropagation();
       const popWrap = addPopEl.closest('.tb-pop');
       if (popWrap) popWrap.classList.remove('open');
       addStateByKind(item.dataset.addKind);
+    });
+    addPopEl.addEventListener('pointerdown', (e) => {
+      const item = e.target.closest('[data-add-kind]');
+      if (!item) return;
+      startPaletteDrag(e, item.dataset.addKind, item);
     });
   }
 
@@ -2119,6 +2429,11 @@
     });
   }
   if (wtBackBtn) wtBackBtn.addEventListener('click', stepBack);
+  function stepNext() {
+    const opts = wt.active ? wtOptions() : [];
+    if (opts.length === 1) stepTo(opts[0].targetId, opts[0].trans.id);
+  }
+  if (wtNextBtn) wtNextBtn.addEventListener('click', stepNext);
   if (wtResetBtn) wtResetBtn.addEventListener('click', resetWalkthrough);
   if (wtExitBtn) wtExitBtn.addEventListener('click', exitWalkthrough);
 
@@ -2137,6 +2452,12 @@
       e.preventDefault();
       e.stopPropagation();
       stepBack();
+      return;
+    }
+    if ((e.key === 'ArrowRight' || (e.key === 'Enter' && tag !== 'button')) && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      e.preventDefault();
+      e.stopPropagation();
+      stepNext();
       return;
     }
     if ((e.key === 'r' || e.key === 'R') && !e.ctrlKey && !e.metaKey && !e.altKey) {
@@ -2174,7 +2495,9 @@
   }
 
   function cancelInteraction() {
-    if (activeEdit) finishEdit(false);
+    let did = false;
+    if (activeEdit) { finishEdit(false); did = true; }
+    if (cancelPaletteDrag()) did = true;
     if (dragState) {
       if (dragState.type === 'move') {
         for (const item of dragState.items) {
@@ -2193,14 +2516,27 @@
           el.classList.remove('st-target');
         }
       } else if (dragState.type === 'note') {
-        dragState.note.x = dragState.origX;
-        dragState.note.y = dragState.origY;
+        if (dragState.isFree) {
+          if (dragState.origPos) dragState.note.pos = { x: dragState.origPos.x, y: dragState.origPos.y };
+        } else if (dragState.hadXY) {
+          dragState.note.x = dragState.origX;
+          dragState.note.y = dragState.origY;
+        } else {
+          delete dragState.note.x;
+          delete dragState.note.y;
+        }
         render();
       }
       dragState = null;
+      did = true;
     }
-    linkingNoteId = null;
-    clearSelection();
+    if (linkingNoteId) {
+      linkingNoteId = null;
+      showHint('');
+      did = true;
+    }
+    if (!did) clearSelection();
+    return did;
   }
 
   function hasSelection() {

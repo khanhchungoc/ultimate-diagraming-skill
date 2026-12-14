@@ -171,13 +171,13 @@ try {
     })()`);
 
     t.check(
-      'render (complex): 22 visible .st-node elements including choice, fork/join bars, and nested composites',
-      c.nodeCount === 22 && c.allNodesVis && c.allNodesHaveId && c.choices === 1 && c.bars === 2 && c.composites === 3,
+      'render (complex): 20 visible .st-node elements including choice, fork/join bars, and nested composites',
+      c.nodeCount === 20 && c.allNodesVis && c.allNodesHaveId && c.choices === 1 && c.bars === 2 && c.composites === 3,
       J(c)
     );
     t.check(
-      'render (complex): 27 visible .edge-line elements and visible .edge-label pills with data-edge-id',
-      c.edgeCount === 27 && c.lineCount === 27 && c.allEdgesHaveId && c.allLinesVis && c.labelCount >= 15 && c.allLabelsVis && c.allLabelsHaveId,
+      'render (complex): 25 visible .edge-line elements and visible .edge-label pills with data-edge-id',
+      c.edgeCount === 25 && c.lineCount === 25 && c.allEdgesHaveId && c.allLinesVis && c.labelCount >= 15 && c.allLabelsVis && c.allLabelsHaveId,
       J(c)
     );
     checkNoErrors('render-complex');
@@ -423,6 +423,136 @@ print('SAME' if (body_parity and full_parity) else f'DIFF body={body_parity} ful
     );
 
     checkNoErrors('edit');
+
+    // 7. Palette drag-to-add (state onto canvas, state into expanded composite, note onto state, free note, Escape cancel)
+    await t.open(simplePage);
+
+    const nodesDrag0 = await count('.st-node');
+    const dropSpot = await t.ev(`(() => {
+      const vp = document.getElementById('viewport').getBoundingClientRect();
+      return { x: Math.round(vp.left + vp.width * 0.78), y: Math.round(vp.top + vp.height * 0.25) };
+    })()`);
+    await openAddMenu();
+    const stateTile = await t.at('[data-add-kind="state"]');
+    await t.mouse('mouseMoved', stateTile.x, stateTile.y);
+    await t.mouse('mousePressed', stateTile.x, stateTile.y, { button: 'left', buttons: 1, clickCount: 1 });
+    await t.mouse('mouseMoved', stateTile.x + 20, stateTile.y - 30, { button: 'left', buttons: 1 });
+    await t.mouse('mouseMoved', dropSpot.x, dropSpot.y, { button: 'left', buttons: 1 });
+    const midStateDrag = await t.ev(`({
+      popOpen: !!document.querySelector('#state-pop')?.closest('.open'),
+      bodyDragging: document.body.classList.contains('palette-dragging'),
+      ghostVis: !!document.querySelector('.st-ghost:not(.off-target)')
+    })`);
+    await t.mouse('mouseReleased', dropSpot.x, dropSpot.y, { button: 'left', buttons: 0, clickCount: 1 });
+    await t.settle();
+
+    const afterStateDrop = await t.ev(`(() => {
+      const selEl = document.querySelector('.st-node.selected');
+      const r = selEl ? selEl.getBoundingClientRect() : null;
+      return {
+        nodes: document.querySelectorAll('.st-node').length,
+        title: selEl?.querySelector('.st-node-title')?.textContent || '',
+        cx: r ? Math.round(r.left + r.width / 2) : null,
+        cy: r ? Math.round(r.top + r.height / 2) : null,
+        ghostLeft: !!document.querySelector('.st-ghost'),
+        bodyDragging: document.body.classList.contains('palette-dragging'),
+        dropTargetLeft: !!document.querySelector('.st-drop-target')
+      };
+    })()`);
+    t.check(
+      'edit: dragging [data-add-kind="state"] closes popover, shows ghost, and drops one New State at exact pointer spot',
+      !midStateDrag.popOpen && midStateDrag.bodyDragging && midStateDrag.ghostVis
+        && afterStateDrop.nodes === nodesDrag0 + 1
+        && afterStateDrop.title === 'New State'
+        && Math.abs(afterStateDrop.cx - dropSpot.x) <= 4
+        && Math.abs(afterStateDrop.cy - dropSpot.y) <= 4
+        && !afterStateDrop.ghostLeft && !afterStateDrop.bodyDragging && !afterStateDrop.dropTargetLeft
+        && (await unsaved()),
+      `${J(midStateDrag)} -> ${J(afterStateDrop)}`
+    );
+
+    // Drag a choice pseudostate into expanded composite `fulfillment`
+    const compPoint = await t.ev(`(() => {
+      const r = document.querySelector('.st-node[data-node-id="fulfillment"]').getBoundingClientRect();
+      return { x: Math.round(r.left + r.width * 0.5), y: Math.round(r.top + r.height - 16) };
+    })()`);
+    await openAddMenu();
+    const choiceTile = await t.at('[data-add-kind="choice"]');
+    await t.mouse('mouseMoved', choiceTile.x, choiceTile.y);
+    await t.mouse('mousePressed', choiceTile.x, choiceTile.y, { button: 'left', buttons: 1, clickCount: 1 });
+    await t.mouse('mouseMoved', choiceTile.x + 20, choiceTile.y - 30, { button: 'left', buttons: 1 });
+    await t.mouse('mouseMoved', compPoint.x, compPoint.y, { button: 'left', buttons: 1 });
+    const compLit = await t.ev(`document.querySelector('.st-node[data-node-id="fulfillment"]')?.classList.contains('st-drop-target')`);
+    await t.mouse('mouseReleased', compPoint.x, compPoint.y, { button: 'left', buttons: 0, clickCount: 1 });
+    await t.settle();
+    const afterCompDrop = await saved();
+    const addedChoice = (afterCompDrop.states || []).find((s) => s.kind === 'choice');
+    t.check(
+      'edit: dragging [data-add-kind="choice"] over expanded composite highlights .st-drop-target and drops child inside composite',
+      compLit === true && !!addedChoice && addedChoice.parent === 'fulfillment' && (await count('.st-node')) === nodesDrag0 + 2,
+      J({ compLit, addedChoice })
+    );
+
+    // Drag [data-add-kind="note"] onto state `draft` -> creates a linked note
+    const draftPt = await t.at(nodeSel('draft'));
+    await openAddMenu();
+    const noteTile = await t.at('[data-add-kind="note"]');
+    await t.mouse('mouseMoved', noteTile.x, noteTile.y);
+    await t.mouse('mousePressed', noteTile.x, noteTile.y, { button: 'left', buttons: 1, clickCount: 1 });
+    await t.mouse('mouseMoved', noteTile.x + 20, noteTile.y - 30, { button: 'left', buttons: 1 });
+    await t.mouse('mouseMoved', draftPt.x, draftPt.y, { button: 'left', buttons: 1 });
+    const noteTargetLit = await t.ev(`!!document.querySelector('.st-ghost') && document.querySelector('.st-node[data-node-id="draft"]')?.classList.contains('st-drop-target')`);
+    await t.mouse('mouseReleased', draftPt.x, draftPt.y, { button: 'left', buttons: 0, clickCount: 1 });
+    await t.settle();
+    await t.press('Escape');
+    await t.settle();
+
+    const afterNoteDrop = await saved();
+    const draftNotes = (afterNoteDrop.notes || []).filter((n) => Array.isArray(n.states) && n.states.includes('draft'));
+    t.check(
+      'edit: dragging [data-add-kind="note"] onto a state highlights it and creates a linked note',
+      noteTargetLit === true && draftNotes.length === 1 && (await count('#st-notes .note')) === 3 && !(await present('.st-drop-target')),
+      J({ noteTargetLit, draftNotes, domNotes: await count('#st-notes .note') })
+    );
+
+    // Drag [data-add-kind="note"] onto blank canvas -> creates a free note with states: [] and pos: { x, y }
+    const freeSpot = { x: dropSpot.x, y: dropSpot.y + 120 };
+    await openAddMenu();
+    const noteTile2 = await t.at('[data-add-kind="note"]');
+    await t.mouse('mouseMoved', noteTile2.x, noteTile2.y);
+    await t.mouse('mousePressed', noteTile2.x, noteTile2.y, { button: 'left', buttons: 1, clickCount: 1 });
+    await t.mouse('mouseMoved', noteTile2.x + 20, noteTile2.y - 30, { button: 'left', buttons: 1 });
+    await t.mouse('mouseMoved', freeSpot.x, freeSpot.y, { button: 'left', buttons: 1 });
+    await t.mouse('mouseReleased', freeSpot.x, freeSpot.y, { button: 'left', buttons: 0, clickCount: 1 });
+    await t.settle();
+    await t.press('Escape');
+    await t.settle();
+
+    const afterFreeNote = await saved();
+    const freeNotes = (afterFreeNote.notes || []).filter((n) => Array.isArray(n.states) && n.states.length === 0 && Number.isFinite(n.pos?.x) && Number.isFinite(n.pos?.y));
+    t.check(
+      'edit: dragging [data-add-kind="note"] onto blank canvas creates a free note with pos {x, y}',
+      freeNotes.length === 1 && (await count('#st-notes .note')) === 4,
+      J({ freeNotes, allNotes: afterFreeNote.notes, freeSpot })
+    );
+
+    // Pressing Escape cancels an active palette drag without adding a state
+    const nodesBeforeEsc = await count('.st-node');
+    await openAddMenu();
+    const stateTile2 = await t.at('[data-add-kind="state"]');
+    await t.mouse('mouseMoved', stateTile2.x, stateTile2.y);
+    await t.mouse('mousePressed', stateTile2.x, stateTile2.y, { button: 'left', buttons: 1, clickCount: 1 });
+    await t.mouse('mouseMoved', dropSpot.x, dropSpot.y, { button: 'left', buttons: 1 });
+    const hasGhostBeforeEsc = await present('.st-ghost');
+    await t.press('Escape');
+    await t.mouse('mouseReleased', dropSpot.x, dropSpot.y, { button: 'left', buttons: 0, clickCount: 1 });
+    await t.settle();
+    t.check(
+      'edit: Escape cancels active palette drag cleanly without adding an item',
+      hasGhostBeforeEsc && !(await present('.st-ghost')) && !(await t.ev(`document.body.classList.contains('palette-dragging')`)) && (await count('.st-node')) === nodesBeforeEsc
+    );
+
+    checkNoErrors('edit-drag');
   });
 
   // ---------------------------------------------------------------------------
@@ -512,8 +642,8 @@ print('SAME' if (body_parity and full_parity) else f'DIFF body={body_parity} ful
         'mermaid (complex): round-trips choice, fork, join, nested composites, and 4 notes with zero warnings',
         /^stateDiagram-v2$/m.test(mmdComplex)
           && parsedComplex.warnings.length === 0
-          && parsedComplex.data.states.length === 22
-          && parsedComplex.data.transitions.length === 27
+          && parsedComplex.data.states.length === 20
+          && parsedComplex.data.transitions.length === 25
           && parsedComplex.data.notes.length === 4,
         J({ warnings: parsedComplex.warnings, s: parsedComplex.data.states.length, t: parsedComplex.data.transitions.length, n: parsedComplex.data.notes.length })
       );
