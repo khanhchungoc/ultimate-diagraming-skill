@@ -371,6 +371,17 @@ body.st-walkthrough .st-node {
   stroke-width: var(--ring-md);
 }
 
+/* Decision diamond: rings follow the polygon, never the square wrapper box */
+.st-node.st-choice[data-item],
+.st-node.st-choice[data-item]:is(:hover, .is-hover, .selected, .st-target, .st-wt-active, .st-wt-target) {
+  box-shadow: none;
+}
+.st-node.st-choice:is(:hover, .is-hover) .st-choice-poly { stroke: var(--primary); }
+.st-node.st-choice.selected .st-choice-poly {
+  stroke: var(--primary);
+  stroke-width: var(--select-ring-w);
+}
+
 /* Color key placement */
 .st-key {
   position: absolute;
@@ -407,6 +418,58 @@ body.st-walkthrough .note-badge {
 }
 body.st-walkthrough #actionbar-layer {
   display: none !important;
+}
+
+/* Palette drag-to-add */
+#state-pop .btn-shape,
+.dock-pop [data-add-kind] {
+  cursor: grab;
+  touch-action: none;
+}
+.st-ghost {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 1000;
+  pointer-events: none;
+  transform-origin: 0 0;
+  opacity: 0.92;
+  transition: opacity var(--dur-micro) var(--curve-out);
+}
+.st-state.st-ghost,
+.st-composite.st-ghost {
+  box-shadow: inset 0 0 0 var(--ring-w, var(--ring-thin)) var(--ring), var(--shadow-xl);
+}
+.st-end.st-ghost {
+  box-shadow: inset 0 0 0 var(--ring-w, var(--ring-md)) var(--ring), var(--shadow-xl);
+}
+.st-start.st-ghost,
+.st-bar.st-ghost {
+  box-shadow: var(--shadow-xl);
+}
+.note.st-ghost {
+  padding: var(--space-4) var(--space-8) var(--space-8) var(--space-8);
+  box-shadow: var(--shadow-xl);
+}
+.st-ghost.off-target {
+  opacity: 0.45;
+}
+.st-node.st-drop-target {
+  --ring: var(--primary);
+  --ring-w: var(--ring-md);
+  box-shadow: inset 0 0 0 var(--ring-md) var(--primary), var(--shadow-ring);
+}
+.st-composite:not(.is-collapsed).st-drop-target {
+  background: color-mix(in srgb, var(--primary) 8%, transparent);
+}
+.st-node.st-choice.st-drop-target .st-choice-poly {
+  stroke: var(--primary);
+  stroke-width: var(--ring-md);
+}
+body.palette-dragging,
+body.palette-dragging * {
+  cursor: grabbing !important;
+  user-select: none;
 }
 
 /* Display option radio group (Direction: LR / TB) */
@@ -520,3 +583,6 @@ body.exporting .st-wt-bar {
     transition: stroke var(--dur-micro) var(--curve-out), stroke-width var(--dur-micro) var(--curve-out), fill var(--dur-base) var(--curve-inout);
   }
 }
+
+.st-wt-tip { color: var(--text-main); white-space: nowrap; margin-left: var(--space-8); }
+.st-wt-actions .btn-primary:disabled { color: var(--text-main); }

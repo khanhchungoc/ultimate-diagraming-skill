@@ -49,22 +49,12 @@
       "collapsed": false
     },
     {
-      "id": "proc_start",
-      "kind": "start",
-      "parent": "processing"
-    },
-    {
       "id": "payment_phase",
       "kind": "composite",
       "name": "Payment Capture",
       "color": "2",
       "parent": "processing",
       "collapsed": false
-    },
-    {
-      "id": "pay_start",
-      "kind": "start",
-      "parent": "payment_phase"
     },
     {
       "id": "authorizing",
@@ -198,7 +188,7 @@
     {
       "id": "t3",
       "from": "risk_check",
-      "to": "processing",
+      "to": "authorizing",
       "label": "[low risk]"
     },
     {
@@ -216,7 +206,7 @@
     {
       "id": "t6",
       "from": "manual_review",
-      "to": "processing",
+      "to": "authorizing",
       "label": "approve"
     },
     {
@@ -224,16 +214,6 @@
       "from": "manual_review",
       "to": "declined",
       "label": "reject"
-    },
-    {
-      "id": "t8",
-      "from": "proc_start",
-      "to": "payment_phase"
-    },
-    {
-      "id": "t9",
-      "from": "pay_start",
-      "to": "authorizing"
     },
     {
       "id": "t10",

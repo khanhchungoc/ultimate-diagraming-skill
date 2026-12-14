@@ -1451,7 +1451,8 @@ function stRouteAll(m) {
     const rev = list.filter((vt) => vt.fromId === hi);
     const stackedVertPair = !isTB && Math.abs(dx) <= Math.max(A0.w, B0.w) * 0.45 && Math.abs(dy) > Math.max(A0.h, B0.h) * 0.55;
     const stackedHorizPair = isTB && Math.abs(dy) <= Math.max(A0.h, B0.h) * 0.45 && Math.abs(dx) > Math.max(A0.w, B0.w) * 0.55;
-    const bidiBow = (stackedVertPair || stackedHorizPair) ? 30 : ST.BIDI_BOW;
+    // A stacked pair keeps its two ports well apart on each node, so the curves need only a slight bow.
+    const bidiBow = (stackedVertPair || stackedHorizPair) ? 8 : ST.BIDI_BOW;
     if (fwd.length && rev.length) {
       fwd.forEach((vt, k) => {
         vt.bowDir = [nx, ny];
@@ -1491,7 +1492,9 @@ function stRouteAll(m) {
         else if (selfSideOf(B.id) === 3) sb = dx <= 20 ? 0 : 1;
         else if (!stackedVert && B.x > A.x + A.w + 24) sb = 1;
         else if (!stackedVert && B.x + B.w < A.x - 24 && dx < -260) sb = 0;
-        return [sa, sb];
+        // Far down-left: leave the left side, not the bottom, so the line does not drop through nodes below.
+        const farLeft = sb === 0 && A.kind !== 'fork';
+        return [farLeft ? 1 : sa, sb];
       }
       if (dy < -vertSep) {
         // Lower -> Upper (clockwise return or sweep to end)
@@ -1503,6 +1506,7 @@ function stRouteAll(m) {
         let sb = 2;
         if (B.kind === 'join') sb = 1;
         else if (B.kind === 'end' && dx > 20) sb = 2;
+        else if (!stackedVert && B.x > A.x + A.w + 24) sb = 1;
         return [sa, sb];
       }
       return dx >= 0 ? [0, 1] : [1, 0];
@@ -1551,6 +1555,12 @@ function stRouteAll(m) {
       ? (Math.abs(A.cx - B.cx) <= Math.max(A.w, B.w) * 0.55 || (Math.abs(A.cx - B.cx) <= Math.max(A.w, B.w) * 1.1 && Math.abs(B.cy - A.cy) > Math.abs(B.cx - A.cx) * 1.6))
       : (Math.abs(A.cy - B.cy) <= Math.max(A.h, B.h) * 0.55 || (Math.abs(A.cy - B.cy) <= Math.max(A.h, B.h) * 1.1 && Math.abs(B.cx - A.cx) > Math.abs(B.cy - A.cy) * 1.6));
   });
+
+  const isStackedBidi = (vt) => {
+    if (!vt.bowOffset) return false;
+    return (!isTB && ((vt.sa === 2 && vt.sb === 3) || (vt.sa === 3 && vt.sb === 2))) ||
+           (isTB && ((vt.sa === 0 && vt.sb === 1) || (vt.sa === 1 && vt.sb === 0)));
+  };
 
   const assignSlots = () => {
     const slots = new Map();
@@ -1655,7 +1665,8 @@ function stRouteAll(m) {
       });
       const sz = list.length;
       const span = horiz ? b.h : b.w;
-      const spacing = canSpread && sz > 1 ? Math.min(ST.PORT_GAP, Math.max(4, (span - 2 * ST.PORT_MARGIN) / (sz - 1))) : (sz > 1 ? 4 : 0);
+      const wideGap = list.some((it) => isStackedBidi(it.vt)) ? 2.5 * ST.PORT_GAP : ST.PORT_GAP;
+      const spacing = canSpread && sz > 1 ? Math.min(wideGap, Math.max(4, (span - 2 * ST.PORT_MARGIN) / (sz - 1))) : (sz > 1 ? 4 : 0);
       list.forEach((item, q) => {
         const off = (q - (sz - 1) / 2) * spacing;
         const pt = sidePt(b, side, off);
@@ -1708,12 +1719,6 @@ function stRouteAll(m) {
     return hits;
   };
 
-  const isStackedBidi = (vt) => {
-    if (!vt.bowOffset) return false;
-    return (!isTB && ((vt.sa === 2 && vt.sb === 3) || (vt.sa === 3 && vt.sb === 2))) ||
-           (isTB && ((vt.sa === 0 && vt.sb === 1) || (vt.sa === 1 && vt.sb === 0)));
-  };
-
   const defaultK = (vt) => {
     const dist = Math.hypot(vt.p3[0] - vt.p0[0], vt.p3[1] - vt.p0[1]);
     const minK = Math.min(48, dist * 0.38);
@@ -1737,6 +1742,11 @@ function stRouteAll(m) {
       const arch = Math.min(165, Math.max(36, dist * 0.14));
       const kArch = Math.max(minK, arch);
       return [kArch, kArch];
+    }
+    // A steep S-curve between facing sides keeps short handles, so it turns down at once and stays off nearby lines.
+    if ((vt.sa < 2) === (vt.sb < 2) && vt.sa !== vt.sb && (vt.sa < 2) &&
+        Math.abs(vt.p3[1] - vt.p0[1]) > 2.5 * Math.abs(vt.p3[0] - vt.p0[0])) {
+      return [minK, minK];
     }
     if (dist > 280) {
       const kLong = stClamp(dist * 0.40, minK, Math.max(ST.CTRL_MAX, dist * 0.45));
@@ -2054,10 +2064,7 @@ function stRouteAll(m) {
 
     const uList = [0.5, 0.42, 0.58, 0.34, 0.66, 0.26, 0.74];
     // For bowed edges, prefer placing label slightly outside the curve apex first.
-    const bowSign = vt.bowOffset ? Math.sign(vt.bowOffset) : 0;
-    const oList = bowSign !== 0
-      ? [0, bowSign * 14, bowSign * 26, -bowSign * 14, bowSign * 38, -bowSign * 26, 50, -50]
-      : [0, -14, 14, -26, 26, -38, 38, -52, 52];
+    const bowRaw = vt.bowOffset ? Math.sign(vt.bowOffset) : 0;
 
     for (let ui = 0; ui < uList.length; ui++) {
       const u = uList[ui];
@@ -2067,6 +2074,12 @@ function stRouteAll(m) {
       const tx = p1[0] - p0[0], ty = p1[1] - p0[1];
       const tl = Math.hypot(tx, ty) || 1;
       const nrm = [-ty / tl, tx / tl];
+      // The bow side is fixed in space, so the outward sign flips with the travel direction.
+      const bowSign = bowRaw !== 0 ? (Math.sign(vt.bowDir[0] * nrm[0] + vt.bowDir[1] * nrm[1]) || 1) * bowRaw : 0;
+      const clear = bowSign * (Math.abs(nrm[0]) * lm.w / 2 + Math.abs(nrm[1]) * lm.h / 2 + 6);
+      const oList = bowSign !== 0
+        ? [clear, 0, bowSign * 14, bowSign * 26, -bowSign * 14, bowSign * 38, -bowSign * 26, 50, -50]
+        : [0, -14, 14, -26, 26, -38, 38, -52, 52];
 
       for (let oi = 0; oi < oList.length; oi++) {
         const o = oList[oi];
@@ -2077,7 +2090,8 @@ function stRouteAll(m) {
           h: lm.h,
           lines: lm.lines
         };
-        let s = Math.abs(o) * 0.1 + Math.abs(u - 0.5) * 20;
+        // A bowed edge tries its candidates in list order (outward first), so the offset itself costs nothing.
+        let s = (bowSign !== 0 ? 0 : Math.abs(o) * 0.1) + Math.abs(u - 0.5) * 20;
         if (labelObstacles.some((ob) => stOverlapsRect(box, ob, 4))) s += 2000;
         if (placedLabels.some((pl) => pl !== skipEntry && stOverlapsRect(box, pl.box, 4))) s += 1000;
         if (!best || s < best.s) best = { box, s };
