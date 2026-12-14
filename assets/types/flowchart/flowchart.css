@@ -1091,7 +1091,7 @@
     .spec-body[data-spec-view="all"] .spec-card .spec-editor-host,
     .spec-body[data-spec-view="all"] .spec-card .spec-empty,
     .spec-body[data-spec-view="all"] .spec-card .spec-empty-inline {
-      margin: 0 var(--space-12) var(--space-12);
+      margin: var(--space-12);
     }
 
     .spec-card-head {
