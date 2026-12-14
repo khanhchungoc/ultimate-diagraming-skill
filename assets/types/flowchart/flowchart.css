@@ -1109,13 +1109,24 @@
       background: transparent;
       transition: background-color var(--dur-micro) var(--curve-out);
     }
+    /* All steps: header and body join into one card; the active card tints its header and outlines the whole card in the same mild accent */
     .spec-body[data-spec-view="all"] .spec-card {
-      padding: var(--space-12);
+      --head-bg: var(--card-bg);
+      gap: 0;
+      padding: 0;
+      border: 1px solid transparent;
       border-radius: var(--radius-lg);
       background: var(--card-bg);
+      overflow: clip;                      /* rounds the corners without becoming a scroll parent (keeps the sticky header) */
     }
     .spec-body[data-spec-view="all"] .spec-card.is-active {
-      --card-bg: var(--primary-wash);
+      --head-bg: color-mix(in srgb, var(--primary) 10%, var(--card-bg));
+      border-color: color-mix(in srgb, var(--primary) 35%, transparent);
+    }
+    .spec-body[data-spec-view="all"] .spec-card .spec-editor-host,
+    .spec-body[data-spec-view="all"] .spec-card .spec-empty,
+    .spec-body[data-spec-view="all"] .spec-card .spec-empty-inline {
+      margin: 0 var(--space-12) var(--space-12);
     }
 
     .spec-card-head {
@@ -1128,7 +1139,7 @@
       gap: var(--space-8);
       min-width: 0;
       border-radius: var(--radius-md);
-      background: var(--card-bg);
+      background: var(--head-bg, var(--card-bg));
     }
     .spec-body[data-spec-view="step"] .spec-card-head {
       top: calc(-1 * var(--space-16));
@@ -1138,8 +1149,8 @@
     .spec-body[data-spec-view="all"] .spec-card-head {
       top: calc(-1 * var(--space-12));
       gap: var(--space-4);
-      padding: var(--space-8);
-      margin-inline: calc(-1 * var(--space-8));
+      padding: var(--space-8) var(--space-12);
+      border-radius: 0;
     }
     .spec-collapse-btn {
       margin-left: calc(-1 * var(--space-4));
