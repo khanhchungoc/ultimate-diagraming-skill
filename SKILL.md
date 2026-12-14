@@ -116,12 +116,14 @@ Only when the user wants to set, edit, or reset a brand theme (from a website UR
 
 ## Writing Style (ASD-STE100)
 
-Apply core ASD-STE100 rules to all written text across every diagram type: diagram labels, flowchart specs (`%% @spec`), notes, final reports, and skill or reference `.md` files. Do not enforce the official 900-word dictionary.
+Use ASD-STE100 as a general writing guideline for all text across every diagram type: diagram labels, flowchart specs (`%% @spec`), notes, final reports, and skill or reference `.md` files. Treat this as a loose style guide for clear, plain technical writing rather than a rigid checklist, and do not enforce the official 900-word dictionary.
 
-- **Short, direct sentences:** Limit procedural sentences to 20 words and descriptive sentences to 25 words. Put one idea or instruction in each sentence. Use vertical lists for sequences or multi-part rules.
-- **Active voice and simple verbs:** Use active voice and simple tenses (present, past, future, imperative, and infinitive). Use imperative verbs for actions. Replace nominalized verbs (`perform validation` becomes `validate`) and omit filler words (`just`, `really`, `basically`, `actually`, `simply`).
-- **Conditions before commands:** State the condition before the action (`If the order exceeds $5,000, require manager approval`, not `Require manager approval if...`).
-- **Clear grammar and consistent terms:** Keep subjects, verbs, and articles in full prose. Do not use semicolons or Latin abbreviations (`e.g.`, `i.e.`, `etc.`). Limit noun clusters to 3 words, and use the same term for the same concept throughout.
+Key principles (not exhaustive):
+
+- **Short, direct sentences:** Prefer short sentences (roughly 20 words for procedures and 25 words for descriptions) with one idea per sentence. Use vertical lists for sequences or multi-part rules.
+- **Active voice and simple verbs:** Prefer active voice, simple tenses, and plain verbs (`validate` instead of `perform validation`). Omit filler words (`just`, `really`, `basically`, `actually`, `simply`).
+- **Conditions before commands:** State the condition before the action (`If the order exceeds $5,000, require manager approval`).
+- **Clear grammar and consistent terms:** Avoid semicolons, Latin abbreviations (`e.g.`, `i.e.`, `etc.`), and long noun clusters. Use the same term for the same concept throughout.
 - **Safety and risk callouts:** Start risk notes with `WARNING:` or `CAUTION:`, state the condition first, then state the risk.
 - **Preserve exact identifiers:** Never alter code, commands, file paths, API names, numbers, units, negations (`not`, `never`, `no`, `only`, `except`), or the user's language.
 
