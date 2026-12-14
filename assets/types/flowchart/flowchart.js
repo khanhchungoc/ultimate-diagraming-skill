@@ -3388,7 +3388,6 @@
       const specSplitter = document.getElementById('spec-splitter');
       const specTabStep = document.getElementById('spec-tab-step');
       const specTabAll = document.getElementById('spec-tab-all');
-      const specCopyMdBtn = document.getElementById('spec-copy-md');
       const specCloseBtn = document.getElementById('spec-close');
       const specBody = document.getElementById('spec-body');
       const SPEC_MIN_W = 340;
@@ -3559,7 +3558,7 @@
         const vp = viewport.getBoundingClientRect();
         const r = el.getBoundingClientRect();
         const sidebarW = (specOpen && specSidebar && !specSidebar.hidden && window.innerWidth > 720)
-          ? (specWidthPx + 16) : 0;
+          ? (specWidthPx + 20) : 0;
         const targetCx = vp.left + (vp.width - sidebarW) / 2;
         const targetCy = vp.top + vp.height / 2;
         const dx = targetCx - (r.left + r.width / 2);
@@ -3916,54 +3915,14 @@
         setSpecOpen(true, { focusKey: focusEditor && !isPresenting() ? nodeId : null });
       }
 
-      function buildFlowMarkdown() {
-        const cur = curTab();
-        const title = cur === PARENT
-          ? (chartData.title || 'Flowchart specification')
-          : ((chartData.tabNames && chartData.tabNames[cur]) || cur);
-        const parts = [`# ${title}`];
-        const ov = specTextOf('_overview');
-        if (ov) parts.push(ov);
-        orderedFlowNodes().forEach(n => {
-          const md = specTextOf(n.id);
-          if (md) parts.push(`## ${n.label || n.id}\n\n${md}`);
-        });
-        return parts.join('\n\n');
-      }
-
-      async function copySpecMarkdown() {
-        flushSpecDirty();
-        const step = specView === 'step' ? activeSpecStep() : null;
-        const md = step
-          ? (specTextOf(step.id) || `## ${step.label || 'Untitled step'}`)
-          : buildFlowMarkdown();
-        try {
-          if (navigator.clipboard && navigator.clipboard.writeText) {
-            await navigator.clipboard.writeText(md);
-          } else {
-            const ta = document.createElement('textarea');
-            ta.value = md;
-            ta.style.cssText = 'position:fixed;left:-9999px;opacity:0';
-            document.body.appendChild(ta);
-            ta.select();
-            document.execCommand('copy');
-            ta.remove();
-          }
-          ui.toast('Copied Markdown');
-        } catch (_) {
-          ui.toast('Copy failed');
-        }
-      }
-
       if (btnSpec) btnSpec.addEventListener('click', () => setSpecOpen(!specOpen));
       if (specCloseBtn) specCloseBtn.addEventListener('click', () => setSpecOpen(false));
       if (specTabStep) specTabStep.addEventListener('click', () => setSpecView('step'));
       if (specTabAll) specTabAll.addEventListener('click', () => setSpecView('all'));
-      if (specCopyMdBtn) specCopyMdBtn.addEventListener('click', copySpecMarkdown);
 
       if (specSplitter && specSidebar) {
         const applySpecWidth = (w) => {
-          const maxW = Math.min(SPEC_MAX_W, Math.max(SPEC_MIN_W, window.innerWidth - 32));
+          const maxW = Math.min(SPEC_MAX_W, Math.max(SPEC_MIN_W, window.innerWidth - 40));
           specWidthPx = Math.round(Math.max(SPEC_MIN_W, Math.min(maxW, w)));
           specSidebar.style.setProperty('--spec-sidebar-w', `${specWidthPx}px`);
           specSplitter.setAttribute('aria-valuenow', String(specWidthPx));

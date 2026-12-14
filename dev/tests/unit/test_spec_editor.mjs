@@ -119,6 +119,10 @@ function createMockNode(tagName, attrs = {}, children = [], text = null) {
       if (k === 'class') this.className = String(v);
       if (k === 'type') this.type = String(v);
     },
+    removeAttribute(k) {
+      delete this.attributes[k];
+      if (k === 'class') this.className = '';
+    },
     hasAttribute(k) {
       return Object.prototype.hasOwnProperty.call(this.attributes, k);
     },
@@ -523,15 +527,20 @@ test('htmlToMarkdown round-trips rich document blocks and strips table edit chro
 
   const html = Editor.renderMarkdown(md);
   const root = parseHtmlRoot(html);
-  // Inject table wrapper + chrome bar as mount() does
+  // Inject table wrapper + new table chrome as mount() does
   const tableEl = root.querySelector('table');
   const wrap = createMockNode('div', { class: 'spec-ed-table-wrap' });
-  const bar = createMockNode('div', { class: 'spec-ed-table-bar', 'data-ed-chrome': '1' }, [
-    createMockNode('button', {}, [], '+ Row')
+  const scroll = createMockNode('div', { class: 'spec-ed-table-scroll' });
+  const insertLine = createMockNode('div', { class: 'spec-tbl-insert-line', 'data-ed-chrome': '1' });
+  const insertBtn = createMockNode('button', { class: 'spec-tbl-insert-btn', 'data-ed-chrome': '1' }, [], '+');
+  const rowHandle = createMockNode('button', { class: 'spec-tbl-row-grip', 'data-ed-chrome': '1' }, [], '...');
+  const colHandle = createMockNode('button', { class: 'spec-tbl-col-grip', 'data-ed-chrome': '1' }, [], '...');
+  const menu = createMockNode('div', { class: 'spec-tbl-menu', 'data-ed-chrome': '1' }, [
+    createMockNode('button', { class: 'spec-tbl-menu-item' }, [], 'Insert row above')
   ]);
   root.replaceChild(wrap, tableEl);
-  wrap.appendChild(tableEl);
-  wrap.appendChild(bar);
+  scroll.appendChild(tableEl);
+  wrap.append(scroll, insertLine, insertBtn, rowHandle, colHandle, menu);
 
   const out = Editor.htmlToMarkdown(root);
   assert.equal(out, md);
@@ -539,17 +548,50 @@ test('htmlToMarkdown round-trips rich document blocks and strips table edit chro
 
 /* --- 4. Interactive mount() Lifecycle, Checklists, and Table Controls --- */
 
-test('mount() lifecycle, table row/col mutations, and readOnly/checkbox behavior', () => {
+function createMockDocument() {
+  const docListeners = new Map();
+  const doc = {
+    activeElement: null,
+    createElement(tag) {
+      const el = createMockNode(tag);
+      el.focus = () => {
+        doc.activeElement = el;
+      };
+      return el;
+    },
+    addEventListener(type, fn, capture) {
+      const key = `${type}:${Boolean(capture)}`;
+      if (!docListeners.has(key)) docListeners.set(key, new Set());
+      docListeners.get(key).add(fn);
+    },
+    removeEventListener(type, fn, capture) {
+      const key = `${type}:${Boolean(capture)}`;
+      if (docListeners.has(key)) docListeners.get(key).delete(fn);
+    },
+    dispatchEvent(evt, capture = false) {
+      const key = `${evt.type}:${Boolean(capture)}`;
+      const set = docListeners.get(key);
+      if (set) {
+        for (const fn of Array.from(set)) fn(evt);
+      }
+    },
+    listenerCount(type, capture = false) {
+      const key = `${type}:${Boolean(capture)}`;
+      return docListeners.has(key) ? docListeners.get(key).size : 0;
+    }
+  };
+  return doc;
+}
+
+test('mount() lifecycle, Spec Browser table CRUD, hover rail, menus, and readOnly/checkbox behavior', () => {
   const prevDoc = editorCtx.document;
   const prevWin = editorCtx.window;
 
-  editorCtx.document = {
-    createElement(tag) {
-      return createMockNode(tag);
-    }
-  };
+  const mockDoc = createMockDocument();
+  editorCtx.document = mockDoc;
   editorCtx.window = {
     ...prevWin,
+    innerHeight: 800,
     getSelection() {
       return null;
     }
@@ -568,44 +610,182 @@ test('mount() lifecycle, table row/col mutations, and readOnly/checkbox behavior
     });
 
     assert.equal(inst.getMarkdown(), md);
+    assert.equal(container.querySelector('.spec-ed-table-bar'), null, 'old bottom table bar must be removed');
 
+    const rootEd = container.querySelector('.spec-ed');
     const surface = container.querySelector('.spec-ed-surface');
-    const addRowBtn = container.querySelector('[data-tbl-act="add-row"]');
-    const addColBtn = container.querySelector('[data-tbl-act="add-col"]');
-    const delRowBtn = container.querySelector('[data-tbl-act="del-row"]');
-    const delColBtn = container.querySelector('[data-tbl-act="del-col"]');
+    const wrap = container.querySelector('.spec-ed-table-wrap');
+    const scroll = wrap.querySelector('.spec-ed-table-scroll');
+    const insertBtn = wrap.querySelector('.spec-tbl-insert-btn');
+    const insertLine = wrap.querySelector('.spec-tbl-insert-line');
+    const rowHandle = wrap.querySelector('.spec-tbl-row-grip');
+    const colHandle = wrap.querySelector('.spec-tbl-col-grip');
+    const tblMenu = wrap.querySelector('.spec-tbl-menu');
 
-    // Add Row
-    addRowBtn.dispatchEvent({ type: 'click', bubbles: true, target: addRowBtn, preventDefault() {} });
+    assert.ok(insertBtn && insertLine && rowHandle && colHandle && tblMenu);
+    assert.equal(insertBtn.hidden, true);
+    assert.equal(insertLine.hidden, true);
+    assert.equal(rowHandle.hidden, true);
+    assert.equal(colHandle.hidden, true);
+    assert.equal(tblMenu.hidden, true);
+    assert.equal(rowHandle.getAttribute('aria-label'), 'Row actions');
+    assert.equal(colHandle.getAttribute('aria-label'), 'Column actions');
+
+    // Mock bounding rects on table elements to test hover insert rail & handles
+    const setRect = (el, r) => {
+      el.getBoundingClientRect = () => ({ ...r, width: r.right - r.left, height: r.bottom - r.top });
+    };
+    const wireTableRects = () => {
+      const tableEl = wrap.querySelector('table');
+      const ths = tableEl.querySelectorAll('thead th');
+      const trs = tableEl.querySelectorAll('tbody tr');
+      const headTr = tableEl.querySelector('thead tr');
+      const bodyBottom = 60 + trs.length * 30;
+      setRect(wrap, { left: 0, top: 0, right: 320, bottom: bodyBottom + 10 });
+      setRect(scroll, { left: 24, top: 16, right: 300, bottom: bodyBottom });
+      setRect(tableEl, { left: 24, top: 16, right: 300, bottom: bodyBottom });
+      setRect(headTr, { left: 24, top: 16, right: 300, bottom: 48 });
+      const colW = (300 - 24) / Math.max(1, ths.length);
+      ths.forEach((th, idx) => setRect(th, { left: 24 + idx * colW, top: 16, right: 24 + (idx + 1) * colW, bottom: 48 }));
+      trs.forEach((tr, idx) => setRect(tr, { left: 24, top: 48 + idx * 30, right: 300, bottom: 48 + (idx + 1) * 30 }));
+    };
+    wireTableRects();
+
+    // Hover near bottom boundary on left edge -> shows row insert + at index 1
+    wrap.dispatchEvent({ type: 'mousemove', bubbles: true, target: wrap, clientX: 20, clientY: 78 });
+    assert.equal(insertBtn.hidden, false);
+    assert.equal(insertLine.hidden, false);
+    assert.equal(insertBtn.getAttribute('data-tbl-insert'), 'row');
+    assert.equal(insertBtn.getAttribute('data-tbl-index'), '1');
+    assert.equal(insertLine.getAttribute('data-axis'), 'row');
+
+    // Click + to insert row at index 1 and focus its first cell
+    insertBtn.dispatchEvent({ type: 'click', bubbles: true, target: insertBtn, preventDefault() {} });
     assert.equal(surface.querySelectorAll('tbody tr').length, 2);
+    assert.equal(mockDoc.activeElement?.tagName, 'TD');
     assert.equal(commits.length, 1);
 
-    // Add Col
-    addColBtn.dispatchEvent({ type: 'click', bubbles: true, target: addColBtn, preventDefault() {} });
+    // Hover near column boundary 1 along top edge -> shows col insert + and vertical guide line
+    wireTableRects();
+    wrap.dispatchEvent({ type: 'mousemove', bubbles: true, target: wrap, clientX: 162, clientY: 16 });
+    assert.equal(insertBtn.hidden, false);
+    assert.equal(insertBtn.getAttribute('data-tbl-insert'), 'col');
+    assert.equal(insertBtn.getAttribute('data-tbl-index'), '1');
+    assert.equal(insertLine.getAttribute('data-axis'), 'col');
+
+    // Click + to insert column at index 1 and focus its header cell
+    insertBtn.dispatchEvent({ type: 'click', bubbles: true, target: insertBtn, preventDefault() {} });
     assert.equal(surface.querySelectorAll('thead th').length, 3);
+    assert.equal(surface.querySelectorAll('thead th')[1].textContent, 'Column 3');
+    assert.equal(mockDoc.activeElement?.tagName, 'TH');
     assert.equal(commits.length, 2);
 
-    // Prevent deleting header row (activeRowIdx === 0)
-    const firstTh = surface.querySelector('thead th');
-    firstTh.dispatchEvent({ type: 'focusin', bubbles: true, target: firstTh });
-    delRowBtn.dispatchEvent({ type: 'click', bubbles: true, target: delRowBtn, preventDefault() {} });
-    assert.equal(surface.querySelectorAll('thead tr').length, 1);
-    assert.equal(surface.querySelectorAll('tbody tr').length, 2);
-
-    // Delete active body row
+    // Focusing a body cell shows the row handle; clicking it opens row menu and hides + insert rail
     const firstTd = surface.querySelector('tbody td');
     firstTd.dispatchEvent({ type: 'focusin', bubbles: true, target: firstTd });
-    delRowBtn.dispatchEvent({ type: 'click', bubbles: true, target: delRowBtn, preventDefault() {} });
-    assert.equal(surface.querySelectorAll('tbody tr').length, 1);
+    assert.equal(rowHandle.hidden, false);
+    insertBtn.hidden = false;
+    insertLine.hidden = false;
+    rowHandle.dispatchEvent({ type: 'click', bubbles: true, target: rowHandle, preventDefault() {} });
+    assert.equal(tblMenu.hidden, false);
+    assert.equal(insertBtn.hidden, true, 'insert + must hide while menu is open');
+    assert.equal(insertLine.hidden, true, 'insert guide must hide while menu is open');
+    assert.equal(rowHandle.getAttribute('aria-expanded'), 'true');
+    const rowMenuActs = tblMenu.querySelectorAll('.spec-tbl-menu-item').map((b) => b.getAttribute('data-tbl-menu-act'));
+    assert.deepEqual(rowMenuActs, ['row-insert-above', 'row-insert-below', 'row-dup', 'row-del']);
 
-    // Delete columns down to 1, then ensure last column cannot be deleted
-    delColBtn.dispatchEvent({ type: 'click', bubbles: true, target: delColBtn, preventDefault() {} });
-    assert.equal(surface.querySelectorAll('thead th').length, 2);
-    delColBtn.dispatchEvent({ type: 'click', bubbles: true, target: delColBtn, preventDefault() {} });
-    assert.equal(surface.querySelectorAll('thead th').length, 1);
-    assert.equal(delColBtn.disabled, true);
-    delColBtn.dispatchEvent({ type: 'click', bubbles: true, target: delColBtn, preventDefault() {} });
-    assert.equal(surface.querySelectorAll('thead th').length, 1);
+    // Escape closes menu and restores focus to row handle
+    let escStopped = false;
+    mockDoc.dispatchEvent({
+      type: 'keydown',
+      key: 'Escape',
+      preventDefault() {},
+      stopPropagation() { escStopped = true; }
+    }, true);
+    assert.equal(escStopped, true);
+    assert.equal(tblMenu.hidden, true);
+    assert.equal(mockDoc.activeElement, rowHandle);
+
+    // Reopen row menu and execute Duplicate row, Insert row above, Insert row below, Delete row
+    rowHandle.dispatchEvent({ type: 'click', bubbles: true, target: rowHandle, preventDefault() {} });
+    const dupRowBtn = tblMenu.querySelector('[data-tbl-menu-act="row-dup"]');
+    dupRowBtn.dispatchEvent({ type: 'click', bubbles: true, target: dupRowBtn, preventDefault() {} });
+    assert.equal(surface.querySelectorAll('tbody tr').length, 3);
+    assert.equal(tblMenu.hidden, true);
+
+    rowHandle.dispatchEvent({ type: 'click', bubbles: true, target: rowHandle, preventDefault() {} });
+    const insAboveBtn = tblMenu.querySelector('[data-tbl-menu-act="row-insert-above"]');
+    insAboveBtn.dispatchEvent({ type: 'click', bubbles: true, target: insAboveBtn, preventDefault() {} });
+    assert.equal(surface.querySelectorAll('tbody tr').length, 4);
+
+    rowHandle.dispatchEvent({ type: 'click', bubbles: true, target: rowHandle, preventDefault() {} });
+    const insBelowBtn = tblMenu.querySelector('[data-tbl-menu-act="row-insert-below"]');
+    insBelowBtn.dispatchEvent({ type: 'click', bubbles: true, target: insBelowBtn, preventDefault() {} });
+    assert.equal(surface.querySelectorAll('tbody tr').length, 5);
+
+    // Delete rows down to 1, then verify Delete row is disabled on the last remaining body row
+    while (surface.querySelectorAll('tbody tr').length > 1) {
+      const td = surface.querySelector('tbody td');
+      td.dispatchEvent({ type: 'focusin', bubbles: true, target: td });
+      rowHandle.dispatchEvent({ type: 'click', bubbles: true, target: rowHandle, preventDefault() {} });
+      const delRowItem = tblMenu.querySelector('[data-tbl-menu-act="row-del"]');
+      assert.equal(delRowItem.disabled, false);
+      delRowItem.dispatchEvent({ type: 'click', bubbles: true, target: delRowItem, preventDefault() {} });
+    }
+    const lastTd = surface.querySelector('tbody td');
+    lastTd.dispatchEvent({ type: 'focusin', bubbles: true, target: lastTd });
+    rowHandle.dispatchEvent({ type: 'click', bubbles: true, target: rowHandle, preventDefault() {} });
+    assert.equal(tblMenu.querySelector('[data-tbl-menu-act="row-del"]').disabled, true);
+
+    // Outside click closes menu
+    mockDoc.dispatchEvent({ type: 'mousedown', target: surface }, false);
+    assert.equal(tblMenu.hidden, true);
+
+    // Focusing a <th> shows column handle; clicking it opens column menu
+    const firstTh = surface.querySelector('thead th');
+    firstTh.dispatchEvent({ type: 'focusin', bubbles: true, target: firstTh });
+    assert.equal(colHandle.hidden, false);
+    colHandle.dispatchEvent({ type: 'click', bubbles: true, target: colHandle, preventDefault() {} });
+    assert.equal(tblMenu.hidden, false);
+    const colMenuActs = tblMenu.querySelectorAll('.spec-tbl-menu-item').map((b) => b.getAttribute('data-tbl-menu-act'));
+    assert.deepEqual(colMenuActs, ['col-insert-left', 'col-insert-right', 'col-dup', 'col-del', 'table-del']);
+
+    // Insert column left, insert column right, duplicate column, delete columns down to 1
+    tblMenu.querySelector('[data-tbl-menu-act="col-insert-left"]').dispatchEvent({
+      type: 'click', bubbles: true, target: tblMenu.querySelector('[data-tbl-menu-act="col-insert-left"]'), preventDefault() {}
+    });
+    assert.equal(surface.querySelectorAll('thead th').length, 4);
+
+    colHandle.dispatchEvent({ type: 'click', bubbles: true, target: colHandle, preventDefault() {} });
+    tblMenu.querySelector('[data-tbl-menu-act="col-insert-right"]').dispatchEvent({
+      type: 'click', bubbles: true, target: tblMenu.querySelector('[data-tbl-menu-act="col-insert-right"]'), preventDefault() {}
+    });
+    assert.equal(surface.querySelectorAll('thead th').length, 5);
+
+    colHandle.dispatchEvent({ type: 'click', bubbles: true, target: colHandle, preventDefault() {} });
+    tblMenu.querySelector('[data-tbl-menu-act="col-dup"]').dispatchEvent({
+      type: 'click', bubbles: true, target: tblMenu.querySelector('[data-tbl-menu-act="col-dup"]'), preventDefault() {}
+    });
+    assert.equal(surface.querySelectorAll('thead th').length, 6);
+
+    while (surface.querySelectorAll('thead th').length > 1) {
+      const th = surface.querySelector('thead th');
+      th.dispatchEvent({ type: 'focusin', bubbles: true, target: th });
+      colHandle.dispatchEvent({ type: 'click', bubbles: true, target: colHandle, preventDefault() {} });
+      const delColItem = tblMenu.querySelector('[data-tbl-menu-act="col-del"]');
+      assert.equal(delColItem.disabled, false);
+      delColItem.dispatchEvent({ type: 'click', bubbles: true, target: delColItem, preventDefault() {} });
+    }
+    const lastTh = surface.querySelector('thead th');
+    lastTh.dispatchEvent({ type: 'focusin', bubbles: true, target: lastTh });
+    colHandle.dispatchEvent({ type: 'click', bubbles: true, target: colHandle, preventDefault() {} });
+    assert.equal(tblMenu.querySelector('[data-tbl-menu-act="col-del"]').disabled, true);
+
+    // Delete table removes the table wrapper and updates markdown
+    const delTblItem = tblMenu.querySelector('[data-tbl-menu-act="table-del"]');
+    delTblItem.dispatchEvent({ type: 'click', bubbles: true, target: delTblItem, preventDefault() {} });
+    assert.equal(surface.querySelectorAll('table').length, 0);
+    assert.equal(inst.getMarkdown(), '');
 
     // Checklist click in edit mode calls onChange/onCommit
     inst.setMarkdown('- [ ] Verify threshold');
@@ -616,6 +796,7 @@ test('mount() lifecycle, table row/col mutations, and readOnly/checkbox behavior
     assert.equal(commits.length, commitsBeforeCheck + 1);
     assert.equal(inst.getMarkdown(), '- [x] Verify threshold');
 
+    // Toolbar focus-only behavior & mousedown preventDefault
     const toolbar = container.querySelector('.spec-ed-toolbar');
     assert.equal(toolbar.hidden, false);
     const tbButtons = toolbar.querySelectorAll('.spec-ed-tb-btn');
@@ -625,10 +806,31 @@ test('mount() lifecycle, table row/col mutations, and readOnly/checkbox behavior
       assert.ok(btn.getAttribute('aria-label'), 'toolbar button must have aria-label');
       assert.ok(btn.getAttribute('title'), 'toolbar button must have title');
     }
+    let tbMouseDownPrevented = false;
+    tbButtons[0].dispatchEvent({
+      type: 'mousedown',
+      bubbles: true,
+      target: tbButtons[0],
+      preventDefault() { tbMouseDownPrevented = true; }
+    });
+    assert.equal(tbMouseDownPrevented, true);
+
+    surface.dispatchEvent({ type: 'focusin', bubbles: true, target: surface });
+    assert.equal(rootEd.classList.contains('is-focused'), true);
+    rootEd.dispatchEvent({ type: 'focusout', bubbles: false, target: rootEd, relatedTarget: null });
+    assert.equal(rootEd.classList.contains('is-focused'), false);
 
     // readOnly mode hides toolbar/table controls and suppresses onChange/onCommit on checkbox toggle
+    inst.setMarkdown(md);
     inst.setReadOnly(true);
     assert.equal(toolbar.hidden, true);
+    const roWrap = container.querySelector('.spec-ed-table-wrap');
+    assert.equal(roWrap.querySelector('.spec-tbl-insert-btn').hidden, true);
+    assert.equal(roWrap.querySelector('.spec-tbl-row-grip').hidden, true);
+    assert.equal(roWrap.querySelector('.spec-tbl-col-grip').hidden, true);
+    assert.equal(roWrap.querySelector('.spec-tbl-menu').hidden, true);
+
+    inst.setMarkdown('- [ ] Verify threshold');
     const commitsBeforeRo = commits.length;
     const roCb = container.querySelector('input.spec-md-check');
     roCb.checked = false;
@@ -636,24 +838,50 @@ test('mount() lifecycle, table row/col mutations, and readOnly/checkbox behavior
     assert.equal(commits.length, commitsBeforeRo);
     assert.equal(roCb.closest('li').classList.contains('is-done'), false);
 
-    // destroy clears DOM and detaches listeners
+    // destroy clears DOM and detaches all listeners including document listeners
     inst.destroy();
     assert.equal(container.childNodes.length, 0);
     assert.equal(surface.listenerCount('click'), 0);
     assert.equal(surface.listenerCount('keydown'), 0);
+    assert.equal(mockDoc.listenerCount('mousedown', false), 0);
+    assert.equal(mockDoc.listenerCount('keydown', true), 0);
   } finally {
     editorCtx.document = prevDoc;
     editorCtx.window = prevWin;
   }
 });
 
-/* --- 5. Artifact Shape & Safety Invariants --- */
+/* --- 5. Artifact Shape, Token & CSS UX Invariants --- */
 
-test('spec-editor.js and spec-editor.css obey artifact shape constraints', () => {
+test('spec-editor.js and spec-editor.css obey artifact shape and UX constraints', () => {
   const jsText = fs.readFileSync(EDITOR_JS_PATH, 'utf8');
   const cssText = fs.readFileSync(EDITOR_CSS_PATH, 'utf8');
   for (const [name, text] of [['spec-editor.js', jsText], ['spec-editor.css', cssText]]) {
     assert.equal(/[\x00-\x08\x0b\x0c\x0e-\x1f]/.test(text), false, `${name} must not have raw control bytes`);
     assert.equal(/(?:title|aria-label|placeholder|alt)="[^"]*\bdata:/i.test(text), false, `${name} must not have data: in tooltip/label attrs`);
   }
+
+  // Old bottom table bar removed
+  assert.equal(cssText.includes('.spec-ed-table-bar'), false, 'old .spec-ed-table-bar CSS must be removed');
+  assert.equal(jsText.includes('spec-ed-table-bar'), false, 'old .spec-ed-table-bar JS must be removed');
+
+  // Focus-only toolbar (no hover reveal)
+  assert.equal(cssText.includes('.spec-card:hover .spec-ed-toolbar'), false, 'toolbar must not reveal on card hover');
+  assert.equal(cssText.includes('.spec-ed:hover .spec-ed-toolbar'), false, 'toolbar must not reveal on editor hover');
+  assert.match(cssText, /\.spec-ed\.is-focused\s+\.spec-ed-toolbar/);
+  assert.match(cssText, /\.spec-ed:focus-within\s+\.spec-ed-toolbar/);
+  assert.match(cssText, /\.spec-ed\.is-raw\s+\.spec-ed-toolbar/);
+
+  // Larger toolbar icons (28x28 button, 16x16 svg, 48px/34px toolbar)
+  assert.match(cssText, /\.spec-ed-tb-btn\s*\{[\s\S]*?width:\s*28px;[\s\S]*?height:\s*28px;/);
+  assert.match(cssText, /\.spec-ed-tb-btn\s+svg\s*\{[\s\S]*?width:\s*16px;[\s\S]*?height:\s*16px;/);
+  assert.match(cssText, /max-height:\s*48px;\s*\n\s*min-height:\s*34px;/);
+
+  // Larger typography sizes & table gutter padding
+  assert.match(cssText, /\.spec-md\s*\{[\s\S]*?font-size:\s*var\(--text-lg\);/);
+  assert.match(cssText, /\.spec-md\s+h2\s*\{[\s\S]*?font-size:\s*var\(--text-2xl\);/);
+  assert.match(cssText, /\.spec-md\s+h3\s*\{[\s\S]*?font-size:\s*var\(--text-xl\);/);
+  assert.match(cssText, /\.spec-md\s+h4\s*\{[\s\S]*?font-size:\s*var\(--text-lg\);/);
+  assert.match(cssText, /\.spec-ed-table-wrap\s*\{[\s\S]*?padding-left:\s*var\(--space-24\);[\s\S]*?padding-top:\s*var\(--space-16\);/);
 });
+
