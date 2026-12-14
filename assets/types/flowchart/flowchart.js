@@ -3385,8 +3385,8 @@
       const NOTE_ICON = ui.icon('note-lines', { size: 'xs' });
       const btnSpec = document.getElementById('btn-spec');
       if (btnSpec) {
-        const dockCenter = document.querySelector('.toolbar-center');
-        if (dockCenter) dockCenter.appendChild(btnSpec);
+        const btnTidy = document.getElementById('btn-auto-tidy');
+        if (btnTidy) btnTidy.before(btnSpec);
       }
       const specSidebar = document.getElementById('spec-sidebar');
       const specSplitter = document.getElementById('spec-splitter');
