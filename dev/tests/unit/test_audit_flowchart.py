@@ -81,13 +81,13 @@ def main() -> int:
     # 3. A long arrow is flagged only once it crosses 2 others; its clean return leg is not
     a3 = _audit(
         [{"id": "n1", "laneId": "l1", "type": "task", "label": "Step 1", "x": 56, "y": 48},
-         {"id": "n2", "laneId": "l1", "type": "task", "label": "Step 2", "x": 56 + LONG_ARROW_COLS * 200 + 200, "y": 48}],
+         {"id": "n2", "laneId": "l1", "type": "task", "label": "Step 2", "x": 56 + LONG_ARROW_COLS * 220 + 220, "y": 48}],
         [{"id": "e_fwd", "from": "n1", "to": "n2", "label": ""},
          {"id": "e_back", "from": "n2", "to": "n1", "label": "", "feedback": True}],
     )
     polys3 = {
-        "e_fwd": [(200.0, 80.0), (1456.0, 80.0)],
-        "e_back": [(1456.0, 120.0), (1456.0, 160.0), (128.0, 160.0), (128.0, 112.0)],
+        "e_fwd": [(220.0, 80.0), (1596.0, 80.0)],
+        "e_back": [(1596.0, 120.0), (1596.0, 160.0), (138.0, 160.0), (138.0, 112.0)],
         "e_cross": [(600.0, 20.0), (600.0, 100.0)],
     }
     a3.edges.append({"id": "e_cross", "from": "n1", "to": "n2", "label": ""})
@@ -98,7 +98,7 @@ def main() -> int:
     check("long arrow flagged at 2 crossings, not at 1; clean return leg never",
           one == set() and two == {"e_fwd"}, f"one={one} two={two}")
     # ... and with 1 crossing once it turns 3 times
-    polys3["e_fwd"] = [(200.0, 80.0), (400.0, 80.0), (400.0, 60.0), (1300.0, 60.0), (1300.0, 80.0), (1456.0, 80.0)]
+    polys3["e_fwd"] = [(220.0, 80.0), (400.0, 80.0), (400.0, 60.0), (1400.0, 60.0), (1400.0, 80.0), (1596.0, 80.0)]
     del polys3["e_cross2"]
     a3.edges.pop()
     bent = {e["id"] for e, _, _ in a3._long_arrows(polys3)}
@@ -115,14 +115,14 @@ def main() -> int:
     #    a straight 12-col 0-bend arrow (even across lanes) is not
     a5 = _audit(
         [{"id": "n1", "laneId": "l1", "type": "task", "label": "Start", "x": 56, "y": 48},
-         {"id": "n2", "laneId": "l2", "type": "task", "label": "End", "x": 56 + 12 * 200, "y": 240}],
+         {"id": "n2", "laneId": "l2", "type": "task", "label": "End", "x": 56 + 12 * 220, "y": 240}],
         [{"id": "e_wrap", "from": "n1", "to": "n2", "label": ""},
          {"id": "e_straight", "from": "n1", "to": "n2", "label": ""}],
         lanes=[{"id": "l1", "name": "A", "icon": "user"}, {"id": "l2", "name": "B", "icon": "cpu"}],
     )
     polys5 = {
-        "e_wrap": [(128.0, 48.0), (128.0, 16.0), (2600.0, 16.0), (2600.0, 320.0), (2550.0, 320.0), (2550.0, 272.0)],
-        "e_straight": [(200.0, 80.0), (2456.0, 272.0)],
+        "e_wrap": [(128.0, 48.0), (128.0, 16.0), (2800.0, 16.0), (2800.0, 320.0), (2750.0, 320.0), (2750.0, 272.0)],
+        "e_straight": [(220.0, 80.0), (2696.0, 272.0)],
     }
     flagged5 = {e["id"] for e, _, _ in a5._long_arrows(polys5)}
     check("0-crossing multi-lane perimeter wrap (12+ cols, 4 bends) is flagged while 0-bend is not",
@@ -137,14 +137,14 @@ def main() -> int:
         {"id": "u3", "laneId": "l3", "type": "task", "label": "U3", "x": 56, "y": 48},
         {"id": "u4", "laneId": "l4", "type": "task", "label": "U4", "x": 56, "y": 48},
         {"id": "u5", "laneId": "l5", "type": "task", "label": "U5", "x": 56, "y": 48},
-        {"id": "b1", "laneId": "l1", "type": "task", "label": "B1", "x": 240, "y": 48},
-        {"id": "b2", "laneId": "l2", "type": "task", "label": "B2", "x": 240, "y": 48},
-        {"id": "b3", "laneId": "l3", "type": "task", "label": "B3", "x": 240, "y": 48},
-        {"id": "b4", "laneId": "l4", "type": "task", "label": "B4", "x": 240, "y": 48},
-        {"id": "b5", "laneId": "l5", "type": "task", "label": "B5", "x": 240, "y": 48},
-        {"id": "above_tgt", "laneId": "l2", "type": "task", "label": "Above", "x": 420, "y": 48},
-        {"id": "tgt", "laneId": "l3", "type": "task", "label": "Tgt", "x": 420, "y": 48},
-        {"id": "below_tgt", "laneId": "l4", "type": "task", "label": "Below", "x": 420, "y": 48},
+        {"id": "b1", "laneId": "l1", "type": "task", "label": "B1", "x": 276, "y": 48},
+        {"id": "b2", "laneId": "l2", "type": "task", "label": "B2", "x": 276, "y": 48},
+        {"id": "b3", "laneId": "l3", "type": "task", "label": "B3", "x": 276, "y": 48},
+        {"id": "b4", "laneId": "l4", "type": "task", "label": "B4", "x": 276, "y": 48},
+        {"id": "b5", "laneId": "l5", "type": "task", "label": "B5", "x": 276, "y": 48},
+        {"id": "above_tgt", "laneId": "l2", "type": "task", "label": "Above", "x": 496, "y": 48},
+        {"id": "tgt", "laneId": "l3", "type": "task", "label": "Tgt", "x": 496, "y": 48},
+        {"id": "below_tgt", "laneId": "l4", "type": "task", "label": "Below", "x": 496, "y": 48},
     ]
     edges6 = [
         {"id": "e1", "from": "u1", "to": "tgt", "label": ""},
@@ -161,7 +161,7 @@ def main() -> int:
     check("shared fan-in trunk routing shares penultimate vertical trunk cleanly without looping or crossing",
           r6["passed"] and r6["edge_crossings"] == 0 and r6["penetrations_count"] == 0
           and len(shared_trunk_x) == 1
-          and all(abs(pts[-3][0] - pts[-2][0]) < 1 and min(x for x, _ in pts) >= 128.0 and max(x for x, _ in pts) <= 420.0
+          and all(abs(pts[-3][0] - pts[-2][0]) < 1 and min(x for x, _ in pts) >= 138.0 and max(x for x, _ in pts) <= 496.0
                   for pts in fan_in_polys),
           f"r6={r6} polys6={polys6}")
 
@@ -255,7 +255,7 @@ def main() -> int:
               r9["passed"] and r9["edge_crossings"] == 0 and r9["long_arrows_count"] == 0 and len(bus_xs) == 1,
               f"d={d9} r9={r9} bus_xs={bus_xs} p9={p9}")
 
-    # 10. Free notes (flowchart, ERD, use case): an empty link list plus an absolute pos. Disk round trip, audit, --extract
+    # 10. Free notes (ERD, use case) and flowchart legacy note migration + _spec_warnings
     import copy
     import json
     import subprocess
@@ -266,10 +266,23 @@ def main() -> int:
 
     steps = [{"id": "a", "laneId": "l1", "type": "task", "label": "A", "x": 56, "y": 48}]
     lane = [{"id": "l1", "name": "Actor", "icon": "user"}]
+    legacy_fc = {"diagramType": "flowchart", "showNotes": True, "lanes": lane, "nodes": steps, "edges": [],
+                 "notes": [{"id": "n1", "text": "Loose remark", "nodes": [], "pos": {"x": 300, "y": 120}},
+                           {"id": "n2", "text": "On A", "nodes": ["a"]}]}
+    fc_disk = to_disk("flowchart", legacy_fc)
+    check("flowchart legacy notes migrate to specs and drop notes/showNotes",
+          "notes" not in fc_disk and "showNotes" not in fc_disk
+          and fc_disk.get("specs") == {"_overview": "Loose remark", "a": "On A"}
+          and to_disk("flowchart", from_disk("flowchart", fc_disk)) == fc_disk, str(fc_disk))
+    fa = _audit(steps, [])
+    fa.data["specs"] = {"_overview": "Overview rule", "a": "Long rule " * 40}
+    check("flowchart _spec_warnings passes for _overview and long specs", not fa._spec_warnings(), str(fa._spec_warnings()))
+    fa.data["specs"] = {"missing_step": "Oops", "a": 123}
+    spec_warns = fa._spec_warnings()
+    check("flowchart _spec_warnings warns on unknown step id and non-string value",
+          any("missing_step" in w for w in spec_warns) and any("string" in w for w in spec_warns), str(spec_warns))
+
     models = {
-        "flowchart": {"diagramType": "flowchart", "lanes": lane, "nodes": steps, "edges": [],
-                      "notes": [{"id": "n1", "text": "Loose remark", "nodes": [], "pos": {"x": 300, "y": 120}},
-                                {"id": "n2", "text": "On A", "nodes": ["a"]}]},
         "erd": {"diagramType": "erd", "entities": [{"id": "t", "name": "t", "columns": [{"name": "id", "pk": True}], "x": 20, "y": 20}], "relationships": [],
                 "notes": [{"id": "n1", "text": "Loose remark", "entities": [], "pos": {"x": 300, "y": 120}},
                           {"id": "n2", "text": "On t", "entities": ["t"]}]},
@@ -292,11 +305,6 @@ def main() -> int:
             rejected = True
         check(f"free note ({kind}): no pos is rejected by to_disk and from_disk", rejected and all(_raises(f, kind, bare) for f in (to_disk, from_disk)))
     check("free note (usecase): an anchored note's _pos is still not saved", "_pos" not in to_disk("usecase", models["usecase"])["notes"][1])
-    fa = _audit(steps, [])
-    fa.data["notes"] = models["flowchart"]["notes"]
-    check("free note (flowchart): the audit does not warn on an empty link list", not any("Loose" in w or "n1" in w for w in fa._note_warnings()), str(fa._note_warnings()))
-    fa.data["notes"] = [{"id": "n3", "text": "No home", "nodes": []}]
-    check("free note (flowchart): an empty list with no pos still warns", any("n3" in w for w in fa._note_warnings()))
     ea = ErdAudit({**models["erd"], "canvas": {"width": 400, "height": 300}}).verify_collisions()
     ua = UsecaseAudit({**models["usecase"], "canvas": {"width": 400, "height": 300}}).verify_collisions()
     check("free note (erd, usecase): the audit reports nothing about a free note", not any("n1" in str(i) for i in ea["issues"] + ua["issues"]), str(ea["issues"] + ua["issues"]))
@@ -361,7 +369,7 @@ def main() -> int:
     # 12. Fan-out track cap: >=3 lanes stay at <=2 (<=3 branches) or <=3 (>3 branches); <3 lanes allow up to 4
     def track_count(laid_data):
         tb = laid_data.get("direction") == "TB"
-        return len({round((n["y"] + (144 if tb else (96 if n["type"] == "decision" else 64)) / 2) / 80) for n in laid_data["nodes"]})
+        return len({round((n["y"] + (164 if tb else (104 if n["type"] == "decision" else 74)) / 2) / 80) for n in laid_data["nodes"]})
 
     three_lanes = [
         {"id": "l1", "name": "L1", "icon": "user"},

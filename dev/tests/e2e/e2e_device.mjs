@@ -108,6 +108,24 @@ try {
         })()`);
         t.check(`${k}: the body is .is-touch and the selected item shows finger-sized ports`, ports.touch && ports.shown > 0 && ports.size === '20px', JSON.stringify(ports));
       }
+      if (k === 'flowchart') {
+        const hasSpec = await t.ev(`(() => { const b = document.getElementById('btn-spec'); return !!b && !b.hidden && !b.disabled; })()`);
+        t.check(`${k}: Spec Mode button is offered`, hasSpec);
+        if (hasSpec) {
+          const trig = await t.ev(`(() => { const w = document.getElementById('btn-spec').closest('[data-dock-pop]'); const b = w && w.querySelector('.dock-pop-trigger'); if (!b || b.getAttribute('aria-expanded') === 'true') return null; const r = b.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
+          if (trig) { await tap(trig.x, trig.y); await sleep(200); }
+          const sb = await t.ev(`(() => { const r = document.getElementById('btn-spec').getBoundingClientRect(); return r.width > 0 ? { x: r.left + r.width / 2, y: r.top + r.height / 2 } : null; })()`);
+          if (sb) await tap(sb.x, sb.y);
+          else await t.ev(`document.getElementById('btn-spec').click()`);
+          await sleep(250);
+          const opened = await t.ev(`(() => { const s = document.getElementById('spec-sidebar'); return !!s && !s.hidden && s.classList.contains('is-open'); })()`);
+          t.check(`${k}: tapping Spec opens the specification sidebar`, opened);
+          const cb = await t.ev(`(() => { const r = document.getElementById('spec-close').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
+          await tap(cb.x, cb.y);
+          await sleep(350);
+          t.check(`${k}: tapping close dismisses the specification sidebar`, await t.ev(`document.getElementById('spec-sidebar').hidden`));
+        }
+      } else {
       // Notes: add on the selected item, type, finish with a tap elsewhere
       const canAdd = await t.ev(`(() => { const b = document.getElementById('btn-add-note'); return !!b && !b.hidden && !b.disabled && b.getBoundingClientRect().width > 0; })()`);
       t.check(`${k}: "Add note" is offered`, canAdd);
@@ -146,6 +164,7 @@ try {
         const ghosts = await t.ev(`(() => { window.__mo.disconnect(); return window.__ghosts; })()`);
         t.check(`${k}: emptying the note removes it`, gone);
         t.check(`${k}: it leaves as a morph (a ghost that moves or scales, not only a fade)`, ghosts.length > 0 && ghosts.some((props) => props.includes('transform') || props.includes('width') || props.includes('clipPath')), JSON.stringify(ghosts));
+      }
       }
       t.check(`${k}: no page errors`, t.errors.length === 0, t.errors.join(' | '));
 

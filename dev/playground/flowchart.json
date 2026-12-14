@@ -27,9 +27,12 @@
     { "id": "e7", "from": "n6", "to": "n7", "label": "" },
     { "id": "e8", "from": "n7", "to": "n8", "label": "" }
   ],
-  "notes": [
-    { "id": "note-1", "text": "Payment is captured before stock leaves the warehouse", "nodes": ["n5"] }
-  ],
+  "specs": {
+    "_overview": "Order intake, stock verification, payment capture, and receipt delivery across Customer, Order Desk, and Fulfillment.\n\n- Target SLA: same-day dispatch for verified in-stock orders before 16:00.\n- Feedback loops let the customer update an order or retry a declined card.\n\n> [!NOTE]\n> Select any step with a spec badge to inspect validation rules and decision matrices.",
+    "n2": "### Order Validation Rules\n- Verify shipping address, SKU availability, and customer tax ID.\n- Flag high-value orders before inventory allocation.\n\n| Order Total | Review Tier | Target SLA |\n| --- | --- | --- |\n| <= $1,000 | Standard check | 15 mins |\n| $1,001 - $5,000 | Senior desk | 1 hour |\n| > $5,000 | Manager approval | 4 hours |",
+    "n3": "### Stock Allocation Matrix\n- Reserve inventory softly during review; commit after payment capture.\n\n| Stock Level | Action | Route |\n| --- | --- | --- |\n| Available | Proceed to payment | Yes |\n| Backorder (> 3 days) | Request order update | No |",
+    "n5": "Payment is captured before stock leaves the warehouse.\n\n> [!IMPORTANT]\n> Do not release warehouse picking tickets until gateway settlement succeeds."
+  },
   "children": {
     "n5": {
       "name": "Charge Payment",
@@ -50,7 +53,10 @@
         { "id": "pay_e5", "from": "pay_ok", "to": "pay_capture", "label": "Yes" },
         { "id": "pay_e6", "from": "pay_capture", "to": "pay_done", "label": "" }
       ],
-      "notes": []
+      "specs": {
+        "_overview": "Handles card authorization, customer retry on decline, and settlement capture.",
+        "pay_ok": "### Gateway Outcome Rules\n- Retry soft declines up to 3 attempts before canceling.\n\n| Gateway Response | Next Step | Route |\n| --- | --- | --- |\n| Approved | Capture Funds | Yes |\n| Soft Decline | Update Card Details | Declined |"
+      }
     }
   }
 }

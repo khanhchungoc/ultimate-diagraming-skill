@@ -908,7 +908,8 @@ try {
   const all = [...saved2.lanes, ...saved2.nodes, ...saved2.edges].map(o => o.id);
   const keptAuthored = [...genModel.lanes, ...genModel.nodes, ...genModel.edges].every(o => all.includes(o.id));
   const conns = saved2.nodes.filter(n => n.type === 'connector').map(n => n.id).sort();
-  const refsOk = saved2.edges.every(e => ids.has(e.from) && ids.has(e.to)) && (saved2.notes || []).every(n => n.nodes.every(i => ids.has(i)))
+  const refsOk = saved2.edges.every(e => ids.has(e.from) && ids.has(e.to)) && !saved2.notes
+    && Object.keys(saved2.specs || {}).every(k => k === '_overview' || ids.has(k))
     && Object.keys(saved2.layout).every(k => ids.has(k) || saved2.lanes.some(l => l.id === k)) && saved2.nodes.every(n => saved2.layout[n.id]);
   t.check('Save renames generated ids: a new step is n_new_step, a split pair c_<letter>_in/out, its arrow e<N>; references follow',
     ids.has('n_new_step') && conns.length === 2 && /^c_[a-z]+_in$/.test(conns[0]) && /^c_[a-z]+_out$/.test(conns[1]) && !all.some(i => generatedId.test(i)) && refsOk,
