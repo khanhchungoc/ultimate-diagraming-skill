@@ -3439,7 +3439,7 @@ body.view-boxes #btn-lanes { display: none !important; }
 position: fixed;
 top: calc(66px + env(safe-area-inset-top, 0px));
 right: calc(var(--dock-inset, 20px) + env(safe-area-inset-right, 0px));
-bottom: calc(74px + env(safe-area-inset-bottom, 0px));
+bottom: calc(var(--dock-inset, 20px) + env(safe-area-inset-bottom, 0px));
 width: var(--spec-sidebar-w, 400px);
 min-width: 340px;
 max-width: min(560px, calc(100vw - 40px));
@@ -3449,7 +3449,7 @@ flex-direction: column;
 overflow: hidden;
 background: var(--bg-panel);
 border: 1px solid var(--border-color);
-border-radius: var(--radius-xl);
+border-radius: var(--radius-3xl);
 box-shadow: var(--shadow-md);
 color: var(--text-main);
 font-family: var(--font-ui);
@@ -3457,6 +3457,11 @@ font-size: var(--text-md);
 line-height: var(--leading-normal);
 transform: translateX(calc(100% + var(--space-24)));
 transition: transform var(--dur-layout) var(--curve-out), top var(--dur-base) var(--curve-out);
+}
+@media (max-width: 1080px) {
+.spec-sidebar {
+bottom: calc(74px + env(safe-area-inset-bottom, 0px));
+}
 }
 .spec-sidebar[hidden] {
 display: none;
@@ -3479,7 +3484,6 @@ top: calc(114px + env(safe-area-inset-top, 0px));
 }
 body.presentation .spec-sidebar {
 top: calc(66px + env(safe-area-inset-top, 0px));
-bottom: calc(74px + env(safe-area-inset-bottom, 0px));
 }
 body.capture .spec-sidebar,
 body.exporting .spec-sidebar {
@@ -3515,98 +3519,81 @@ background: var(--primary);
 .spec-splitter:focus-visible {
 outline: none;
 }
-.spec-sidebar-head {
-flex: none;
-display: flex;
-align-items: center;
-justify-content: space-between;
-gap: var(--space-8);
-padding: var(--space-8) var(--space-12) 0 var(--space-12);
-border-bottom: 1px solid var(--border-color);
-background: var(--bg-page);
+body.presentation .toolbar-center > #btn-spec {
+display: inline-flex !important;
 }
-.spec-tabs {
-display: flex;
-align-items: stretch;
-gap: var(--space-4);
-min-width: 0;
-}
-.spec-tab {
-position: relative;
-height: var(--ctrl-h);
-padding: 0 var(--space-8);
-border: 0;
-border-bottom: 2px solid transparent;
-border-radius: var(--radius-sm) var(--radius-sm) 0 0;
-background: transparent;
-color: var(--text-soft);
-font: inherit;
-font-size: var(--text-sm);
-font-weight: var(--weight-medium);
-white-space: nowrap;
-cursor: pointer;
-transition: color var(--dur-micro) var(--curve-out),
-background-color var(--dur-micro) var(--curve-out),
-border-color var(--dur-micro) var(--curve-out);
-}
-.spec-tab:hover {
-color: var(--text-main);
-background: var(--bg-hover);
-}
-.spec-tab[aria-selected="true"] {
+#btn-spec {
+background: var(--primary-wash);
 color: var(--primary);
-font-weight: var(--weight-semibold);
-border-bottom-color: var(--primary);
 }
-.spec-tab:focus-visible,
-.spec-head-btn:focus-visible,
+#btn-spec:hover {
+background: color-mix(in srgb, var(--primary) 16%, transparent);
+}
+#btn-spec .btn-count {
+display: inline-flex;
+align-items: center;
+justify-content: center;
+min-width: 18px;
+height: 18px;
+padding: 0 var(--space-4);
+border-radius: var(--radius-pill);
+background: color-mix(in srgb, var(--primary) 16%, transparent);
+color: var(--primary);
+font-size: var(--text-xs);
+font-weight: var(--weight-semibold);
+font-variant-numeric: tabular-nums;
+line-height: var(--leading-none);
+}
+#btn-spec .btn-count[hidden] {
+display: none;
+}
+#btn-spec[aria-pressed="true"] {
+background: var(--primary);
+color: var(--on-primary);
+}
+#btn-spec[aria-pressed="true"]:hover {
+background: var(--primary-hover);
+}
+#btn-spec[aria-pressed="true"] .btn-count {
+background: color-mix(in srgb, var(--on-primary) 22%, transparent);
+color: var(--on-primary);
+}
 .spec-card-title-btn:focus-visible,
 .spec-add-btn:focus-visible,
 .spec-jump-item:focus-visible {
 outline: 2px solid var(--focus-ring);
 outline-offset: -2px;
 }
-.spec-head-actions {
-display: inline-flex;
-align-items: center;
-gap: var(--space-4);
-padding-bottom: var(--space-4);
-flex: none;
-}
-.spec-head-btn {
-display: inline-flex;
-align-items: center;
-justify-content: center;
-width: 28px;
-height: 28px;
-padding: 0;
-border: 1px solid transparent;
-border-radius: var(--radius-md);
-background: transparent;
-color: var(--text-muted);
-cursor: pointer;
-transition: background-color var(--dur-micro) var(--curve-out),
-color var(--dur-micro) var(--curve-out);
-}
-.spec-head-btn:hover {
-background: var(--bg-hover);
-color: var(--text-main);
-}
 .spec-body {
 flex: 1 1 auto;
 min-height: 0;
 overflow-y: auto;
 overscroll-behavior: contain;
+scrollbar-width: none;
 padding: var(--space-16);
 display: flex;
 flex-direction: column;
 gap: var(--space-12);
 }
+.spec-body::-webkit-scrollbar { display: none; }
 .spec-body[data-spec-view="all"] {
-padding: var(--space-12) var(--space-16);
-gap: var(--space-4);
+padding: var(--space-12);
+gap: var(--space-8);
 }
+.spec-scroll-thumb {
+position: absolute;
+right: var(--space-2);
+width: var(--space-4);
+border-radius: var(--radius-pill);
+background: color-mix(in srgb, var(--text-muted) 55%, transparent);
+opacity: 0;
+pointer-events: none;
+z-index: 6;
+transition: opacity var(--dur-fast) var(--curve-out);
+}
+.spec-scroll-thumb.is-visible { opacity: 1; }
 .spec-card {
+--card-bg: var(--bg-panel);
 display: flex;
 flex-direction: column;
 gap: var(--space-4);
@@ -3614,22 +3601,250 @@ padding: 0;
 border: 0;
 border-radius: 0;
 background: transparent;
-transition: border-color var(--dur-micro) var(--curve-out),
-background-color var(--dur-micro) var(--curve-out);
+transition: background-color var(--dur-micro) var(--curve-out);
 }
 .spec-body[data-spec-view="all"] .spec-card {
-padding: var(--space-12);
+--head-bg: var(--card-bg);
+gap: 0;
+padding: 0;
 border: 1px solid transparent;
-border-bottom-color: var(--border-color);
+border-radius: var(--radius-xl);
+background: var(--card-bg);
+overflow: clip;
 }
-.spec-body[data-spec-view="all"] .spec-card:last-child,
-.spec-body[data-spec-view="all"] .spec-card:has(+ .spec-card.is-active) {
-border-bottom-color: transparent;
+.spec-body[data-spec-view="all"] .spec-card:not(.spec-card-overview) .spec-md h2 {
+font-size: var(--text-xl);
+}
+.spec-body[data-spec-view="all"] .spec-card:not(.spec-card-overview) .spec-md h3 {
+font-size: var(--text-lg);
+}
+.spec-body[data-spec-view="all"] .spec-card:not(.spec-card-overview) .spec-md h4 {
+font-size: var(--text-md);
 }
 .spec-body[data-spec-view="all"] .spec-card.is-active {
-border: 1px solid var(--primary);
+--head-bg: color-mix(in srgb, var(--primary) 10%, var(--card-bg));
+border-color: var(--head-bg);
+}
+.spec-body[data-spec-view="all"] .spec-card.spec-card-overview {
+--card-bg: transparent;
+--head-bg: transparent;
+border: 0;
+border-radius: 0;
+background: transparent;
+padding-bottom: var(--space-8);
+margin-bottom: 0;
+}
+.spec-body[data-spec-view="all"] .spec-card.spec-card-overview .spec-card-head {
+position: static;
+padding: var(--space-4) var(--space-4) var(--space-8);
+background: transparent;
+}
+.spec-body[data-spec-view="all"] .spec-card.spec-card-overview .spec-card-title {
+font-size: var(--text-2xl);
+}
+.spec-body[data-spec-view="all"] .spec-card.spec-card-overview .spec-editor-host,
+.spec-body[data-spec-view="all"] .spec-card.spec-card-overview .spec-empty-inline {
+margin: 0 var(--space-4);
+}
+.spec-overview-actions {
+flex: none;
+display: inline-flex;
+align-items: center;
+gap: var(--space-4);
+}
+.spec-collapse-all-btn {
+flex: none;
+display: inline-flex;
+align-items: center;
+justify-content: center;
+width: 26px;
+height: 26px;
+padding: 0;
+border: 0;
 border-radius: var(--radius-md);
+background: transparent;
+color: var(--text-muted);
+cursor: pointer;
+transition: background-color var(--dur-micro) var(--curve-out),
+color var(--dur-micro) var(--curve-out);
+}
+.spec-collapse-all-btn:hover {
+background: var(--bg-hover);
+color: var(--text-main);
+}
+.spec-collapse-all-btn:focus-visible {
+outline: 2px solid var(--focus-ring);
+outline-offset: 1px;
+}
+.spec-body[data-spec-view="all"] .spec-card .spec-editor-host,
+.spec-body[data-spec-view="all"] .spec-card .spec-empty,
+.spec-body[data-spec-view="all"] .spec-card .spec-empty-inline {
+margin: var(--space-12);
+}
+.spec-link-btn {
+flex: none;
+display: inline-flex;
+align-items: center;
+justify-content: center;
+width: 24px;
+height: 24px;
+padding: 0;
+border: 0;
+border-radius: var(--radius-md);
+background: transparent;
+color: var(--text-muted);
+cursor: pointer;
+transition: background-color var(--dur-micro) var(--curve-out),
+color var(--dur-micro) var(--curve-out);
+}
+.spec-link-btn:hover,
+.spec-link-btn[aria-expanded="true"] {
+background: var(--bg-hover);
+color: var(--primary);
+}
+.spec-link-btn:focus-visible {
+outline: 2px solid var(--focus-ring);
+outline-offset: 1px;
+}
+.spec-link-chips {
+display: flex;
+flex-wrap: wrap;
+align-items: center;
+gap: var(--space-4);
+padding: var(--space-8) var(--space-12) 0;
+}
+.spec-link-chip {
+display: inline-flex;
+align-items: center;
+gap: var(--space-4);
+max-width: 100%;
+padding: var(--space-2) var(--space-8);
+border: 1px solid var(--border-color);
+border-radius: var(--radius-pill);
+background: var(--bg-soft);
+color: var(--text-soft);
+font-size: var(--text-xs);
+font-weight: var(--weight-medium);
+line-height: var(--leading-tight);
+}
+.spec-link-chip-btn {
+border: 0;
+padding: 0;
+background: transparent;
+color: inherit;
+font: inherit;
+cursor: pointer;
+overflow: hidden;
+text-overflow: ellipsis;
+white-space: nowrap;
+max-width: 160px;
+}
+.spec-link-chip-btn:hover {
+color: var(--primary);
+}
+.spec-link-chip-rm {
+display: inline-flex;
+align-items: center;
+justify-content: center;
+width: 14px;
+height: 14px;
+padding: 0;
+border: 0;
+border-radius: var(--radius-round);
+background: transparent;
+color: var(--text-muted);
+cursor: pointer;
+font-size: var(--text-xs);
+line-height: var(--leading-none);
+}
+.spec-link-chip-rm:hover {
+background: var(--bg-hover);
+color: var(--danger);
+}
+.spec-unlinked-badge {
+flex: none;
+padding: var(--space-2) var(--space-8);
+border-radius: var(--radius-pill);
+background: var(--bg-soft);
+color: var(--text-muted);
+font-size: var(--text-xs);
+font-weight: var(--weight-medium);
+line-height: var(--leading-tight);
+}
+.spec-link-pop {
+position: fixed;
+z-index: 130;
+min-width: 220px;
+max-width: 280px;
+padding: var(--space-4);
+border: 1px solid var(--border-dark);
+border-radius: var(--radius-xl);
 background: var(--bg-panel);
+box-shadow: var(--shadow-lg);
+color: var(--text-main);
+font-family: var(--font-ui);
+font-size: var(--text-sm);
+}
+.spec-link-pop-title {
+padding: var(--space-4) var(--space-8);
+font-size: var(--text-xs);
+font-weight: var(--weight-semibold);
+color: var(--text-muted);
+}
+.spec-link-pop-list {
+max-height: 220px;
+overflow-y: auto;
+display: flex;
+flex-direction: column;
+gap: var(--space-2);
+}
+.spec-link-opt {
+display: flex;
+align-items: center;
+gap: var(--space-8);
+padding: var(--space-4) var(--space-8);
+border-radius: var(--radius-md);
+cursor: pointer;
+user-select: none;
+}
+.spec-link-opt:hover {
+background: var(--bg-hover);
+}
+.spec-link-opt input {
+margin: 0;
+accent-color: var(--primary);
+cursor: pointer;
+}
+.spec-link-opt-label {
+flex: 1 1 auto;
+min-width: 0;
+overflow: hidden;
+text-overflow: ellipsis;
+white-space: nowrap;
+}
+.spec-link-pop-sep {
+height: 1px;
+margin: var(--space-4) 0;
+background: var(--border-color);
+}
+.spec-link-del {
+display: flex;
+align-items: center;
+gap: var(--space-8);
+width: 100%;
+padding: var(--space-4) var(--space-8);
+border: 0;
+border-radius: var(--radius-md);
+background: transparent;
+color: var(--danger);
+font: inherit;
+font-size: var(--text-sm);
+font-weight: var(--weight-medium);
+text-align: left;
+cursor: pointer;
+}
+.spec-link-del:hover {
+background: color-mix(in srgb, var(--danger) 10%, transparent);
 }
 .spec-card-head {
 position: sticky;
@@ -3640,27 +3855,38 @@ align-items: center;
 justify-content: space-between;
 gap: var(--space-8);
 min-width: 0;
-background: var(--bg-panel);
+border-radius: var(--radius-md);
+background: var(--head-bg, var(--card-bg));
 }
 .spec-body[data-spec-view="step"] .spec-card-head {
 top: calc(-1 * var(--space-16));
 padding: var(--space-12) var(--space-8) var(--space-8);
 margin: calc(-1 * var(--space-12)) calc(-1 * var(--space-8)) 0;
-background: var(--bg-panel);
 }
 .spec-body[data-spec-view="all"] .spec-card-head {
 top: calc(-1 * var(--space-12));
 gap: var(--space-4);
-padding: var(--space-8);
-margin-inline: calc(-1 * var(--space-8));
-background: var(--bg-panel);
+padding: var(--space-8) var(--space-12);
+border-radius: 0;
 }
 .spec-collapse-btn {
 margin-left: calc(-1 * var(--space-4));
 }
-.spec-card.is-collapsed .spec-editor-host,
-.spec-card.is-collapsed .spec-empty-inline {
-display: none;
+.spec-card-body {
+display: grid;
+grid-template-rows: 1fr;
+opacity: 1;
+transition: grid-template-rows var(--dur-fast) var(--curve-out),
+opacity var(--dur-fast) var(--curve-out);
+}
+.spec-card-body-inner {
+overflow: hidden;
+min-height: 0;
+}
+.spec-card.is-collapsed .spec-card-body {
+grid-template-rows: 0fr;
+opacity: 0;
+pointer-events: none;
 }
 .spec-card-title {
 flex: 1 1 auto;
@@ -3668,8 +3894,8 @@ min-width: 0;
 overflow: hidden;
 text-overflow: ellipsis;
 white-space: nowrap;
-font-size: var(--text-xl);
-font-weight: var(--weight-bold);
+font-size: var(--text-lg);
+font-weight: var(--weight-semibold);
 line-height: var(--leading-snug);
 color: var(--text-main);
 }
@@ -3732,7 +3958,7 @@ align-items: flex-start;
 gap: var(--space-8);
 padding: var(--space-12);
 border: 1px dashed var(--border-dark);
-border-radius: var(--radius-md);
+border-radius: var(--radius-lg);
 background: transparent;
 color: var(--text-muted);
 font-size: var(--text-sm);
@@ -3908,8 +4134,8 @@ min-height: 0;
 padding: 0 var(--space-2);
 margin-block-start: calc(-1 * var(--space-4));
 background: var(--bg-soft);
-border: 0 solid var(--border-color);
-border-radius: var(--radius-md);
+border: 0;
+border-radius: var(--radius-lg);
 overflow: hidden;
 opacity: 0;
 pointer-events: none;
@@ -3926,7 +4152,6 @@ max-height: 48px;
 min-height: 34px;
 padding: var(--space-2);
 margin-block-start: var(--space-4);
-border-width: 1px;
 opacity: 1;
 pointer-events: auto;
 box-shadow: var(--shadow-sm);
@@ -3946,7 +4171,7 @@ height: 28px;
 padding: 0;
 white-space: nowrap;
 border: 1px solid transparent;
-border-radius: var(--radius-sm);
+border-radius: var(--radius-md);
 background: transparent;
 color: var(--text-soft);
 font-family: var(--font-ui);
@@ -3998,7 +4223,7 @@ gap: var(--space-4);
 padding: var(--space-8);
 background: var(--bg-panel);
 border: 1px solid var(--border-dark);
-border-radius: var(--radius-md);
+border-radius: var(--radius-lg);
 box-shadow: var(--shadow-sm);
 }
 .spec-ed-link-bar[hidden] {
@@ -4010,7 +4235,7 @@ min-width: 0;
 height: 28px;
 padding: 0 var(--space-8);
 border: 1px solid var(--border-dark);
-border-radius: var(--radius-sm);
+border-radius: var(--radius-md);
 background: var(--bg-input);
 color: var(--text-main);
 font-family: var(--font-ui);
@@ -4027,7 +4252,7 @@ justify-content: center;
 height: 28px;
 padding: 0 var(--space-8);
 border: 1px solid var(--border-dark);
-border-radius: var(--radius-sm);
+border-radius: var(--radius-md);
 background: var(--bg-panel);
 color: var(--text-main);
 font-family: var(--font-ui);
@@ -4049,28 +4274,17 @@ border-color: var(--primary-hover);
 }
 .spec-ed-surface {
 position: relative;
-min-height: 72px;
-padding: var(--space-8);
-margin: 0 calc(-1 * var(--space-8));
-border: 1px solid transparent;
-border-radius: var(--radius-md);
+min-height: 48px;
+padding: 0;
+margin: 0;
+border: 0;
+border-radius: 0;
+background: transparent;
 outline: none;
 cursor: text;
-transition: border-color var(--dur-micro) var(--curve-out),
-background-color var(--dur-micro) var(--curve-out);
-}
-.spec-ed[data-readonly="false"] .spec-ed-surface:hover {
-border-color: var(--border-color);
-}
-.spec-ed[data-readonly="false"] .spec-ed-surface:focus,
-.spec-ed[data-readonly="false"].is-focused .spec-ed-surface {
-border-color: var(--primary);
-background: var(--bg-input);
 }
 .spec-ed[data-readonly="true"] .spec-ed-surface {
 min-height: 0;
-padding: 0;
-margin: 0;
 cursor: default;
 }
 .spec-ed-surface[hidden] {
@@ -4079,21 +4293,17 @@ display: none;
 .spec-ed-surface.is-empty::before {
 content: attr(data-placeholder);
 position: absolute;
-top: var(--space-8);
-left: var(--space-8);
-color: var(--text-muted);
-pointer-events: none;
-}
-.spec-ed[data-readonly="true"] .spec-ed-surface.is-empty::before {
 top: 0;
 left: 0;
+color: var(--text-muted);
+pointer-events: none;
 }
 .spec-ed-raw {
 width: 100%;
 min-height: 160px;
 padding: var(--space-8);
 border: 1px solid var(--primary);
-border-radius: var(--radius-md);
+border-radius: var(--radius-lg);
 background: var(--bg-input);
 color: var(--text-main);
 font-family: var(--font-mono);
@@ -4159,7 +4369,7 @@ margin: 0 0 var(--space-8);
 padding: var(--space-8);
 overflow-x: auto;
 border: 1px solid var(--border-color);
-border-radius: var(--radius-md);
+border-radius: var(--radius-lg);
 background: var(--bg-page);
 }
 .spec-md pre code {
@@ -4226,7 +4436,7 @@ text-decoration: line-through;
 margin: 0 0 var(--space-8);
 padding: var(--space-8) var(--space-12);
 border: 1px solid var(--border-color);
-border-radius: var(--radius-md);
+border-radius: var(--radius-lg);
 background: var(--note-bg);
 color: var(--note-ink);
 }
@@ -4234,7 +4444,7 @@ color: var(--note-ink);
 margin: 0 0 var(--space-8);
 padding: var(--space-8) var(--space-12);
 border: 1px solid var(--border-color);
-border-radius: var(--radius-md);
+border-radius: var(--radius-lg);
 background: var(--bg-soft);
 }
 .spec-md-callout-title {
@@ -4271,21 +4481,19 @@ color: var(--text-main);
 }
 .spec-ed-table-wrap {
 position: relative;
-margin: 0 0 var(--space-8);
-padding-left: var(--space-24);
-padding-top: var(--space-16);
+margin: var(--space-4) 0;
+padding: 0;
 border: 0;
 background: transparent;
 overflow: visible;
 }
 .spec-ed[data-readonly="true"] .spec-ed-table-wrap {
-padding-left: 0;
-padding-top: 0;
+padding: 0;
 }
 .spec-ed-table-scroll {
 overflow-x: auto;
 border: 1px solid var(--border-color);
-border-radius: var(--radius-md);
+border-radius: var(--radius-lg);
 background: var(--bg-panel);
 }
 .spec-md-table {
@@ -4402,7 +4610,7 @@ align-items: center;
 justify-content: center;
 padding: 0;
 border: 1px solid var(--border-color);
-border-radius: var(--radius-sm);
+border-radius: var(--radius-md);
 background: var(--bg-panel);
 color: var(--text-soft);
 box-shadow: var(--shadow-sm);
@@ -4454,7 +4662,7 @@ z-index: 20;
 min-width: 172px;
 padding: var(--space-4) 0;
 border: 1px solid var(--border-color);
-border-radius: var(--radius-md);
+border-radius: var(--radius-lg);
 background: var(--bg-panel);
 color: var(--text-main);
 box-shadow: var(--shadow-lg);
@@ -4645,7 +4853,7 @@ display: none;
           </div>
         </div>
       </div>
-      <button id="btn-spec" data-display-option class="btn" title="Open Spec Mode sidebar" aria-label="Spec" aria-pressed="false">
+      <button id="btn-spec" class="btn" title="Open Spec Mode sidebar" aria-label="Spec" aria-pressed="false">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 5a2 2 0 0 1 2 -2h10a2 2 0 0 1 2 2v14a2 2 0 0 1 -2 2h-10a2 2 0 0 1 -2 -2l0 -14"/><path d="M9 7l6 0"/><path d="M9 11l6 0"/><path d="M9 15l4 0"/></svg><span class="btn-label">Spec</span><span class="btn-count" hidden></span>
       </button>
       <!-- Shown by updateSubButtons (flowchart.js) when the selection can be moved into a subprocess, or is one -->
@@ -4696,18 +4904,9 @@ display: none;
   <div id="flow-tabs" class="flow-tabs" role="tablist" aria-label="Flows" data-overlay-top hidden></div>
 
   <!-- Spec Mode sidebar: step and flow Markdown specification -->
-  <aside id="spec-sidebar" class="spec-sidebar" data-spec-view="step" data-export-skip hidden role="complementary" aria-label="Flowchart specification">
+  <aside id="spec-sidebar" class="spec-sidebar" data-spec-view="all" data-export-skip hidden role="complementary" aria-label="Flowchart specification">
     <div id="spec-splitter" class="spec-splitter" role="separator" aria-orientation="vertical" aria-label="Resize specification sidebar" tabindex="0" aria-valuemin="340" aria-valuemax="560" aria-valuenow="400"></div>
-    <div class="spec-sidebar-head">
-      <div class="spec-tabs" role="tablist" aria-label="Specification view">
-        <button type="button" id="spec-tab-step" class="spec-tab" role="tab" data-spec-view="step" aria-selected="true">This step</button>
-        <button type="button" id="spec-tab-all" class="spec-tab" role="tab" data-spec-view="all" aria-selected="false">All steps</button>
-      </div>
-      <div class="spec-head-actions">
-        <button type="button" id="spec-close" class="spec-head-btn spec-close-btn" title="Close (Esc)" aria-label="Close Spec Mode"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6l-12 12"/><path d="M6 6l12 12"/></svg></button>
-      </div>
-    </div>
-    <div id="spec-body" class="spec-body" data-spec-view="step" role="tabpanel" aria-labelledby="spec-tab-step"></div>
+    <div id="spec-body" class="spec-body" data-spec-view="all"></div>
   </aside>
 
 
@@ -13260,6 +13459,15 @@ const text = String(entry == null ? '' : entry).trim();
 if (!text) return;
 specs[key] = specs[key] ? `${specs[key]}\n\n${text}` : text;
 }
+function mmdFlowCleanSpecNodes(raw) {
+if (!Array.isArray(raw)) return [];
+const out = [];
+raw.forEach((item) => {
+const s = item ? String(item).trim() : '';
+if (s && !out.includes(s)) out.push(s);
+});
+return out;
+}
 function mmdFlowOrderSpecs(specs, nodes) {
 if (!specs || typeof specs !== 'object' || Array.isArray(specs)) return {};
 const clean = {};
@@ -13268,13 +13476,21 @@ const v = specs[k];
 if (typeof v === 'string') {
 const trimmed = v.trim();
 if (trimmed) clean[k] = trimmed;
+} else if (v && typeof v === 'object' && !Array.isArray(v)) {
+const body = String(v.body == null ? '' : v.body).trim();
+if (body) clean[k] = { nodes: mmdFlowCleanSpecNodes(v.nodes), body };
 }
 });
 const ordered = {};
 if ('_overview' in clean) ordered._overview = clean._overview;
 (nodes || []).forEach((n) => {
 const id = n && n.id;
-if (typeof id === 'string' && id in clean && !(id in ordered)) ordered[id] = clean[id];
+if (typeof id !== 'string') return;
+if (id in clean && !(id in ordered)) ordered[id] = clean[id];
+Object.keys(clean)
+.filter((k) => !(k in ordered) && typeof clean[k] === 'object' && clean[k].nodes.length && clean[k].nodes[0] === id)
+.sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))
+.forEach((k) => { ordered[k] = clean[k]; });
 });
 Object.keys(clean).filter((k) => !(k in ordered)).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))
 .forEach((k) => { ordered[k] = clean[k]; });
@@ -13283,7 +13499,14 @@ return ordered;
 function mmdFlowMigrateNotesToSpecs(notes, specs) {
 const out = {};
 if (specs && typeof specs === 'object' && !Array.isArray(specs)) {
-Object.keys(specs).forEach((k) => { mmdFlowAppendSpec(out, k, specs[k]); });
+Object.keys(specs).forEach((k) => {
+const v = specs[k];
+if (typeof v === 'string') mmdFlowAppendSpec(out, k, v);
+else if (v && typeof v === 'object' && !Array.isArray(v)) {
+const body = String(v.body == null ? '' : v.body).trim();
+if (body) out[k] = { nodes: mmdFlowCleanSpecNodes(v.nodes), body };
+}
+});
 }
 (notes || []).forEach((n) => {
 if (!n || typeof n !== 'object') return;
@@ -13486,10 +13709,23 @@ edges.forEach((e) => {
 if (tabOf(e.from) === tabOf(e.to)) into(tabOf(e.from)).edges.push(e);
 else warnings.push(`[WARN] edge ${e.from} --> ${e.to} crosses a sub_ boundary and is dropped (a child links to its parent by the slug only)`);
 });
+let multiSpecSeq = 1;
 (specEntries || []).forEach(({ key, text }) => {
 if (key === '_overview') mmdFlowAppendSpec(parentTab.specs, '_overview', text);
 else if (key.startsWith('sub_') && Object.prototype.hasOwnProperty.call(children, key.slice(4)) && !realIds.has(key)) {
 mmdFlowAppendSpec(children[key.slice(4)].specs, '_overview', text);
+} else if (key.startsWith('_unlinked:')) {
+const k = key.slice(10).trim() || `spec_${multiSpecSeq++}`;
+const body = String(text || '').trim();
+if (body) parentTab.specs[k] = { nodes: [], body };
+} else if (key.includes(',')) {
+const ids = [...new Set(key.split(',').map((s) => s.trim()).filter(Boolean))];
+const body = String(text || '').trim();
+if (!body || !ids.length) return;
+const target = into(tabOf(ids[0]));
+let sk = `spec_${multiSpecSeq++}`;
+while (sk in target.specs) sk = `spec_${multiSpecSeq++}`;
+target.specs[sk] = { nodes: ids, body };
 } else mmdFlowAppendSpec(into(tabOf(key)).specs, key, text);
 });
 notes.forEach((n) => {
@@ -13670,10 +13906,20 @@ const specBlocks = [];
 tabs.forEach((t) => {
 const ordered = mmdFlowOrderSpecs(t.specs, t.nodes);
 Object.keys(ordered).forEach((key) => {
-const md = ordered[key];
-const specKey = t.slug !== null && key === '_overview'
+const entry = ordered[key];
+let specKey, md;
+if (typeof entry === 'string') {
+md = entry;
+specKey = t.slug !== null && key === '_overview'
 ? 'sub_' + sid('n', t.slug)
 : (key === '_overview' ? '_overview' : (ids.has('n\0' + key) ? sid('n', key) : key));
+} else if (entry && typeof entry === 'object') {
+md = String(entry.body || '');
+const nids = Array.isArray(entry.nodes) ? entry.nodes : [];
+specKey = nids.length
+? nids.map((nid) => (ids.has('n\0' + nid) ? sid('n', nid) : nid)).join(',')
+: `_unlinked:${key}`;
+} else return;
 const lines = [`%% @spec ${specKey}`];
 md.replace(/\r\n?/g, '\n').split('\n').forEach((ln) => {
 lines.push(ln.trim() ? `%% ${ln}` : '%%');
@@ -14732,6 +14978,8 @@ toolbarEl.setAttribute('role', 'toolbar');
 toolbarEl.setAttribute('aria-label', 'Markdown formatting');
 toolbarEl.hidden = readOnly;
 var buttons = [
+{ cmd: 'heading', label: 'Heading style', title: 'Cycle heading (H2 / H3 / H4 / Text)', html: renderIcon('heading', '<path d="M4 3.5v9M12 3.5v9M4 8h8"/>', 16) },
+{ sep: true },
 { cmd: 'bold', label: 'Bold', title: 'Bold (Ctrl+B)', html: renderIcon('bold', '<path d="M4.5 3.5h4a2.5 2.5 0 0 1 0 5h-4z"/><path d="M4.5 8.5h4.5a2.5 2.5 0 0 1 0 5h-4.5z"/>', 16) },
 { cmd: 'italic', label: 'Italic', title: 'Italic (Ctrl+I)', html: renderIcon('italic', '<path d="M7.5 3.5h4M4.5 12.5h4M9.5 3.5l-3 9"/>', 16) },
 { cmd: 'code', label: 'Inline code', title: 'Inline code (Ctrl+E)', html: renderIcon('code', '<path d="M5 5l-3 3l3 3M11 5l3 3l-3 3M9 3l-2 10"/>', 16) },
@@ -14900,7 +15148,7 @@ var wrapRect = safeRect(wrap);
 var scrollRect = safeRect(wrap.querySelector('.spec-ed-table-scroll')) || safeRect(table);
 var trRect = safeRect(tr);
 if (wrapRect && scrollRect && trRect) {
-var left = Math.max(2, Math.round(scrollRect.left - wrapRect.left - 22));
+var left = Math.round(scrollRect.left - wrapRect.left - 10);
 var top = Math.round(trRect.top - wrapRect.top + (trRect.height - 20) / 2);
 handle.style.left = left + 'px';
 handle.style.top = top + 'px';
@@ -15081,7 +15329,7 @@ if (bestRow) {
 var side = bestRow.side;
 var sLeft = Math.round(scrollRect.left - wrapRect.left);
 var sRight = Math.round(scrollRect.right - wrapRect.left);
-var btnX = side === 'right' ? sRight + 12 : Math.max(10, sLeft - 12);
+var btnX = side === 'right' ? sRight + 10 : sLeft - 10;
 var btnY = Math.round(bestRow.pos - wrapRect.top);
 wrap._tblInsertBtn.setAttribute('data-tbl-insert', 'row');
 wrap._tblInsertBtn.setAttribute('data-tbl-index', String(bestRow.idx));
@@ -15853,6 +16101,20 @@ placeCaretAtEnd(li.querySelector('span') || li);
 }
 emitCommit(false);
 }
+function cycleHeadingBlock() {
+if (readOnly || isRaw) return;
+ensureEditableBlock();
+var block = findClosestBlock(getCaretNode());
+if (!block || !block.parentNode || block.classList.contains('spec-ed-table-wrap')) return;
+var tag = block.tagName;
+var nextTag = tag === 'H2' ? 'h3' : tag === 'H3' ? 'h4' : tag === 'H4' ? 'p' : 'h2';
+var nextEl = document.createElement(nextTag);
+while (block.firstChild) nextEl.appendChild(block.firstChild);
+if (!nextEl.firstChild) nextEl.innerHTML = '<br>';
+block.parentNode.replaceChild(nextEl, block);
+placeCaretAtEnd(nextEl);
+emitCommit(false);
+}
 listen(toolbarEl, 'mousedown', function (e) {
 e.preventDefault();
 });
@@ -15860,7 +16122,8 @@ listen(toolbarEl, 'click', function (e) {
 var btn = e.target.closest('button[data-cmd]');
 if (!btn || readOnly) return;
 var cmd = btn.getAttribute('data-cmd');
-if (cmd === 'bold') toggleInlineFormat('strong');
+if (cmd === 'heading') cycleHeadingBlock();
+else if (cmd === 'bold') toggleInlineFormat('strong');
 else if (cmd === 'italic') toggleInlineFormat('em');
 else if (cmd === 'code') toggleInlineFormat('code');
 else if (cmd === 'link') openLinkPopover();
@@ -15920,11 +16183,17 @@ hideInsertRail(w);
 hideTableHandles(w);
 });
 rootEl.classList.remove('is-focused');
+surfaceEl.querySelectorAll('.spec-ed-cell-active').forEach(function (c) { c.classList.remove('spec-ed-cell-active'); });
 if (!readOnly) emitCommit(false);
 }
 });
 if (typeof document !== 'undefined') {
 listen(document, 'mousedown', function (e) {
+var ae = document.activeElement;
+if (ae && ae !== document.body && rootEl.contains(ae) && !rootEl.contains(e.target)
+&& !(activeTableMenu && activeTableMenu.menuEl.contains(e.target))) {
+ae.blur();
+}
 if (!activeTableMenu) return;
 var t = e.target;
 if (t && (activeTableMenu.menuEl.contains(t) || activeTableMenu.anchorBtn === t || (activeTableMenu.anchorBtn.contains && activeTableMenu.anchorBtn.contains(t)))) {
@@ -19052,18 +19321,39 @@ updateAutoLayoutButton();
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const NOTE_ICON = ui.icon('note-lines', { size: 'xs' });
 const btnSpec = document.getElementById('btn-spec');
+if (btnSpec) {
+const btnTidy = document.getElementById('btn-auto-tidy');
+if (btnTidy) btnTidy.before(btnSpec);
+}
 const specSidebar = document.getElementById('spec-sidebar');
 const specSplitter = document.getElementById('spec-splitter');
-const specTabStep = document.getElementById('spec-tab-step');
-const specTabAll = document.getElementById('spec-tab-all');
-const specCloseBtn = document.getElementById('spec-close');
 const specBody = document.getElementById('spec-body');
+const specThumb = document.createElement('div');
+specThumb.className = 'spec-scroll-thumb';
+specThumb.setAttribute('aria-hidden', 'true');
+specSidebar.appendChild(specThumb);
+let specThumbTimer = 0;
+function updateSpecThumb(show) {
+const { scrollHeight, clientHeight, scrollTop, offsetTop } = specBody;
+if (scrollHeight <= clientHeight + 1) { specThumb.classList.remove('is-visible'); return; }
+const inset = 8;
+const track = clientHeight - inset * 2;
+const h = Math.max(32, track * clientHeight / scrollHeight);
+specThumb.style.height = h + 'px';
+specThumb.style.top = (offsetTop + inset + (track - h) * scrollTop / (scrollHeight - clientHeight)) + 'px';
+if (!show) return;
+specThumb.classList.add('is-visible');
+clearTimeout(specThumbTimer);
+specThumbTimer = setTimeout(() => specThumb.classList.remove('is-visible'), 900);
+}
+specBody.addEventListener('scroll', () => updateSpecThumb(true), { passive: true });
+specBody.addEventListener('mouseenter', () => updateSpecThumb(true));
+if (window.ResizeObserver) new ResizeObserver(() => updateSpecThumb(false)).observe(specBody);
 const SPEC_MIN_W = 340;
 const SPEC_MAX_W = 560;
 const SPEC_CLOSE_MS = 230;
 const SPEC_DIRTY_DEBOUNCE_MS = 600;
 let specOpen = false;
-let specView = 'step';
 let specWidthPx = 400;
 let specAddingKey = null;
 let specDirtyTimer = 0;
@@ -19082,21 +19372,59 @@ const c = swimlanesContainer.getBoundingClientRect(), r = el.getBoundingClientRe
 return { x: (r.left - c.left) / scale, y: (r.top - c.top) / scale, w: r.width / scale, h: r.height / scale };
 }
 const specsMap = () => (chartData.specs && typeof chartData.specs === 'object' && !Array.isArray(chartData.specs) ? chartData.specs : null);
-const specRawOf = (key) => { const m = specsMap(); return m && typeof m[key] === 'string' ? m[key] : ''; };
+const specBodyOf = (entry) => (typeof entry === 'string' ? entry : (entry && typeof entry === 'object' && !Array.isArray(entry) ? String(entry.body || '') : ''));
+const specNodesOf = (key, entry) => {
+if (key === '_overview') return [];
+if (typeof entry === 'string') return nodeById(key) ? [key] : [];
+if (entry && typeof entry === 'object' && !Array.isArray(entry) && Array.isArray(entry.nodes)) {
+return [...new Set(entry.nodes.filter(id => id && nodeById(id)).map(String))];
+}
+return [];
+};
+const specRawOf = (key) => { const m = specsMap(); return m && key in m ? specBodyOf(m[key]) : ''; };
 const specTextOf = (key) => specRawOf(key).trim();
+const specEntriesForNode = (nodeId) => {
+const m = specsMap();
+if (!m || !nodeId) return [];
+return Object.keys(m).filter(k => k !== '_overview' && specBodyOf(m[k]).trim() && specNodesOf(k, m[k]).includes(nodeId));
+};
+const nodeHasSpec = (nodeId) => specEntriesForNode(nodeId).length > 0;
+const allocSpecKey = () => {
+const m = specsMap() || {};
+let i = 1;
+while (`spec_${i}` in m) i++;
+return `spec_${i}`;
+};
 function pruneSpecs() {
 const m = specsMap();
 if (!m) return;
 const ids = new Set((chartData.nodes || []).map(n => n.id));
 Object.keys(m).forEach(k => {
-if ((k !== '_overview' && !ids.has(k)) || typeof m[k] !== 'string' || !m[k].trim()) delete m[k];
+const v = m[k];
+if (typeof v === 'string') {
+if ((k !== '_overview' && !ids.has(k)) || !v.trim()) delete m[k];
+} else if (v && typeof v === 'object' && !Array.isArray(v)) {
+const body = String(v.body || '').trim();
+if (!body) delete m[k];
+else v.nodes = (Array.isArray(v.nodes) ? v.nodes : []).filter(id => ids.has(id));
+} else {
+delete m[k];
+}
 });
 if (!Object.keys(m).length) delete chartData.specs;
 }
 function deleteSpecsFor(ids) {
 const m = specsMap();
 if (!m || !ids || !ids.length) return;
-ids.forEach(id => { delete m[id]; });
+const del = new Set(ids);
+Object.keys(m).forEach(k => {
+const v = m[k];
+if (typeof v === 'string') {
+if (del.has(k)) delete m[k];
+} else if (v && typeof v === 'object' && Array.isArray(v.nodes)) {
+v.nodes = v.nodes.filter(id => !del.has(id));
+}
+});
 if (!Object.keys(m).length) delete chartData.specs;
 }
 function orderedFlowNodes() {
@@ -19108,9 +19436,11 @@ return (chartData.nodes || [])
 .sort((a, b) => ((a.x || 0) - (b.x || 0)) || ((laneAt[a.laneId] || 0) - (laneAt[b.laneId] || 0)) || ((a.y || 0) - (b.y || 0)));
 }
 function specDocCount() {
-let count = specTextOf('_overview') ? 1 : 0;
-(chartData.nodes || []).forEach(n => {
-if (!isConnector(n) && specTextOf(n.id)) count++;
+const m = specsMap();
+if (!m) return 0;
+let count = 0;
+Object.keys(m).forEach(k => {
+if (specBodyOf(m[k]).trim()) count++;
 });
 return count;
 }
@@ -19126,7 +19456,7 @@ badge.hidden = !count;
 btnSpec.title = specOpen ? 'Close Spec Mode (Esc)' : (count ? `Open Spec Mode (${count})` : 'Open Spec Mode');
 }
 function buildNoteBadge(node) {
-if (!node || isConnector(node) || !specTextOf(node.id)) return null;
+if (!node || isConnector(node) || !nodeHasSpec(node.id)) return null;
 const b = document.createElement('button');
 b.type = 'button';
 b.className = 'note-badge';
@@ -19151,16 +19481,30 @@ if (prev) prev.remove();
 const next = node ? buildNoteBadge(node) : null;
 if (next) el.appendChild(next);
 }
+function syncSpecBadgesForKey(key, extraNodes = []) {
+const m = specsMap();
+const linked = m && key in m ? specNodesOf(key, m[key]) : [];
+const all = new Set([...linked, ...extraNodes]);
+if (key !== '_overview' && nodeById(key)) all.add(key);
+all.forEach(syncNodeSpecBadge);
+}
 function setSpecDraft(key, md) {
 const text = String(md || '');
+const m = specsMap();
+const prevNodes = m && key in m ? specNodesOf(key, m[key]) : [];
 if (text.trim()) {
 if (!chartData.specs || typeof chartData.specs !== 'object' || Array.isArray(chartData.specs)) chartData.specs = {};
+const cur = chartData.specs[key];
+if (cur && typeof cur === 'object' && !Array.isArray(cur)) {
+chartData.specs[key] = { nodes: Array.isArray(cur.nodes) ? cur.nodes.slice() : [], body: text };
+} else {
 chartData.specs[key] = text;
+}
 } else if (specsMap()) {
 delete chartData.specs[key];
 if (!Object.keys(chartData.specs).length) delete chartData.specs;
 }
-syncNodeSpecBadge(key);
+syncSpecBadgesForKey(key, prevNodes);
 updateSpecButton();
 }
 function flushSpecDirty() {
@@ -19169,15 +19513,22 @@ clearTimeout(specDirtyTimer);
 specDirtyTimer = 0;
 }
 if (specDirtyKey) {
+const m = specsMap();
+const cur = m ? m[specDirtyKey] : null;
+const prevNodes = cur != null ? specNodesOf(specDirtyKey, cur) : [];
 const trimmed = specRawOf(specDirtyKey).trim();
 if (trimmed) {
 if (!chartData.specs) chartData.specs = {};
+if (cur && typeof cur === 'object' && !Array.isArray(cur)) {
+chartData.specs[specDirtyKey] = { nodes: Array.isArray(cur.nodes) ? cur.nodes.slice() : [], body: trimmed };
+} else {
 chartData.specs[specDirtyKey] = trimmed;
+}
 } else if (specsMap()) {
 delete chartData.specs[specDirtyKey];
 if (!Object.keys(chartData.specs).length) delete chartData.specs;
 }
-syncNodeSpecBadge(specDirtyKey);
+syncSpecBadgesForKey(specDirtyKey, prevNodes);
 updateSpecButton();
 specDirtyKey = null;
 }
@@ -19186,7 +19537,137 @@ specHasPendingUndo = false;
 updateStatus(true);
 }
 }
-function destroySpecEditors() {
+let activeSpecLinkPop = null;
+function closeSpecLinkPop() {
+if (!activeSpecLinkPop) return;
+const { pop, btn, onDocDown, onKey } = activeSpecLinkPop;
+if (btn) btn.setAttribute('aria-expanded', 'false');
+if (pop && pop.parentNode) pop.parentNode.removeChild(pop);
+document.removeEventListener('mousedown', onDocDown, true);
+window.removeEventListener('keydown', onKey, true);
+activeSpecLinkPop = null;
+}
+function setSpecLinks(key, nextNodeIds, opts = {}) {
+flushSpecDirty();
+const m = specsMap();
+if (!m || !(key in m)) return key;
+const body = specBodyOf(m[key]).trim();
+if (!body) return key;
+const prevNodes = specNodesOf(key, m[key]);
+const cleanNodes = [...new Set((nextNodeIds || []).filter(id => id && nodeById(id)).map(String))];
+let nextKey = key;
+if (cleanNodes.length === 1) {
+const nid = cleanNodes[0];
+if (nid === key || !(nid in m)) {
+if (key !== nid) delete m[key];
+m[nid] = body;
+nextKey = nid;
+} else {
+const targetKey = nodeById(key) ? allocSpecKey() : key;
+if (targetKey !== key) delete m[key];
+m[targetKey] = { nodes: [nid], body };
+nextKey = targetKey;
+}
+} else {
+const targetKey = nodeById(key) ? allocSpecKey() : key;
+if (targetKey !== key) delete m[key];
+m[targetKey] = { nodes: cleanNodes, body };
+nextKey = targetKey;
+}
+syncSpecBadgesForKey(nextKey, prevNodes);
+updateSpecButton();
+updateStatus(true);
+renderSpecSidebar({ force: true, keepLinkPop: !!opts.keepLinkPop });
+return nextKey;
+}
+function deleteSpecKey(key) {
+flushSpecDirty();
+closeSpecLinkPop();
+const m = specsMap();
+if (!m || !(key in m)) return;
+const prevNodes = specNodesOf(key, m[key]);
+delete m[key];
+if (!Object.keys(m).length) delete chartData.specs;
+syncSpecBadgesForKey(key, prevNodes);
+updateSpecButton();
+updateStatus(true);
+renderSpecSidebar({ force: true });
+}
+function openSpecLinkPop(key, anchorBtn) {
+if (isPresenting()) return;
+if (activeSpecLinkPop && activeSpecLinkPop.btn === anchorBtn) {
+closeSpecLinkPop();
+return;
+}
+closeSpecLinkPop();
+const m = specsMap();
+if (!m || !(key in m)) return;
+let curKey = key;
+const pop = document.createElement('div');
+pop.className = 'spec-link-pop';
+pop.setAttribute('role', 'dialog');
+pop.setAttribute('aria-label', 'Link spec to steps');
+const heading = document.createElement('div');
+heading.className = 'spec-link-pop-title';
+heading.textContent = 'Link to steps';
+const list = document.createElement('div');
+list.className = 'spec-link-pop-list';
+const steps = orderedFlowNodes();
+const linkedSet = new Set(specNodesOf(curKey, m[curKey]));
+steps.forEach(n => {
+const row = document.createElement('label');
+row.className = 'spec-link-opt';
+const cb = document.createElement('input');
+cb.type = 'checkbox';
+cb.checked = linkedSet.has(n.id);
+cb.dataset.linkNodeId = n.id;
+cb.addEventListener('change', () => {
+if (cb.checked) linkedSet.add(n.id);
+else linkedSet.delete(n.id);
+const orderedNext = steps.filter(s => linkedSet.has(s.id)).map(s => s.id);
+curKey = setSpecLinks(curKey, orderedNext, { keepLinkPop: true });
+});
+const lbl = document.createElement('span');
+lbl.className = 'spec-link-opt-label';
+lbl.textContent = n.label || 'Untitled step';
+row.append(cb, lbl);
+list.appendChild(row);
+});
+const sep = document.createElement('div');
+sep.className = 'spec-link-pop-sep';
+const delBtn = document.createElement('button');
+delBtn.type = 'button';
+delBtn.className = 'spec-link-del';
+delBtn.textContent = 'Delete spec';
+delBtn.addEventListener('click', () => deleteSpecKey(curKey));
+pop.append(heading, list, sep, delBtn);
+document.body.appendChild(pop);
+const r = anchorBtn.getBoundingClientRect();
+const pw = pop.offsetWidth || 230;
+const ph = pop.offsetHeight || 220;
+const left = Math.max(12, Math.min(window.innerWidth - pw - 12, r.right - pw));
+const top = (r.bottom + 6 + ph <= window.innerHeight - 12) ? (r.bottom + 6) : Math.max(12, r.top - ph - 6);
+pop.style.left = `${Math.round(left)}px`;
+pop.style.top = `${Math.round(top)}px`;
+anchorBtn.setAttribute('aria-expanded', 'true');
+const onDocDown = (e) => {
+if (pop.contains(e.target) || anchorBtn.contains(e.target)) return;
+closeSpecLinkPop();
+};
+const onKey = (e) => {
+if (e.key === 'Escape') {
+e.preventDefault();
+e.stopImmediatePropagation();
+e.stopPropagation();
+closeSpecLinkPop();
+}
+};
+document.addEventListener('mousedown', onDocDown, true);
+window.addEventListener('keydown', onKey, true);
+activeSpecLinkPop = { pop, btn: anchorBtn, onDocDown, onKey };
+}
+function destroySpecEditors(keepLinkPop = false) {
+if (!keepLinkPop) closeSpecLinkPop();
 specEditors.forEach(ed => { if (ed && typeof ed.destroy === 'function') ed.destroy(); });
 specEditors.clear();
 if (specBody) specBody.textContent = '';
@@ -19310,33 +19791,191 @@ if (selectedNodeIds.size !== 1 || !selectedNodeId) return null;
 const n = nodeById(selectedNodeId);
 return n && !isConnector(n) ? n : null;
 }
+function selectSpecNodes(nodeIds, centerFirst = false) {
+const valid = (nodeIds || []).filter(id => !!nodeById(id));
+if (!valid.length) return;
+const hadEdge = !!selectedEdgeId;
+selectedNodeId = valid[0];
+selectedNodeIds = new Set(valid);
+selectedEdgeId = null;
+if (selectedLaneId) { selectedLaneId = null; markSelectedLane(); }
+markSelectedNodes();
+if (hadEdge) renderEdges();
+syncSpecOnSelection();
+if (centerFirst) centerViewportOn(nodeElOf(valid[0]));
+}
+const LINK_ICON = '<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 9.5l3-3"/><path d="M7 4.5a3 3 0 0 1 4.2 4.2l-.7.7"/><path d="M9 11.5l-.7.7a3 3 0 0 1-4.2-4.2l.7-.7"/></svg>';
+const COLLAPSE_ALL_ICON = '<svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5L8 9.5l3 3"/><path d="M5 3.5L8 6.5l3-3"/></svg>';
+const EXPAND_ALL_ICON = '<svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 6.5L8 3.5l3 3"/><path d="M5 9.5L8 12.5l3-3"/></svg>';
 function renderSpecSidebar(opts = {}) {
 if (!specOpen || !specBody) return;
 const step = activeSpecStep();
 if (!opts.force && specBody.contains(document.activeElement)) return;
-if (specSidebar) specSidebar.dataset.specView = specView;
-specBody.dataset.specView = specView;
-destroySpecEditors();
+if (specSidebar) specSidebar.dataset.specView = 'all';
+specBody.dataset.specView = 'all';
+destroySpecEditors(!!opts.keepLinkPop);
 const readOnly = isPresenting();
-if (specView === 'step') {
-if (step) {
-const title = document.createElement('div');
-title.className = 'spec-card-title';
-title.textContent = step.label || 'Untitled step';
-const card = createSpecCard(step.id, title, laneBadgeEl(step), true);
-const hasText = !!specTextOf(step.id);
-if (hasText || specAddingKey === step.id) {
+const attachCardBody = (card, el, chipsEl = null) => {
+const body = document.createElement('div');
+body.className = 'spec-card-body';
+const inner = document.createElement('div');
+inner.className = 'spec-card-body-inner';
+if (chipsEl) inner.appendChild(chipsEl);
+inner.appendChild(el);
+body.appendChild(inner);
+card.appendChild(body);
+};
+const ovTitle = document.createElement('div');
+ovTitle.className = 'spec-card-title';
+ovTitle.textContent = 'Diagram overview';
+const ovActions = document.createElement('div');
+ovActions.className = 'spec-overview-actions';
+const fb = flowBadgeEl();
+if (fb) ovActions.appendChild(fb);
+const collapseAllBtn = document.createElement('button');
+collapseAllBtn.type = 'button';
+collapseAllBtn.id = 'spec-collapse-all';
+collapseAllBtn.className = 'spec-collapse-all-btn';
+collapseAllBtn.hidden = true;
+ovActions.appendChild(collapseAllBtn);
+const ovCard = createSpecCard('_overview', ovTitle, ovActions, false, null);
+ovCard.classList.add('spec-card-overview');
+if (!readOnly || specTextOf('_overview')) {
 const host = document.createElement('div');
 host.className = 'spec-editor-host';
-card.appendChild(host);
-specBody.appendChild(card);
-mountSpecEditor(host, step.id, 'Write specification for this step...');
-} else if (readOnly) {
+ovCard.appendChild(host);
+specBody.appendChild(ovCard);
+mountSpecEditor(host, '_overview', 'Add a high-level overview for this flow...');
+} else {
 const empty = document.createElement('div');
 empty.className = 'spec-empty-inline';
-empty.textContent = 'No specification for this step.';
-card.appendChild(empty);
+empty.textContent = 'No overview for this flow.';
+ovCard.appendChild(empty);
+specBody.appendChild(ovCard);
+}
+const flowNodes = orderedFlowNodes();
+const flowIndex = new Map(flowNodes.map((n, i) => [n.id, i]));
+const m = specsMap() || {};
+const entries = [];
+Object.keys(m).forEach(k => {
+if (k === '_overview') return;
+if (!specBodyOf(m[k]).trim()) return;
+const linked = specNodesOf(k, m[k]).sort((a, b) => (flowIndex.get(a) ?? 9999) - (flowIndex.get(b) ?? 9999));
+entries.push({ key: k, linked, hasText: true });
+});
+entries.sort((a, b) => {
+const ai = a.linked.length ? (flowIndex.get(a.linked[0]) ?? 9999) : 10000;
+const bi = b.linked.length ? (flowIndex.get(b.linked[0]) ?? 9999) : 10000;
+return ai - bi || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0);
+});
+const pendingId = !readOnly ? (specAddingKey || (step && !nodeHasSpec(step.id) ? step.id : null)) : null;
+if (pendingId && nodeById(pendingId) && !entries.some(e => e.key === pendingId || e.linked.includes(pendingId))) {
+const pIdx = flowIndex.get(pendingId) ?? 9999;
+const insertAt = entries.findIndex(e => (e.linked.length ? (flowIndex.get(e.linked[0]) ?? 9999) : 10000) > pIdx);
+const pendingEntry = { key: pendingId, linked: [pendingId], hasText: false };
+if (insertAt < 0) entries.push(pendingEntry);
+else entries.splice(insertAt, 0, pendingEntry);
+}
+if (!entries.length) {
+const empty = document.createElement('div');
+empty.className = 'spec-empty-inline';
+empty.textContent = readOnly ? 'No documented steps in this flow.' : 'No documented steps yet. Select a step on the diagram to write one.';
+specBody.appendChild(empty);
+return;
+}
+let activeCard = null;
+entries.forEach(({ key, linked, hasText }) => {
+const primaryNode = linked.length ? nodeById(linked[0]) : null;
+const stepTitle = primaryNode
+? (linked.length > 1 ? `${primaryNode.label || 'Untitled step'} (+${linked.length - 1})` : (primaryNode.label || 'Untitled step'))
+: 'Unlinked spec';
+const isActive = linked.some(id => selectedNodeIds.has(id));
+const headBtn = document.createElement('button');
+headBtn.type = 'button';
+headBtn.className = 'spec-card-title-btn';
+headBtn.title = linked.length ? 'Focus linked step(s) on diagram' : 'Unlinked specification';
+const title = document.createElement('span');
+title.className = 'spec-card-title';
+title.textContent = stepTitle;
+headBtn.appendChild(title);
+if (primaryNode) {
+const lb = laneBadgeEl(primaryNode);
+if (lb) headBtn.appendChild(lb);
+} else {
+const ub = document.createElement('span');
+ub.className = 'spec-unlinked-badge';
+ub.textContent = 'Unlinked';
+headBtn.appendChild(ub);
+}
+headBtn.addEventListener('click', () => {
+if (linked.length) selectSpecNodes(linked, true);
+});
+let linkBtn = null;
+if (!readOnly && hasText) {
+linkBtn = document.createElement('button');
+linkBtn.type = 'button';
+linkBtn.className = 'spec-link-btn';
+linkBtn.title = 'Link steps or delete spec';
+linkBtn.setAttribute('aria-label', 'Link steps or delete spec');
+linkBtn.setAttribute('aria-haspopup', 'dialog');
+linkBtn.setAttribute('aria-expanded', 'false');
+linkBtn.innerHTML = LINK_ICON;
+linkBtn.addEventListener('click', (e) => {
+e.stopPropagation();
+openSpecLinkPop(key, linkBtn);
+});
+}
+const card = createSpecCard(key, headBtn, linkBtn, isActive, stepTitle);
+card.dataset.specNodes = linked.join(',');
+card.addEventListener('click', (e) => {
+if (e.target.closest('.spec-collapse-btn, .spec-card-title-btn, .spec-link-btn, .spec-link-chip-rm')) return;
+if (!linked.length) return;
+const same = selectedNodeIds.size === linked.length && linked.every(id => selectedNodeIds.has(id));
+if (!same) selectSpecNodes(linked, false);
+});
+if (!hasText) card.dataset.specUndoc = '1';
+let chipsEl = null;
+if (linked.length > 1) {
+chipsEl = document.createElement('div');
+chipsEl.className = 'spec-link-chips';
+linked.forEach(nid => {
+const nd = nodeById(nid);
+if (!nd) return;
+const chip = document.createElement('span');
+chip.className = 'spec-link-chip';
+chip.dataset.chipNodeId = nid;
+const chipBtn = document.createElement('button');
+chipBtn.type = 'button';
+chipBtn.className = 'spec-link-chip-btn';
+chipBtn.textContent = nd.label || 'Untitled step';
+chipBtn.title = 'Focus step on diagram';
+chipBtn.addEventListener('click', (e) => {
+e.stopPropagation();
+selectSpecNodes([nid], true);
+});
+chip.appendChild(chipBtn);
+if (!readOnly) {
+const rm = document.createElement('button');
+rm.type = 'button';
+rm.className = 'spec-link-chip-rm';
+rm.title = `Unlink ${nd.label || 'step'}`;
+rm.setAttribute('aria-label', `Unlink ${nd.label || 'step'}`);
+rm.textContent = '×';
+rm.addEventListener('click', (e) => {
+e.stopPropagation();
+setSpecLinks(key, linked.filter(id => id !== nid));
+});
+chip.appendChild(rm);
+}
+chipsEl.appendChild(chip);
+});
+}
+if (hasText || specAddingKey === key) {
+const host = document.createElement('div');
+host.className = 'spec-editor-host';
+attachCardBody(card, host, chipsEl);
 specBody.appendChild(card);
+mountSpecEditor(host, key, 'Write specification for this step...');
 } else {
 const empty = document.createElement('div');
 empty.className = 'spec-empty';
@@ -19347,166 +19986,76 @@ btn.type = 'button';
 btn.className = 'spec-add-btn';
 btn.textContent = 'Add spec';
 btn.addEventListener('click', () => {
-specAddingKey = step.id;
+specAddingKey = key;
 renderSpecSidebar({ force: true });
-const ed = specEditors.get(step.id);
+const ed = specEditors.get(key);
 if (ed) ed.focus();
 });
 empty.append(msg, btn);
-card.appendChild(empty);
+attachCardBody(card, empty);
 specBody.appendChild(card);
 }
-} else {
-const ovTitle = document.createElement('div');
-ovTitle.className = 'spec-card-title';
-ovTitle.textContent = 'Diagram overview';
-const ovCard = createSpecCard('_overview', ovTitle, flowBadgeEl(), false);
-if (!readOnly || specTextOf('_overview')) {
-const host = document.createElement('div');
-host.className = 'spec-editor-host';
-ovCard.appendChild(host);
-specBody.appendChild(ovCard);
-mountSpecEditor(host, '_overview', 'Add a high-level overview for this flow...');
-} else {
-const empty = document.createElement('div');
-empty.className = 'spec-empty-inline';
-empty.textContent = 'No overview for this flow.';
-ovCard.appendChild(empty);
-specBody.appendChild(ovCard);
-}
-const documented = orderedFlowNodes().filter(n => specTextOf(n.id));
-const listSec = document.createElement('div');
-listSec.className = 'spec-list-section';
-const heading = document.createElement('div');
-heading.className = 'spec-list-heading';
-heading.textContent = `Documented steps (${documented.length})`;
-listSec.appendChild(heading);
-if (!documented.length) {
-const emptyList = document.createElement('div');
-emptyList.className = 'spec-empty-inline';
-emptyList.textContent = readOnly ? 'No documented steps in this flow.' : 'No documented steps yet. Select a step to add a specification.';
-listSec.appendChild(emptyList);
-} else {
-const list = document.createElement('div');
-list.className = 'spec-jump-list';
-documented.forEach(n => {
-const item = document.createElement('button');
-item.type = 'button';
-item.className = 'spec-jump-item';
-const top = document.createElement('div');
-top.className = 'spec-jump-top';
-const name = document.createElement('span');
-name.className = 'spec-jump-name';
-name.textContent = n.label || 'Untitled step';
-top.appendChild(name);
-const lb = laneBadgeEl(n);
-if (lb) top.appendChild(lb);
-const prev = document.createElement('div');
-prev.className = 'spec-jump-preview';
-prev.textContent = buildSpecPreviewLine(specTextOf(n.id));
-item.append(top, prev);
-item.addEventListener('click', () => {
-selectNode(n.id);
-centerViewportOn(nodeElOf(n.id));
+if (isActive && !activeCard) activeCard = card;
 });
-list.appendChild(item);
+const syncCollapseAllBtn = () => {
+const cards = [...specBody.querySelectorAll('.spec-card[data-spec-key]:not(.spec-card-overview)')];
+if (!cards.length) { collapseAllBtn.hidden = true; return; }
+collapseAllBtn.hidden = false;
+const allCollapsed = cards.every(c => c.classList.contains('is-collapsed'));
+collapseAllBtn.innerHTML = allCollapsed ? EXPAND_ALL_ICON : COLLAPSE_ALL_ICON;
+const label = allCollapsed ? 'Expand all specs' : 'Collapse all specs';
+collapseAllBtn.title = label;
+collapseAllBtn.setAttribute('aria-label', label);
+collapseAllBtn.setAttribute('aria-pressed', String(allCollapsed));
+};
+collapseAllBtn.addEventListener('click', () => {
+const cards = [...specBody.querySelectorAll('.spec-card[data-spec-key]:not(.spec-card-overview)')];
+if (!cards.length) return;
+const shouldCollapse = !cards.every(c => c.classList.contains('is-collapsed'));
+cards.forEach(c => {
+const k = c.dataset.specKey;
+const ck = specCollapseKey(k);
+if (shouldCollapse) specCollapsed.add(ck);
+else specCollapsed.delete(ck);
+updateSpecCollapseState(c, c.dataset.specTitle || 'Step', shouldCollapse);
 });
-listSec.appendChild(list);
-}
-specBody.appendChild(listSec);
-}
-return;
-}
-const ovTitle = document.createElement('div');
-ovTitle.className = 'spec-card-title';
-ovTitle.textContent = 'Diagram overview';
-const ovCard = createSpecCard('_overview', ovTitle, flowBadgeEl(), false, 'Diagram overview');
-if (!readOnly || specTextOf('_overview')) {
-const host = document.createElement('div');
-host.className = 'spec-editor-host';
-ovCard.appendChild(host);
-specBody.appendChild(ovCard);
-mountSpecEditor(host, '_overview', 'Add a high-level overview for this flow...');
-} else {
-const empty = document.createElement('div');
-empty.className = 'spec-empty-inline';
-empty.textContent = 'No overview for this flow.';
-ovCard.appendChild(empty);
-specBody.appendChild(ovCard);
-}
-const documented = orderedFlowNodes().filter(n => specTextOf(n.id));
-if (!documented.length) {
-const empty = document.createElement('div');
-empty.className = 'spec-empty-inline';
-empty.textContent = readOnly ? 'No documented steps in this flow.' : 'No documented steps yet. Switch to "This step" and select a step to write one.';
-specBody.appendChild(empty);
-return;
-}
-documented.forEach(n => {
-const stepTitle = n.label || 'Untitled step';
-const headBtn = document.createElement('button');
-headBtn.type = 'button';
-headBtn.className = 'spec-card-title-btn';
-headBtn.title = 'Focus step on diagram';
-const title = document.createElement('span');
-title.className = 'spec-card-title';
-title.textContent = stepTitle;
-headBtn.appendChild(title);
-const lb = laneBadgeEl(n);
-if (lb) headBtn.appendChild(lb);
-headBtn.addEventListener('click', () => {
-selectNode(n.id);
-centerViewportOn(nodeElOf(n.id));
+syncCollapseAllBtn();
 });
-const card = createSpecCard(n.id, headBtn, null, !!(step && step.id === n.id), stepTitle);
-const host = document.createElement('div');
-host.className = 'spec-editor-host';
-card.appendChild(host);
-specBody.appendChild(card);
-mountSpecEditor(host, n.id, 'Write specification for this step...');
-});
+specBody.onSpecCollapseToggle = syncCollapseAllBtn;
+syncCollapseAllBtn();
+if (activeCard && !activeCard.contains(document.activeElement)) {
+activeCard.scrollIntoView({ block: 'nearest', behavior: motion.enabled() ? 'smooth' : 'auto' });
+}
 }
 function syncSpecOnSelection() {
 if (!specOpen || !specBody) return;
 const step = activeSpecStep();
-if (specView === 'step') {
-const currentCard = specBody.querySelector('.spec-card[data-spec-key]');
-const currentKey = currentCard ? currentCard.dataset.specKey : null;
-const nextKey = step ? step.id : '_overview';
-if (currentKey !== nextKey) {
+const needsCard = !!(step && !isPresenting() && !nodeHasSpec(step.id) && !specBody.querySelector(`.spec-card[data-spec-key="${CSS.escape(step.id)}"]`));
+const staleUndoc = [...specBody.querySelectorAll('.spec-card[data-spec-undoc="1"]')].some(c => !step || c.dataset.specKey !== step.id);
+if (needsCard || staleUndoc) {
 specAddingKey = null;
 renderSpecSidebar({ force: true });
-}
 return;
 }
 let activeCard = null;
 specBody.querySelectorAll('.spec-card[data-spec-key]').forEach(card => {
-const isMatch = !!(step && card.dataset.specKey === step.id);
-card.classList.toggle('is-active', isMatch);
-if (isMatch) {
-activeCard = card;
-const ck = specCollapseKey(step.id);
+const k = card.dataset.specKey;
+if (k === '_overview') return;
+const linked = (card.dataset.specNodes || '').split(',').filter(Boolean);
+const active = linked.some(id => selectedNodeIds.has(id));
+card.classList.toggle('is-active', active);
+if (active) {
+if (!activeCard) activeCard = card;
+const ck = specCollapseKey(k);
 if (specCollapsed.has(ck)) {
 specCollapsed.delete(ck);
-updateSpecCollapseState(card, card.dataset.specTitle || step.label || 'Untitled step', false);
+updateSpecCollapseState(card, card.dataset.specTitle || 'Step', false);
 }
 }
 });
 if (activeCard && !activeCard.contains(document.activeElement)) {
 activeCard.scrollIntoView({ block: 'nearest', behavior: motion.enabled() ? 'smooth' : 'auto' });
 }
-}
-function setSpecView(view) {
-flushSpecDirty();
-specView = view === 'all' ? 'all' : 'step';
-if (specSidebar) specSidebar.dataset.specView = specView;
-if (specTabStep) specTabStep.setAttribute('aria-selected', String(specView === 'step'));
-if (specTabAll) specTabAll.setAttribute('aria-selected', String(specView === 'all'));
-if (specBody) {
-specBody.dataset.specView = specView;
-specBody.setAttribute('aria-labelledby', specView === 'step' ? 'spec-tab-step' : 'spec-tab-all');
-}
-if (specOpen) renderSpecSidebar({ force: true });
 }
 function setSpecOpen(open, opts = {}) {
 if (!specSidebar) return;
@@ -19542,14 +20091,12 @@ function openSpecForStep(nodeId, focusEditor = false) {
 const node = nodeById(nodeId);
 if (!node || isConnector(node)) return;
 if (selectedNodeId !== nodeId || selectedNodeIds.size !== 1) selectNode(nodeId);
-if (specView !== 'step') setSpecView('step');
-if (focusEditor && !specTextOf(nodeId) && !isPresenting()) specAddingKey = nodeId;
-setSpecOpen(true, { focusKey: focusEditor && !isPresenting() ? nodeId : null });
+const linkedKeys = specEntriesForNode(nodeId);
+const focusTarget = linkedKeys.length ? linkedKeys[0] : nodeId;
+if (focusEditor && !linkedKeys.length && !isPresenting()) specAddingKey = nodeId;
+setSpecOpen(true, { focusKey: focusEditor && !isPresenting() ? focusTarget : null });
 }
 if (btnSpec) btnSpec.addEventListener('click', () => setSpecOpen(!specOpen));
-if (specCloseBtn) specCloseBtn.addEventListener('click', () => setSpecOpen(false));
-if (specTabStep) specTabStep.addEventListener('click', () => setSpecView('step'));
-if (specTabAll) specTabAll.addEventListener('click', () => setSpecView('all'));
 if (specSplitter && specSidebar) {
 const applySpecWidth = (w) => {
 const maxW = Math.min(SPEC_MAX_W, Math.max(SPEC_MIN_W, window.innerWidth - 40));
@@ -19603,6 +20150,7 @@ if (specSidebar && specSidebar.querySelector('.spec-ed-link-bar:not([hidden])'))
 if (document.querySelector('#help-drawer.open, #search-bar:not([hidden]), .confirm-pop, .shape-pop.open, .export-menu.open')) return;
 e.preventDefault();
 e.stopPropagation();
+if (activeSpecLinkPop) { closeSpecLinkPop(); return; }
 if (inEditable) { active.blur(); return; }
 setSpecOpen(false);
 }, true);
@@ -19620,9 +20168,8 @@ if (!cur) return;
 const nid = cur.dataset.nodeId;
 const node = nodeById(nid);
 if (!node || isConnector(node)) return;
-if (fold(specTextOf(nid)).includes(q) && !fold(node.label || '').includes(q)) {
+if (specEntriesForNode(nid).some(k => fold(specTextOf(k)).includes(q)) && !fold(node.label || '').includes(q)) {
 if (selectedNodeId !== nid || selectedNodeIds.size !== 1) selectNode(nid);
-if (specView !== 'step') setSpecView('step');
 if (!specOpen) setSpecOpen(true);
 }
 };
@@ -19770,7 +20317,11 @@ if (t.specs && typeof t.specs === 'object' && !Array.isArray(t.specs)) {
 const renamedSpecs = {};
 Object.entries(t.specs).forEach(([k, v]) => {
 const nk = r(k);
-if (nk in renamedSpecs && typeof renamedSpecs[nk] === 'string' && typeof v === 'string' && v.trim()) {
+if (v && typeof v === 'object' && !Array.isArray(v)) {
+const nv = { ...v };
+if (Array.isArray(nv.nodes)) nv.nodes = nv.nodes.map(r);
+renamedSpecs[nk] = nv;
+} else if (nk in renamedSpecs && typeof renamedSpecs[nk] === 'string' && typeof v === 'string' && v.trim()) {
 renamedSpecs[nk] = `${renamedSpecs[nk].trim()}\n\n${v.trim()}`;
 } else {
 renamedSpecs[nk] = v;
@@ -19796,13 +20347,23 @@ if (rawSpecs != null && (typeof rawSpecs !== 'object' || Array.isArray(rawSpecs)
 if (!onWrite) return;
 }
 const specs = {};
+const cleanSpecNodes = (raw) => {
+if (!Array.isArray(raw)) return [];
+const out = [];
+raw.forEach(item => { const x = item ? String(item).trim() : ''; if (x && !out.includes(x)) out.push(x); });
+return out;
+};
 if (rawSpecs && typeof rawSpecs === 'object' && !Array.isArray(rawSpecs)) {
 Object.entries(rawSpecs).forEach(([k, v]) => {
+const key = String(k);
 if (typeof v === 'string') {
 const trimmed = v.trim();
-if (trimmed) specs[String(k)] = trimmed;
+if (trimmed) specs[key] = trimmed;
+} else if (v && typeof v === 'object' && !Array.isArray(v)) {
+const body = String(v.body || '').trim();
+if (body) specs[key] = { nodes: cleanSpecNodes(v.nodes), body };
 } else if (!onWrite) {
-specs[String(k)] = v;
+specs[key] = v;
 }
 });
 }
@@ -19834,7 +20395,12 @@ const ordered = {};
 if ('_overview' in specs) ordered._overview = specs._overview;
 (flow.nodes || []).forEach(n => {
 const nid = n && typeof n === 'object' ? n.id : null;
-if (typeof nid === 'string' && nid in specs && !(nid in ordered)) ordered[nid] = specs[nid];
+if (typeof nid !== 'string') return;
+if (nid in specs && !(nid in ordered)) ordered[nid] = specs[nid];
+Object.keys(specs)
+.filter(k => !(k in ordered) && specs[k] && typeof specs[k] === 'object' && Array.isArray(specs[k].nodes) && specs[k].nodes[0] === nid)
+.sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))
+.forEach(k => { ordered[k] = specs[k]; });
 });
 Object.keys(specs).filter(k => !(k in ordered)).sort().forEach(k => { ordered[k] = specs[k]; });
 flow.specs = ordered;
