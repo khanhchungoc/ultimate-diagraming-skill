@@ -1,0 +1,41 @@
+{
+  "_readme": "How to read this model: `states` hold states, composite frames (`parent` nests inside them, `collapsed` folds them), and pseudostates (`start`, `end`, `choice`, `fork`, `join`); `transitions` link `from` to `to` with optional `label`; `notes` attach by `target`; `direction` is `LR` or `TB`; `colorKey` names palette slots; `layout` is display-only.",
+  "diagramType": "state",
+  "schemaVersion": 1,
+  "title": "State diagram",
+  "direction": "LR",
+  "showDetails": true,
+  "showNotes": false,
+  "colorKey": { "1": "Draft & Review", "2": "Processing", "4": "Completed", "7": "Cancelled" },
+  "states": [
+    { "id": "start", "kind": "start" },
+    { "id": "draft", "kind": "state", "name": "Draft", "color": "1", "descriptions": ["entry / initialize cart", "do / calculate totals"] },
+    { "id": "verify", "kind": "choice" },
+    { "id": "processing", "kind": "composite", "name": "Processing", "color": "2", "collapsed": false },
+    { "id": "proc_start", "kind": "start", "parent": "processing" },
+    { "id": "paid", "kind": "state", "name": "Paid", "parent": "processing", "descriptions": ["entry / capture funds"] },
+    { "id": "packed", "kind": "state", "name": "Packed", "parent": "processing" },
+    { "id": "shipped", "kind": "state", "name": "Shipped", "parent": "processing", "descriptions": ["entry / send tracking"] },
+    { "id": "delivered", "kind": "state", "name": "Delivered", "color": "4" },
+    { "id": "cancelled", "kind": "state", "name": "Cancelled", "color": "7", "descriptions": ["entry / release stock"] },
+    { "id": "end", "kind": "end" }
+  ],
+  "transitions": [
+    { "id": "t1", "from": "start", "to": "draft" },
+    { "id": "t2", "from": "draft", "to": "draft", "label": "edit items" },
+    { "id": "t3", "from": "draft", "to": "verify", "label": "submit" },
+    { "id": "t4", "from": "verify", "to": "processing", "label": "[payment ok]" },
+    { "id": "t5", "from": "verify", "to": "cancelled", "label": "[declined]" },
+    { "id": "t6", "from": "proc_start", "to": "paid" },
+    { "id": "t7", "from": "paid", "to": "packed", "label": "pick & pack" },
+    { "id": "t8", "from": "packed", "to": "shipped", "label": "hand to carrier" },
+    { "id": "t9", "from": "shipped", "to": "delivered", "label": "confirm receipt" },
+    { "id": "t10", "from": "paid", "to": "cancelled", "label": "refund" },
+    { "id": "t11", "from": "delivered", "to": "end" },
+    { "id": "t12", "from": "cancelled", "to": "end" }
+  ],
+  "notes": [
+    { "id": "n1", "side": "right", "text": "Auto-refund triggers if not packed within 48 hours.", "states": ["paid"] },
+    { "id": "n2", "side": "left", "text": "3DS challenge runs when risk score exceeds threshold.", "states": ["verify"] }
+  ]
+}
