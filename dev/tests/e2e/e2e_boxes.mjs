@@ -28,7 +28,7 @@ try {
   t.check('boxes are sized to their text (different labels, different widths)', await t.ev(`new Set([...document.querySelectorAll('.flow-node.type-box')].map((e) => e.offsetWidth)).size > 3`));
   t.check('boxes are tinted by lane colour', await t.ev(`new Set([...document.querySelectorAll('.flow-node')].map((e) => e.style.getPropertyValue('--box-tint'))).size > 1`));
   t.check('boxes inherit flowchart item states, ports, and toolbar tools', await t.ev(`[...document.querySelectorAll('.flow-node')].every((e) => e.hasAttribute('data-item') && e.querySelectorAll('.port').length === 4)`)
-    && (await visible('#btn-add-shape')) && (await visible('#btn-notes')));
+    && (await visible('#btn-add-shape')) && (await visible('#btn-spec')));
   t.check('every step has no box on top of another', await t.ev(`(() => { const r = [...document.querySelectorAll('.flow-node')].map((e) => e.getBoundingClientRect());
     return r.every((a, i) => r.every((b, j) => i === j || a.right <= b.left + 0.5 || b.right <= a.left + 0.5 || a.bottom <= b.top + 0.5 || b.bottom <= a.top + 0.5)); })()`));
   const arrows = await count('.edge-line');
