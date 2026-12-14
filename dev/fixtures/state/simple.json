@@ -1,0 +1,32 @@
+{
+  "diagramType": "state",
+  "schemaVersion": 1,
+  "title": "Order Lifecycle",
+  "direction": "LR",
+  "showDetails": true,
+  "showNotes": false,
+  "colorKey": {
+    "1": "In progress",
+    "3": "Fulfilled",
+    "4": "Cancelled"
+  },
+  "states": [
+    { "id": "start", "kind": "start" },
+    { "id": "draft", "kind": "state", "name": "Draft" },
+    { "id": "submitted", "kind": "state", "name": "Submitted", "color": "1" },
+    { "id": "paid", "kind": "state", "name": "Paid", "color": "1" },
+    { "id": "shipped", "kind": "state", "name": "Shipped", "color": "3" },
+    { "id": "cancelled", "kind": "state", "name": "Cancelled", "color": "4" },
+    { "id": "end", "kind": "end" }
+  ],
+  "transitions": [
+    { "id": "t1", "from": "start", "to": "draft" },
+    { "id": "t2", "from": "draft", "to": "submitted", "label": "submit order" },
+    { "id": "t3", "from": "submitted", "to": "paid", "label": "payment ok" },
+    { "id": "t4", "from": "submitted", "to": "cancelled", "label": "timeout / expire" },
+    { "id": "t5", "from": "paid", "to": "shipped", "label": "dispatch" },
+    { "id": "t6", "from": "shipped", "to": "end" },
+    { "id": "t7", "from": "cancelled", "to": "end" }
+  ],
+  "notes": []
+}

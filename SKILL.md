@@ -1,7 +1,7 @@
 ---
 name: ultimate-diagram
 version: 1.10.0
-description: "Create, edit, and read interactive HTML/Artifact diagrams (swimlane flowcharts, sequence, ERD, UML use case, C4, Gantt). To read/explain a diagram-data .html, run --extract; never open it whole."
+description: "Create, edit, and read interactive HTML/Artifact diagrams (swimlane flowcharts, sequence, ERD, UML use case, C4, Gantt, state). To read/explain a diagram-data .html, run --extract; never open it whole."
 ---
 
 # Ultimate Diagram Skill
@@ -33,8 +33,7 @@ The first line of the Mermaid decides the type.
 | `flowchart` + `%% @type usecase` | UML use cases: actors, system boundaries, include/extend and generalization | [references/types/usecase.md](references/types/usecase.md) |
 | `c4` (JSON, `diagramType: "c4"`) | C4 system landscapes & layered architectures (Levels 1–2, groups, relations, tech logos; see [icon packs](references/icon-packs.md)) | [references/types/c4.md](references/types/c4.md) |
 | `gantt` | High-level roadmap timelines: dates, Day–Year zoom, nested subtasks, FS/SS dependencies, milestones, notes, Today & holidays | [references/types/gantt.md](references/types/gantt.md) |
-
-`state` is not supported; say so instead of forcing a flowchart.
+| `stateDiagram-v2` | Entity lifecycles: states, curved transitions, guards, self-loops, composite states, notes, and interactive step-through walk-through | [references/types/state.md](references/types/state.md) |
 
 ---
 

@@ -1,0 +1,181 @@
+{
+  "diagramType": "state",
+  "schemaVersion": 1,
+  "title": "Order Lifecycle",
+  "direction": "LR",
+  "showDetails": true,
+  "showNotes": false,
+  "colorKey": {
+    "1": "Preparation",
+    "2": "Fulfillment",
+    "4": "Closed"
+  },
+  "states": [
+    {
+      "id": "start",
+      "kind": "start"
+    },
+    {
+      "id": "draft",
+      "kind": "state",
+      "name": "Draft",
+      "color": "1",
+      "descriptions": [
+        "entry / create cart",
+        "do / update items"
+      ]
+    },
+    {
+      "id": "pending_payment",
+      "kind": "state",
+      "name": "Pending Payment",
+      "color": "1",
+      "descriptions": [
+        "entry / hold inventory"
+      ]
+    },
+    {
+      "id": "fulfillment",
+      "kind": "composite",
+      "name": "Fulfillment",
+      "color": "2",
+      "collapsed": false
+    },
+    {
+      "id": "ful_start",
+      "kind": "start",
+      "parent": "fulfillment"
+    },
+    {
+      "id": "paid",
+      "kind": "state",
+      "name": "Paid",
+      "parent": "fulfillment",
+      "descriptions": [
+        "entry / issue receipt"
+      ]
+    },
+    {
+      "id": "packed",
+      "kind": "state",
+      "name": "Packed",
+      "parent": "fulfillment"
+    },
+    {
+      "id": "shipped",
+      "kind": "state",
+      "name": "Shipped",
+      "parent": "fulfillment",
+      "descriptions": [
+        "entry / send tracking"
+      ]
+    },
+    {
+      "id": "delivered",
+      "kind": "state",
+      "name": "Delivered",
+      "color": "4"
+    },
+    {
+      "id": "cancelled",
+      "kind": "state",
+      "name": "Cancelled",
+      "color": "4",
+      "descriptions": [
+        "entry / release inventory"
+      ]
+    },
+    {
+      "id": "end",
+      "kind": "end"
+    }
+  ],
+  "transitions": [
+    {
+      "id": "t1",
+      "from": "start",
+      "to": "draft"
+    },
+    {
+      "id": "t2",
+      "from": "draft",
+      "to": "draft",
+      "label": "modify cart"
+    },
+    {
+      "id": "t3",
+      "from": "draft",
+      "to": "pending_payment",
+      "label": "checkout"
+    },
+    {
+      "id": "t4",
+      "from": "pending_payment",
+      "to": "fulfillment",
+      "label": "authorize [paid]"
+    },
+    {
+      "id": "t5",
+      "from": "pending_payment",
+      "to": "cancelled",
+      "label": "timeout [15m]"
+    },
+    {
+      "id": "t6",
+      "from": "ful_start",
+      "to": "paid"
+    },
+    {
+      "id": "t7",
+      "from": "paid",
+      "to": "packed",
+      "label": "allocate stock"
+    },
+    {
+      "id": "t8",
+      "from": "packed",
+      "to": "shipped",
+      "label": "dispatch"
+    },
+    {
+      "id": "t9",
+      "from": "shipped",
+      "to": "delivered",
+      "label": "deliver"
+    },
+    {
+      "id": "t10",
+      "from": "paid",
+      "to": "cancelled",
+      "label": "cancel [before dispatch]"
+    },
+    {
+      "id": "t11",
+      "from": "delivered",
+      "to": "end"
+    },
+    {
+      "id": "t12",
+      "from": "cancelled",
+      "to": "end"
+    }
+  ],
+  "notes": [
+    {
+      "id": "n1",
+      "side": "right",
+      "text": "Inventory reservation expires after 15 minutes.",
+      "states": [
+        "pending_payment"
+      ]
+    },
+    {
+      "id": "n2",
+      "side": "right",
+      "text": "Orders can be cancelled for a full refund until dispatch.",
+      "states": [
+        "paid"
+      ]
+    }
+  ]
+}

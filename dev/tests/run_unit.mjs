@@ -62,7 +62,7 @@ function findPython() {
 const TESTS = [
   // Fast checks (< 2s each except subprocess ~6s)
   { id: 'tokens',          file: 'check_tokens.py',          types: ['tokens', 'shell', 'cross'] },
-  { id: 'components',      file: 'check_components.py',      types: ['tokens', 'shell', 'cross', 'sequence', 'erd', 'usecase', 'c4', 'gantt'] },
+  { id: 'components',      file: 'check_components.py',      types: ['tokens', 'shell', 'cross', 'sequence', 'erd', 'usecase', 'c4', 'gantt', 'state'] },
   { id: 'contrast',        file: 'check_contrast.py',        types: ['tokens', 'theme', 'shell', 'cross'] },
   { id: 'audit_flowchart', file: 'test_audit_flowchart.py',  types: ['flowchart'] },
   { id: 'audit_sequence',  file: 'test_audit_sequence.py',   types: ['sequence'] },
@@ -70,6 +70,7 @@ const TESTS = [
   { id: 'audit_usecase',   file: 'test_audit_usecase.py',    types: ['usecase'] },
   { id: 'audit_c4',        file: 'test_audit_c4.py',         types: ['c4'] },
   { id: 'audit_gantt',     file: 'test_audit_gantt.py',      types: ['gantt'] },
+  { id: 'audit_state',     file: 'test_audit_state.py',      types: ['state'] },
   { id: 'gantt_engine',    file: 'test_gantt_engine.mjs',    types: ['gantt'] },
   { id: 'gantt_mermaid',   file: 'test_gantt_mermaid.mjs',   types: ['gantt'] },
   { id: 'c4_codec',        file: 'test_c4_codec.py',         types: ['c4'] },
@@ -87,7 +88,7 @@ const TESTS = [
   { id: 'usecase_mermaid', file: 'test_usecase_mermaid.mjs', types: ['usecase', 'mermaid'] },
 
   // Heavier / perf-sensitive non-browser checks (included with --all or explicit --only / direct edit)
-  { id: 'golden',          file: 'check_golden.py',          types: ['cross', 'flowchart', 'sequence', 'erd', 'usecase', 'c4', 'gantt'], slow: true },
+  { id: 'golden',          file: 'check_golden.py',          types: ['cross', 'flowchart', 'sequence', 'erd', 'usecase', 'c4', 'gantt', 'state'], slow: true },
   { id: 'artifact_shape',  file: 'check_artifact_shape.py',  types: ['shell', 'cross'], slow: true },
   { id: 'router_equiv',    file: 'check_router_equiv.mjs',   types: ['shell', 'flowchart'], slow: true },
   { id: 'router_perf',     file: 'check_router_perf.mjs',    types: ['shell', 'flowchart'], slow: true, serial: true },

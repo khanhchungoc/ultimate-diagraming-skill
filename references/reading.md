@@ -28,3 +28,8 @@ Inside a `subgraph` (a system boundary) is a use case, outside is an actor. `:::
 
 `--extract` prints Mermaid `gantt` syntax with `%% @...` directives. Each `section` is a top-level phase/group; `%% @parent <id> <parentId>` nests any task or row milestone under another task or group to arbitrary depth (a parent's date range rolls up from its children). `after <id>` and `%% @dep <toId> fs <fromId>` mark Finish-to-Start dependencies; `%% @dep <toId> ss <fromId>` marks Start-to-Start dependencies. `milestone` tagged tasks are row milestones; `%% @marker <Label> : <YYYY-MM-DD> [color]` marks chart-wide vertical milestone lines. `%% @color`, `%% @colorKey`, `%% @note`, `%% @collapsed`, `%% @zoom`, and `%% @holiday` carry roadmap metadata. No pixel coordinates are saved; row order follows `items` order and horizontal placement comes from `start`/`end` dates.
 
+## State
+
+`--extract` prints standard Mermaid `stateDiagram-v2` (default `direction LR`, or `direction TB`). `[*]` is the start or end pseudostate of its enclosing scope; `state "Name" as id { ... }` is a composite state; `id : text` lines are state descriptions; `<<choice>>`, `<<fork>>`, and `<<join>>` mark control nodes; `from --> to : label` is a transition (including self-loops and opposite pairs); `note right of` / `note left of` are state notes. `classDef` / `class` map palette slots, and `%% @colorKey` / `%% @collapsed` carry legend labels and collapsed composite states. In JSON (`--json`), keys are `diagramType, schemaVersion, title, direction, showDetails, showNotes, colorKey, states, transitions, notes`, followed by a display-only `layout` map on disk.
+
+
