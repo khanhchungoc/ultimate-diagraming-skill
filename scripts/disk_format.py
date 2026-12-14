@@ -199,7 +199,12 @@ def _rename_generated_ids(d: Dict[str, Any]) -> None:
             renamed_specs: Dict[str, Any] = {}
             for k, v in t["specs"].items():
                 nk = rename.get(k, k)
-                if nk in renamed_specs and isinstance(renamed_specs[nk], str) and isinstance(v, str) and v.strip():
+                if isinstance(v, dict):
+                    nv = dict(v)
+                    if isinstance(nv.get("nodes"), list):
+                        nv["nodes"] = [rename.get(i, i) for i in nv["nodes"]]
+                    renamed_specs[nk] = nv
+                elif nk in renamed_specs and isinstance(renamed_specs[nk], str) and isinstance(v, str) and v.strip():
                     renamed_specs[nk] = f"{renamed_specs[nk].strip()}\n\n{v.strip()}"
                 else:
                     renamed_specs[nk] = v
@@ -215,6 +220,17 @@ def _rename_generated_ids(d: Dict[str, Any]) -> None:
 _BR_RE = re.compile(r"<br\s*/?>", re.I)
 
 
+def _clean_spec_nodes(raw: Any) -> List[str]:
+    if not isinstance(raw, list):
+        return []
+    out: List[str] = []
+    for item in raw:
+        s = str(item).strip() if item else ""
+        if s and s not in out:
+            out.append(s)
+    return out
+
+
 def _migrate_flowchart_specs(flow: Dict[str, Any], *, on_write: bool = False) -> None:
     """Migrate legacy `notes`/`showNotes` into `specs` (in place), trim values, and order keys on write."""
     raw_specs = flow.get("specs")
@@ -228,12 +244,18 @@ def _migrate_flowchart_specs(flow: Dict[str, Any], *, on_write: bool = False) ->
     specs: Dict[str, Any] = {}
     if isinstance(raw_specs, dict):
         for k, v in raw_specs.items():
+            key = str(k)
             if isinstance(v, str):
                 trimmed = v.strip()
                 if trimmed:
-                    specs[str(k)] = trimmed
+                    specs[key] = trimmed
+            elif isinstance(v, dict):
+                body = str(v.get("body") or "").strip()
+                if body:
+                    nodes = _clean_spec_nodes(v.get("nodes"))
+                    specs[key] = {"nodes": nodes, "body": body}
             elif not on_write:
-                specs[str(k)] = v
+                specs[key] = v
 
     if isinstance(legacy_notes, list):
         for note in legacy_notes:
@@ -265,8 +287,12 @@ def _migrate_flowchart_specs(flow: Dict[str, Any], *, on_write: bool = False) ->
             ordered["_overview"] = specs["_overview"]
         for n in flow.get("nodes") or []:
             nid = n.get("id") if isinstance(n, dict) else None
-            if isinstance(nid, str) and nid in specs and nid not in ordered:
+            if not isinstance(nid, str):
+                continue
+            if nid in specs and nid not in ordered:
                 ordered[nid] = specs[nid]
+            for k in sorted(k for k, v in specs.items() if k not in ordered and isinstance(v, dict) and v.get("nodes") and v["nodes"][0] == nid):
+                ordered[k] = specs[k]
         for k in sorted(k for k in specs if k not in ordered):
             ordered[k] = specs[k]
         flow["specs"] = ordered

@@ -37,8 +37,8 @@
   padding: 0 var(--space-2);
   margin-block-start: calc(-1 * var(--space-4));
   background: var(--bg-soft);
-  border: 0 solid var(--border-color);
-  border-radius: var(--radius-md);
+  border: 0;
+  border-radius: var(--radius-lg);
   overflow: hidden;
   opacity: 0;
   pointer-events: none;
@@ -56,7 +56,6 @@
   min-height: 34px;
   padding: var(--space-2);
   margin-block-start: var(--space-4);
-  border-width: 1px;
   opacity: 1;
   pointer-events: auto;
   box-shadow: var(--shadow-sm);
@@ -78,7 +77,7 @@
   padding: 0;
   white-space: nowrap;
   border: 1px solid transparent;
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-md);
   background: transparent;
   color: var(--text-soft);
   font-family: var(--font-ui);
@@ -138,7 +137,7 @@
   padding: var(--space-8);
   background: var(--bg-panel);
   border: 1px solid var(--border-dark);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-lg);
   box-shadow: var(--shadow-sm);
 }
 
@@ -152,7 +151,7 @@
   height: 28px;
   padding: 0 var(--space-8);
   border: 1px solid var(--border-dark);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-md);
   background: var(--bg-input);
   color: var(--text-main);
   font-family: var(--font-ui);
@@ -171,7 +170,7 @@
   height: 28px;
   padding: 0 var(--space-8);
   border: 1px solid var(--border-dark);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-md);
   background: var(--bg-panel);
   color: var(--text-main);
   font-family: var(--font-ui);
@@ -198,31 +197,18 @@
 /* --- Editable Rich Surface & Raw Fallback --- */
 .spec-ed-surface {
   position: relative;
-  min-height: 72px;
-  padding: var(--space-8);
-  margin: 0 calc(-1 * var(--space-8));
-  border: 1px solid transparent;
-  border-radius: var(--radius-md);
+  min-height: 48px;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
   outline: none;
   cursor: text;
-  transition: border-color var(--dur-micro) var(--curve-out),
-              background-color var(--dur-micro) var(--curve-out);
-}
-
-.spec-ed[data-readonly="false"] .spec-ed-surface:hover {
-  border-color: var(--border-color);
-}
-
-.spec-ed[data-readonly="false"] .spec-ed-surface:focus,
-.spec-ed[data-readonly="false"].is-focused .spec-ed-surface {
-  border-color: var(--primary);
-  background: var(--bg-input);
 }
 
 .spec-ed[data-readonly="true"] .spec-ed-surface {
   min-height: 0;
-  padding: 0;
-  margin: 0;
   cursor: default;
 }
 
@@ -233,15 +219,10 @@
 .spec-ed-surface.is-empty::before {
   content: attr(data-placeholder);
   position: absolute;
-  top: var(--space-8);
-  left: var(--space-8);
-  color: var(--text-muted);
-  pointer-events: none;
-}
-
-.spec-ed[data-readonly="true"] .spec-ed-surface.is-empty::before {
   top: 0;
   left: 0;
+  color: var(--text-muted);
+  pointer-events: none;
 }
 
 .spec-ed-raw {
@@ -249,7 +230,7 @@
   min-height: 160px;
   padding: var(--space-8);
   border: 1px solid var(--primary);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-lg);
   background: var(--bg-input);
   color: var(--text-main);
   font-family: var(--font-mono);
@@ -329,7 +310,7 @@
   padding: var(--space-8);
   overflow-x: auto;
   border: 1px solid var(--border-color);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-lg);
   background: var(--bg-page);
 }
 
@@ -411,7 +392,7 @@
   margin: 0 0 var(--space-8);
   padding: var(--space-8) var(--space-12);
   border: 1px solid var(--border-color);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-lg);
   background: var(--note-bg);
   color: var(--note-ink);
 }
@@ -420,7 +401,7 @@
   margin: 0 0 var(--space-8);
   padding: var(--space-8) var(--space-12);
   border: 1px solid var(--border-color);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-lg);
   background: var(--bg-soft);
 }
 
@@ -465,23 +446,21 @@
 /* --- Decision Matrix Tables --- */
 .spec-ed-table-wrap {
   position: relative;
-  margin: 0 0 var(--space-8);
-  padding-left: var(--space-24);
-  padding-top: var(--space-16);
+  margin: var(--space-4) 0;
+  padding: 0;
   border: 0;
   background: transparent;
   overflow: visible;
 }
 
 .spec-ed[data-readonly="true"] .spec-ed-table-wrap {
-  padding-left: 0;
-  padding-top: 0;
+  padding: 0;
 }
 
 .spec-ed-table-scroll {
   overflow-x: auto;
   border: 1px solid var(--border-color);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-lg);
   background: var(--bg-panel);
 }
 
@@ -617,7 +596,7 @@
   justify-content: center;
   padding: 0;
   border: 1px solid var(--border-color);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-md);
   background: var(--bg-panel);
   color: var(--text-soft);
   box-shadow: var(--shadow-sm);
@@ -677,7 +656,7 @@
   min-width: 172px;
   padding: var(--space-4) 0;
   border: 1px solid var(--border-color);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-lg);
   background: var(--bg-panel);
   color: var(--text-main);
   box-shadow: var(--shadow-lg);

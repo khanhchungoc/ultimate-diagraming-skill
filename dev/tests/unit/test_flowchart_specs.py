@@ -300,6 +300,31 @@ def main() -> int:
             flat_ext.stdout + flat_ext.stderr,
         )
 
+    multi_model = {
+        "diagramType": "flowchart",
+        "lanes": [{"id": "l1", "name": "Ops", "color": 1}],
+        "nodes": [
+            {"id": "n_1700000000001", "type": "task", "label": "Alpha Step", "laneId": "l1"},
+            {"id": "n_1700000000002", "type": "task", "label": "Beta Step", "laneId": "l1"},
+        ],
+        "edges": [{"id": "e1", "from": "n_1700000000001", "to": "n_1700000000002"}],
+        "specs": {
+            "spec_unlinked": {"nodes": [], "body": "  Shared note  "},
+            "spec_1": {"nodes": ["n_1700000000001", "n_1700000000002", "n_1700000000001"], "body": "  Applies to both  "},
+            "_overview": "  Flow intro  ",
+        },
+    }
+    multi_disk = df.flowchart_to_disk(multi_model)
+    mspecs = multi_disk.get("specs") or {}
+    check(
+        "flowchart_to_disk preserves multi-node and unlinked spec objects, renames node IDs, and orders keys",
+        list(mspecs.keys()) == ["_overview", "spec_1", "spec_unlinked"]
+        and mspecs["_overview"] == "Flow intro"
+        and mspecs["spec_1"] == {"nodes": ["n_alpha_step", "n_beta_step"], "body": "Applies to both"}
+        and mspecs["spec_unlinked"] == {"nodes": [], "body": "Shared note"},
+        repr(mspecs),
+    )
+
     print(f"{total - failed}/{total} cases passed")
     return 2 if failed else 0
 

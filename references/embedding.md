@@ -1,6 +1,6 @@
 # Embed a diagram in another HTML page or Artifact
 
-Applies when the HTML you are writing (report, dashboard, Artifact) must show a diagram. The embed opens in present mode: read-only, zoom controls and a Present button only; pan, zoom, hover and click work. Embedding needs no user question: skip *Output choice* in SKILL.md.
+Applies when the HTML you are writing (report, dashboard, Artifact) must show a diagram. The embed opens read-only in present mode. Embedding needs no user question: skip *Output choice* in SKILL.md.
 
 ## 1. Pick the form
 
