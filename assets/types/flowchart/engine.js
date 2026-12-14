@@ -248,7 +248,7 @@
               }
             });
           }
-          if (ext.length) return ext.reduce((s, l) => s + l, 0) / ext.length;
+          if (ext.length) return myL + (ext.reduce((s, l) => s + l, 0) / ext.length - myL) * 0.5;
           return myL;
         };
 
@@ -303,11 +303,20 @@
               // pull toward target lanes, then keep continuing steps ahead of terminal ends so ends peel off
               // as leaves instead of pushing the main flow off the spine.
               const pl = new Map(g.list.map(n => [n.id, successorPull(n.id, g.laneId)]));
+              const myL = laneIdx[g.laneId] || 0;
+              // When two stacked branches pull toward the same adjacent lane, place a pure loop-back closer to
+              // that lane edge so its return arrow drops straight out instead of crossing the sibling's forward arrow.
+              const backOuterBias = (n) => {
+                if ((fwdOut[n.id] || []).length || !hasOut.has(n.id)) return 0;
+                const p = pl.get(n.id);
+                return p > myL ? 1 : p < myL ? -1 : 0;
+              };
               g.list.sort((a, b) => (Math.abs(tbc.get(a.id) - tbc.get(b.id)) > 1e-9
                 ? tbc.get(a.id) - tbc.get(b.id)
                 : Math.abs(pl.get(a.id) - pl.get(b.id)) > 1e-9
                   ? pl.get(a.id) - pl.get(b.id)
-                  : (isTerminal(a) ? 1 : 0) - (isTerminal(b) ? 1 : 0)
+                  : (backOuterBias(a) - backOuterBias(b))
+                  || (isTerminal(a) ? 1 : 0) - (isTerminal(b) ? 1 : 0)
                   || (Math.abs(bc.get(a.id) - bc.get(b.id)) > 1e-9 ? bc.get(a.id) - bc.get(b.id) : 0)));
             }
             const maxSub = maxSubInLane[g.laneId] || 0;
@@ -383,6 +392,12 @@
             const usedAtRank = new Set(g.list.map(m => sub[m.id]));
             g.list.slice(1).forEach(n => {
               if (sub[n.id] === 0 || keptTrack.has(n.id)) return;
+              const myL = laneIdx[n.laneId] || 0;
+              const nbrLanes = [
+                ...(revAdj[n.id] || []).filter(p => nodeMap[p]).map(p => laneIdx[nodeMap[p].laneId] || 0),
+                ...(outLanes[n.id] || []),
+              ];
+              if (nbrLanes.length && nbrLanes.every(l => l > myL)) return;
               const hasSameLanePredSub = (fwdIn[n.id] || []).some(p => nodeMap[p] && nodeMap[p].laneId === n.laneId && (sub[p] || 0) > 0);
               if (isTerminal(n) && hasSameLanePredSub) return;
               if (!g.list.some(m => m !== n && siblings(m, n))) {
@@ -847,17 +862,12 @@
           const maxX = Math.max(...nodes.map(n => n.x));
           const defects = overlaps + penetrations + overflows;
           const columns = pyRound((maxX - LE.START_X) / LE.COL_WIDTH) + 1;
-          // Let several saved columns buy one extra crossing using pixel-exact maxX so single-edge tight/zero
-          // savings are never lost to column rounding; defects stay absolute and raw crossings break ties.
-          const CROSSING_WEIGHT = 4;
-          const EXTRA_BEND_WEIGHT = 1;
-          const weighted = crossings * CROSSING_WEIGHT * LE.COL_WIDTH
-            + extraBends * EXTRA_BEND_WEIGHT * LE.COL_WIDTH
-            + pyRound(maxX - LE.START_X);
+          // Never trade worse crossings or extra bends for a shorter diagram; use width and total bends after them.
           return {
-            key: [defects, weighted, crossings, bends, pyRound(length)],
+            key: [defects, crossings, extraBends, bends, pyRound(maxX - LE.START_X), pyRound(length)],
             defects,
             crossings,
+            bends,
             columns,
             maxX
           };
@@ -1147,10 +1157,43 @@
             const trialXs = Object.assign({}, finalXs, { [id]: target });
             placeNodes(best.ranks, trialXs, best.zero, best.tight);
             const s = score();
-            if (s.defects <= curBest.defects && s.crossings <= curBest.crossings && s.maxX <= curBest.maxX && s.key[4] < curBest.key[4]) {
+            if (s.defects <= curBest.defects && s.crossings <= curBest.crossings && s.maxX <= curBest.maxX && s.key[5] < curBest.key[5]) {
               finalXs = trialXs;
               floor[id] = target;
               curBest = s;
+            }
+          });
+          // Cross-lane bend reduction (a): align a single-successor cross-lane step directly over/under its
+          // successor when that turns an L-turn into a straight vertical arrow without hurting crossings or width.
+          placeNodes(best.ranks, finalXs, best.zero, best.tight);
+          order.forEach(id => {
+            const n = nodeMap[id];
+            const succ = fwdOut[id] || [], preds = fwdIn[id] || [];
+            if (succ.length === 1 && preds.length) {
+              const v = nodeMap[succ[0]];
+              if (v && v.laneId !== n.laneId && finalXs[v.id] > finalXs[id] + 1) {
+                const cand = { from: id, to: v.id, side: (laneIdx[v.laneId] || 0) < (laneIdx[n.laneId] || 0) ? 'up' : 'down' };
+                if (exitBlocked(cand) || loopBlocked(cand)) return;
+                const target = finalXs[v.id];
+                const sameRowClear = nodes.every(m => m.id === id || m.laneId !== n.laneId
+                  || Math.abs(m.y - n.y) >= LE.NODE_H + 8 || Math.abs(target - finalXs[m.id]) >= MIN_SPAN);
+                if (sameRowClear) {
+                  const ek = KEY(id, v.id);
+                  const trialZero = new Set(best.zero);
+                  trialZero.add(ek);
+                  const trialXs = Object.assign({}, finalXs, { [id]: target });
+                  placeNodes(best.ranks, trialXs, trialZero, best.tight);
+                  const s = score();
+                  if (s.defects <= curBest.defects && s.crossings <= curBest.crossings && s.maxX <= curBest.maxX && s.bends < curBest.bends) {
+                    finalXs = trialXs;
+                    best.zero = trialZero;
+                    floor[id] = target;
+                    curBest = s;
+                  } else {
+                    placeNodes(best.ranks, finalXs, best.zero, best.tight);
+                  }
+                }
+              }
             }
           });
           // Corridor unblocking: if a node sits in the same lane/sub-row strictly between the endpoints
@@ -1230,6 +1273,54 @@
           }
         }
         placeNodes(best.ranks, finalXs, best.zero, best.tight);
+        // Cross-lane bend reduction (b): shift a leaf/loop-back branch blocked by a stacked sibling above/below it
+        // into open left slack so its cross-lane incoming arrow drops straight in instead of jogging around the sibling.
+        {
+          const fwdOut = {}, fwdIn = {};
+          forwardEdges.forEach(e => {
+            (fwdOut[e.from] = fwdOut[e.from] || []).push(e.to);
+            (fwdIn[e.to] = fwdIn[e.to] || []).push(e.from);
+          });
+          const MIN_SPAN = LE.NODE_W + LE.MIN_GAP;
+          let curBest = score();
+          const order = nodes.map(n => n.id).sort((a, b) => (
+            (finalXs[a] - finalXs[b]) || ((laneIdx[nodeMap[a].laneId] || 0) - (laneIdx[nodeMap[b].laneId] || 0)) || (a < b ? -1 : a > b ? 1 : 0)
+          ));
+          order.forEach(id => {
+            const n = nodeMap[id];
+            const succ = fwdOut[id] || [], preds = fwdIn[id] || [];
+            if (succ.length || preds.length !== 1) return;
+            const p = nodeMap[preds[0]];
+            if (!p || p.laneId === n.laneId || finalXs[id] <= finalXs[p.id] + LE.TIGHT_STEP + 1) return;
+            const pAbove = (laneIdx[p.laneId] || 0) < (laneIdx[n.laneId] || 0);
+            const blockedBySibling = nodes.some(m => m.id !== id && m.laneId === n.laneId
+              && Math.abs(finalXs[m.id] - finalXs[id]) < LE.NODE_W
+              && (pAbove ? m.y < n.y : m.y > n.y));
+            if (!blockedBySibling) return;
+            const target = finalXs[p.id] + LE.TIGHT_STEP;
+            const sameRowClear = nodes.every(m => m.id === id || m.laneId !== n.laneId
+              || Math.abs(m.y - n.y) >= LE.NODE_H + 8 || Math.abs(target - finalXs[m.id]) >= MIN_SPAN);
+            const li = laneIdx[n.laneId] || 0;
+            const passClear = !forwardEdges.some(e => {
+              const u = nodeMap[e.from], v = nodeMap[e.to];
+              if (!u || !v || u.id === id || v.id === id) return false;
+              const lu = laneIdx[u.laneId] || 0, lv = laneIdx[v.laneId] || 0;
+              const cx = finalXs[u.id] + LE.NODE_W / 2;
+              return Math.abs(finalXs[u.id] - finalXs[v.id]) < 1 && Math.min(lu, lv) < li && li < Math.max(lu, lv)
+                && target - 12 < cx && cx < target + LE.NODE_W + 12;
+            });
+            if (!sameRowClear || !passClear) return;
+            const trialXs = Object.assign({}, finalXs, { [id]: target });
+            placeNodes(best.ranks, trialXs, best.zero, best.tight);
+            const s = score();
+            if (s.defects <= curBest.defects && s.crossings <= curBest.crossings && s.maxX <= curBest.maxX && s.bends <= curBest.bends) {
+              finalXs = trialXs;
+              curBest = s;
+            } else {
+              placeNodes(best.ranks, finalXs, best.zero, best.tight);
+            }
+          });
+        }
 
         // An end node whose predecessor is two or more lanes away cannot be entered from below/above when
         // another node sits in its column in a lane between them: the arrow would have to wrap around to the
