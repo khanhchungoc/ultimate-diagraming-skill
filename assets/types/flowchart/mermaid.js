@@ -58,6 +58,16 @@ function mmdFlowAppendSpec(specs, key, entry) {
   specs[key] = specs[key] ? `${specs[key]}\n\n${text}` : text;
 }
 
+function mmdFlowCleanSpecNodes(raw) {
+  if (!Array.isArray(raw)) return [];
+  const out = [];
+  raw.forEach((item) => {
+    const s = item ? String(item).trim() : '';
+    if (s && !out.includes(s)) out.push(s);
+  });
+  return out;
+}
+
 function mmdFlowOrderSpecs(specs, nodes) {
   if (!specs || typeof specs !== 'object' || Array.isArray(specs)) return {};
   const clean = {};
@@ -66,13 +76,21 @@ function mmdFlowOrderSpecs(specs, nodes) {
     if (typeof v === 'string') {
       const trimmed = v.trim();
       if (trimmed) clean[k] = trimmed;
+    } else if (v && typeof v === 'object' && !Array.isArray(v)) {
+      const body = String(v.body == null ? '' : v.body).trim();
+      if (body) clean[k] = { nodes: mmdFlowCleanSpecNodes(v.nodes), body };
     }
   });
   const ordered = {};
   if ('_overview' in clean) ordered._overview = clean._overview;
   (nodes || []).forEach((n) => {
     const id = n && n.id;
-    if (typeof id === 'string' && id in clean && !(id in ordered)) ordered[id] = clean[id];
+    if (typeof id !== 'string') return;
+    if (id in clean && !(id in ordered)) ordered[id] = clean[id];
+    Object.keys(clean)
+      .filter((k) => !(k in ordered) && typeof clean[k] === 'object' && clean[k].nodes.length && clean[k].nodes[0] === id)
+      .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))
+      .forEach((k) => { ordered[k] = clean[k]; });
   });
   Object.keys(clean).filter((k) => !(k in ordered)).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))
     .forEach((k) => { ordered[k] = clean[k]; });
@@ -82,7 +100,14 @@ function mmdFlowOrderSpecs(specs, nodes) {
 function mmdFlowMigrateNotesToSpecs(notes, specs) {
   const out = {};
   if (specs && typeof specs === 'object' && !Array.isArray(specs)) {
-    Object.keys(specs).forEach((k) => { mmdFlowAppendSpec(out, k, specs[k]); });
+    Object.keys(specs).forEach((k) => {
+      const v = specs[k];
+      if (typeof v === 'string') mmdFlowAppendSpec(out, k, v);
+      else if (v && typeof v === 'object' && !Array.isArray(v)) {
+        const body = String(v.body == null ? '' : v.body).trim();
+        if (body) out[k] = { nodes: mmdFlowCleanSpecNodes(v.nodes), body };
+      }
+    });
   }
   (notes || []).forEach((n) => {
     if (!n || typeof n !== 'object') return;
@@ -306,10 +331,23 @@ function fromMermaidAst(ast, specEntries) {
     if (tabOf(e.from) === tabOf(e.to)) into(tabOf(e.from)).edges.push(e);
     else warnings.push(`[WARN] edge ${e.from} --> ${e.to} crosses a sub_ boundary and is dropped (a child links to its parent by the slug only)`);
   });
+  let multiSpecSeq = 1;
   (specEntries || []).forEach(({ key, text }) => {
     if (key === '_overview') mmdFlowAppendSpec(parentTab.specs, '_overview', text);
     else if (key.startsWith('sub_') && Object.prototype.hasOwnProperty.call(children, key.slice(4)) && !realIds.has(key)) {
       mmdFlowAppendSpec(children[key.slice(4)].specs, '_overview', text);
+    } else if (key.startsWith('_unlinked:')) {
+      const k = key.slice(10).trim() || `spec_${multiSpecSeq++}`;
+      const body = String(text || '').trim();
+      if (body) parentTab.specs[k] = { nodes: [], body };
+    } else if (key.includes(',')) {
+      const ids = [...new Set(key.split(',').map((s) => s.trim()).filter(Boolean))];
+      const body = String(text || '').trim();
+      if (!body || !ids.length) return;
+      const target = into(tabOf(ids[0]));
+      let sk = `spec_${multiSpecSeq++}`;
+      while (sk in target.specs) sk = `spec_${multiSpecSeq++}`;
+      target.specs[sk] = { nodes: ids, body };
     } else mmdFlowAppendSpec(into(tabOf(key)).specs, key, text);
   });
   notes.forEach((n) => {
@@ -506,10 +544,20 @@ function toMermaid(data, opts) {
   tabs.forEach((t) => {
     const ordered = mmdFlowOrderSpecs(t.specs, t.nodes);
     Object.keys(ordered).forEach((key) => {
-      const md = ordered[key];
-      const specKey = t.slug !== null && key === '_overview'
-        ? 'sub_' + sid('n', t.slug)
-        : (key === '_overview' ? '_overview' : (ids.has('n\0' + key) ? sid('n', key) : key));
+      const entry = ordered[key];
+      let specKey, md;
+      if (typeof entry === 'string') {
+        md = entry;
+        specKey = t.slug !== null && key === '_overview'
+          ? 'sub_' + sid('n', t.slug)
+          : (key === '_overview' ? '_overview' : (ids.has('n\0' + key) ? sid('n', key) : key));
+      } else if (entry && typeof entry === 'object') {
+        md = String(entry.body || '');
+        const nids = Array.isArray(entry.nodes) ? entry.nodes : [];
+        specKey = nids.length
+          ? nids.map((nid) => (ids.has('n\0' + nid) ? sid('n', nid) : nid)).join(',')
+          : `_unlinked:${key}`;
+      } else return;
       const lines = [`%% @spec ${specKey}`];
       md.replace(/\r\n?/g, '\n').split('\n').forEach((ln) => {
         lines.push(ln.trim() ? `%% ${ln}` : '%%');

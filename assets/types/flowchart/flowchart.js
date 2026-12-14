@@ -3441,15 +3441,45 @@
       }
 
       const specsMap = () => (chartData.specs && typeof chartData.specs === 'object' && !Array.isArray(chartData.specs) ? chartData.specs : null);
-      const specRawOf = (key) => { const m = specsMap(); return m && typeof m[key] === 'string' ? m[key] : ''; };
+      const specBodyOf = (entry) => (typeof entry === 'string' ? entry : (entry && typeof entry === 'object' && !Array.isArray(entry) ? String(entry.body || '') : ''));
+      const specNodesOf = (key, entry) => {
+        if (key === '_overview') return [];
+        if (typeof entry === 'string') return nodeById(key) ? [key] : [];
+        if (entry && typeof entry === 'object' && !Array.isArray(entry) && Array.isArray(entry.nodes)) {
+          return [...new Set(entry.nodes.filter(id => id && nodeById(id)).map(String))];
+        }
+        return [];
+      };
+      const specRawOf = (key) => { const m = specsMap(); return m && key in m ? specBodyOf(m[key]) : ''; };
       const specTextOf = (key) => specRawOf(key).trim();
+      const specEntriesForNode = (nodeId) => {
+        const m = specsMap();
+        if (!m || !nodeId) return [];
+        return Object.keys(m).filter(k => k !== '_overview' && specBodyOf(m[k]).trim() && specNodesOf(k, m[k]).includes(nodeId));
+      };
+      const nodeHasSpec = (nodeId) => specEntriesForNode(nodeId).length > 0;
+      const allocSpecKey = () => {
+        const m = specsMap() || {};
+        let i = 1;
+        while (`spec_${i}` in m) i++;
+        return `spec_${i}`;
+      };
 
       function pruneSpecs() {
         const m = specsMap();
         if (!m) return;
         const ids = new Set((chartData.nodes || []).map(n => n.id));
         Object.keys(m).forEach(k => {
-          if ((k !== '_overview' && !ids.has(k)) || typeof m[k] !== 'string' || !m[k].trim()) delete m[k];
+          const v = m[k];
+          if (typeof v === 'string') {
+            if ((k !== '_overview' && !ids.has(k)) || !v.trim()) delete m[k];
+          } else if (v && typeof v === 'object' && !Array.isArray(v)) {
+            const body = String(v.body || '').trim();
+            if (!body) delete m[k];
+            else v.nodes = (Array.isArray(v.nodes) ? v.nodes : []).filter(id => ids.has(id));
+          } else {
+            delete m[k];
+          }
         });
         if (!Object.keys(m).length) delete chartData.specs;
       }
@@ -3457,7 +3487,15 @@
       function deleteSpecsFor(ids) {
         const m = specsMap();
         if (!m || !ids || !ids.length) return;
-        ids.forEach(id => { delete m[id]; });
+        const del = new Set(ids);
+        Object.keys(m).forEach(k => {
+          const v = m[k];
+          if (typeof v === 'string') {
+            if (del.has(k)) delete m[k];
+          } else if (v && typeof v === 'object' && Array.isArray(v.nodes)) {
+            v.nodes = v.nodes.filter(id => !del.has(id));
+          }
+        });
         if (!Object.keys(m).length) delete chartData.specs;
       }
 
@@ -3471,9 +3509,11 @@
       }
 
       function specDocCount() {
-        let count = specTextOf('_overview') ? 1 : 0;
-        (chartData.nodes || []).forEach(n => {
-          if (!isConnector(n) && specTextOf(n.id)) count++;
+        const m = specsMap();
+        if (!m) return 0;
+        let count = 0;
+        Object.keys(m).forEach(k => {
+          if (specBodyOf(m[k]).trim()) count++;
         });
         return count;
       }
@@ -3491,7 +3531,7 @@
       }
 
       function buildNoteBadge(node) {
-        if (!node || isConnector(node) || !specTextOf(node.id)) return null;
+        if (!node || isConnector(node) || !nodeHasSpec(node.id)) return null;
         const b = document.createElement('button');
         b.type = 'button';
         b.className = 'note-badge';
@@ -3518,16 +3558,31 @@
         if (next) el.appendChild(next);
       }
 
+      function syncSpecBadgesForKey(key, extraNodes = []) {
+        const m = specsMap();
+        const linked = m && key in m ? specNodesOf(key, m[key]) : [];
+        const all = new Set([...linked, ...extraNodes]);
+        if (key !== '_overview' && nodeById(key)) all.add(key);
+        all.forEach(syncNodeSpecBadge);
+      }
+
       function setSpecDraft(key, md) {
         const text = String(md || '');
+        const m = specsMap();
+        const prevNodes = m && key in m ? specNodesOf(key, m[key]) : [];
         if (text.trim()) {
           if (!chartData.specs || typeof chartData.specs !== 'object' || Array.isArray(chartData.specs)) chartData.specs = {};
-          chartData.specs[key] = text;
+          const cur = chartData.specs[key];
+          if (cur && typeof cur === 'object' && !Array.isArray(cur)) {
+            chartData.specs[key] = { nodes: Array.isArray(cur.nodes) ? cur.nodes.slice() : [], body: text };
+          } else {
+            chartData.specs[key] = text;
+          }
         } else if (specsMap()) {
           delete chartData.specs[key];
           if (!Object.keys(chartData.specs).length) delete chartData.specs;
         }
-        syncNodeSpecBadge(key);
+        syncSpecBadgesForKey(key, prevNodes);
         updateSpecButton();
       }
 
@@ -3537,15 +3592,22 @@
           specDirtyTimer = 0;
         }
         if (specDirtyKey) {
+          const m = specsMap();
+          const cur = m ? m[specDirtyKey] : null;
+          const prevNodes = cur != null ? specNodesOf(specDirtyKey, cur) : [];
           const trimmed = specRawOf(specDirtyKey).trim();
           if (trimmed) {
             if (!chartData.specs) chartData.specs = {};
-            chartData.specs[specDirtyKey] = trimmed;
+            if (cur && typeof cur === 'object' && !Array.isArray(cur)) {
+              chartData.specs[specDirtyKey] = { nodes: Array.isArray(cur.nodes) ? cur.nodes.slice() : [], body: trimmed };
+            } else {
+              chartData.specs[specDirtyKey] = trimmed;
+            }
           } else if (specsMap()) {
             delete chartData.specs[specDirtyKey];
             if (!Object.keys(chartData.specs).length) delete chartData.specs;
           }
-          syncNodeSpecBadge(specDirtyKey);
+          syncSpecBadgesForKey(specDirtyKey, prevNodes);
           updateSpecButton();
           specDirtyKey = null;
         }
@@ -3555,7 +3617,146 @@
         }
       }
 
-      function destroySpecEditors() {
+      let activeSpecLinkPop = null;
+      function closeSpecLinkPop() {
+        if (!activeSpecLinkPop) return;
+        const { pop, btn, onDocDown, onKey } = activeSpecLinkPop;
+        if (btn) btn.setAttribute('aria-expanded', 'false');
+        if (pop && pop.parentNode) pop.parentNode.removeChild(pop);
+        document.removeEventListener('mousedown', onDocDown, true);
+        window.removeEventListener('keydown', onKey, true);
+        activeSpecLinkPop = null;
+      }
+
+      function setSpecLinks(key, nextNodeIds, opts = {}) {
+        flushSpecDirty();
+        const m = specsMap();
+        if (!m || !(key in m)) return key;
+        const body = specBodyOf(m[key]).trim();
+        if (!body) return key;
+        const prevNodes = specNodesOf(key, m[key]);
+        const cleanNodes = [...new Set((nextNodeIds || []).filter(id => id && nodeById(id)).map(String))];
+        let nextKey = key;
+        if (cleanNodes.length === 1) {
+          const nid = cleanNodes[0];
+          if (nid === key || !(nid in m)) {
+            if (key !== nid) delete m[key];
+            m[nid] = body;
+            nextKey = nid;
+          } else {
+            const targetKey = nodeById(key) ? allocSpecKey() : key;
+            if (targetKey !== key) delete m[key];
+            m[targetKey] = { nodes: [nid], body };
+            nextKey = targetKey;
+          }
+        } else {
+          const targetKey = nodeById(key) ? allocSpecKey() : key;
+          if (targetKey !== key) delete m[key];
+          m[targetKey] = { nodes: cleanNodes, body };
+          nextKey = targetKey;
+        }
+        syncSpecBadgesForKey(nextKey, prevNodes);
+        updateSpecButton();
+        updateStatus(true);
+        renderSpecSidebar({ force: true, keepLinkPop: !!opts.keepLinkPop });
+        return nextKey;
+      }
+
+      function deleteSpecKey(key) {
+        flushSpecDirty();
+        closeSpecLinkPop();
+        const m = specsMap();
+        if (!m || !(key in m)) return;
+        const prevNodes = specNodesOf(key, m[key]);
+        delete m[key];
+        if (!Object.keys(m).length) delete chartData.specs;
+        syncSpecBadgesForKey(key, prevNodes);
+        updateSpecButton();
+        updateStatus(true);
+        renderSpecSidebar({ force: true });
+      }
+
+      function openSpecLinkPop(key, anchorBtn) {
+        if (isPresenting()) return;
+        if (activeSpecLinkPop && activeSpecLinkPop.btn === anchorBtn) {
+          closeSpecLinkPop();
+          return;
+        }
+        closeSpecLinkPop();
+        const m = specsMap();
+        if (!m || !(key in m)) return;
+        let curKey = key;
+        const pop = document.createElement('div');
+        pop.className = 'spec-link-pop';
+        pop.setAttribute('role', 'dialog');
+        pop.setAttribute('aria-label', 'Link spec to steps');
+        const heading = document.createElement('div');
+        heading.className = 'spec-link-pop-title';
+        heading.textContent = 'Link to steps';
+        const list = document.createElement('div');
+        list.className = 'spec-link-pop-list';
+
+        const steps = orderedFlowNodes();
+        const linkedSet = new Set(specNodesOf(curKey, m[curKey]));
+        steps.forEach(n => {
+          const row = document.createElement('label');
+          row.className = 'spec-link-opt';
+          const cb = document.createElement('input');
+          cb.type = 'checkbox';
+          cb.checked = linkedSet.has(n.id);
+          cb.dataset.linkNodeId = n.id;
+          cb.addEventListener('change', () => {
+            if (cb.checked) linkedSet.add(n.id);
+            else linkedSet.delete(n.id);
+            const orderedNext = steps.filter(s => linkedSet.has(s.id)).map(s => s.id);
+            curKey = setSpecLinks(curKey, orderedNext, { keepLinkPop: true });
+          });
+          const lbl = document.createElement('span');
+          lbl.className = 'spec-link-opt-label';
+          lbl.textContent = n.label || 'Untitled step';
+          row.append(cb, lbl);
+          list.appendChild(row);
+        });
+
+        const sep = document.createElement('div');
+        sep.className = 'spec-link-pop-sep';
+        const delBtn = document.createElement('button');
+        delBtn.type = 'button';
+        delBtn.className = 'spec-link-del';
+        delBtn.textContent = 'Delete spec';
+        delBtn.addEventListener('click', () => deleteSpecKey(curKey));
+
+        pop.append(heading, list, sep, delBtn);
+        document.body.appendChild(pop);
+
+        const r = anchorBtn.getBoundingClientRect();
+        const pw = pop.offsetWidth || 230;
+        const ph = pop.offsetHeight || 220;
+        const left = Math.max(12, Math.min(window.innerWidth - pw - 12, r.right - pw));
+        const top = (r.bottom + 6 + ph <= window.innerHeight - 12) ? (r.bottom + 6) : Math.max(12, r.top - ph - 6);
+        pop.style.left = `${Math.round(left)}px`;
+        pop.style.top = `${Math.round(top)}px`;
+        anchorBtn.setAttribute('aria-expanded', 'true');
+
+        const onDocDown = (e) => {
+          if (pop.contains(e.target) || anchorBtn.contains(e.target)) return;
+          closeSpecLinkPop();
+        };
+        const onKey = (e) => {
+          if (e.key === 'Escape') {
+            e.preventDefault();
+            e.stopImmediatePropagation();
+            e.stopPropagation();
+            closeSpecLinkPop();
+          }
+        };
+        document.addEventListener('mousedown', onDocDown, true);
+        window.addEventListener('keydown', onKey, true);
+        activeSpecLinkPop = { pop, btn: anchorBtn, onDocDown, onKey };
+      }
+
+      function destroySpecEditors(keepLinkPop = false) {
+        if (!keepLinkPop) closeSpecLinkPop();
         specEditors.forEach(ed => { if (ed && typeof ed.destroy === 'function') ed.destroy(); });
         specEditors.clear();
         if (specBody) specBody.textContent = '';
@@ -3689,47 +3890,90 @@
         return n && !isConnector(n) ? n : null;
       }
 
+      function selectSpecNodes(nodeIds, centerFirst = false) {
+        const valid = (nodeIds || []).filter(id => !!nodeById(id));
+        if (!valid.length) return;
+        const hadEdge = !!selectedEdgeId;
+        selectedNodeId = valid[0];
+        selectedNodeIds = new Set(valid);
+        selectedEdgeId = null;
+        if (selectedLaneId) { selectedLaneId = null; markSelectedLane(); }
+        markSelectedNodes();
+        if (hadEdge) renderEdges();
+        syncSpecOnSelection();
+        if (centerFirst) centerViewportOn(nodeElOf(valid[0]));
+      }
+
+      const LINK_ICON = '<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 9.5l3-3"/><path d="M7 4.5a3 3 0 0 1 4.2 4.2l-.7.7"/><path d="M9 11.5l-.7.7a3 3 0 0 1-4.2-4.2l.7-.7"/></svg>';
+
       function renderSpecSidebar(opts = {}) {
         if (!specOpen || !specBody) return;
         const step = activeSpecStep();
         if (!opts.force && specBody.contains(document.activeElement)) return;
         if (specSidebar) specSidebar.dataset.specView = 'all';
         specBody.dataset.specView = 'all';
-        destroySpecEditors();
+        destroySpecEditors(!!opts.keepLinkPop);
         const readOnly = isPresenting();
 
-        // Unified document view: Diagram overview + documented steps in flow order (+ selected undocumented step when editing)
-        const attachCardBody = (card, el) => {
+        const attachCardBody = (card, el, chipsEl = null) => {
           const body = document.createElement('div');
           body.className = 'spec-card-body';
           const inner = document.createElement('div');
           inner.className = 'spec-card-body-inner';
+          if (chipsEl) inner.appendChild(chipsEl);
           inner.appendChild(el);
           body.appendChild(inner);
           card.appendChild(body);
         };
+
+        // Parent Diagram Overview: non-collapsible document header above step specs
         const ovTitle = document.createElement('div');
         ovTitle.className = 'spec-card-title';
         ovTitle.textContent = 'Diagram overview';
-        const ovCard = createSpecCard('_overview', ovTitle, flowBadgeEl(), false, 'Diagram overview');
+        const ovCard = createSpecCard('_overview', ovTitle, flowBadgeEl(), false, null);
+        ovCard.classList.add('spec-card-overview');
         if (!readOnly || specTextOf('_overview')) {
           const host = document.createElement('div');
           host.className = 'spec-editor-host';
-          attachCardBody(ovCard, host);
+          ovCard.appendChild(host);
           specBody.appendChild(ovCard);
           mountSpecEditor(host, '_overview', 'Add a high-level overview for this flow...');
         } else {
           const empty = document.createElement('div');
           empty.className = 'spec-empty-inline';
           empty.textContent = 'No overview for this flow.';
-          attachCardBody(ovCard, empty);
+          ovCard.appendChild(empty);
           specBody.appendChild(ovCard);
         }
 
-        const items = orderedFlowNodes().filter(n =>
-          specTextOf(n.id) || (!readOnly && ((step && step.id === n.id) || specAddingKey === n.id))
-        );
-        if (!items.length) {
+        // Build ordered list of spec entries (linked steps in flow order, plus unlinked specs, plus selected undocumented step)
+        const flowNodes = orderedFlowNodes();
+        const flowIndex = new Map(flowNodes.map((n, i) => [n.id, i]));
+        const m = specsMap() || {};
+        const entries = [];
+        Object.keys(m).forEach(k => {
+          if (k === '_overview') return;
+          if (!specBodyOf(m[k]).trim()) return;
+          const linked = specNodesOf(k, m[k]).sort((a, b) => (flowIndex.get(a) ?? 9999) - (flowIndex.get(b) ?? 9999));
+          entries.push({ key: k, linked, hasText: true });
+        });
+        entries.sort((a, b) => {
+          const ai = a.linked.length ? (flowIndex.get(a.linked[0]) ?? 9999) : 10000;
+          const bi = b.linked.length ? (flowIndex.get(b.linked[0]) ?? 9999) : 10000;
+          return ai - bi || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0);
+        });
+
+        // Include selected undocumented step (or active specAddingKey) when editing
+        const pendingId = !readOnly ? (specAddingKey || (step && !nodeHasSpec(step.id) ? step.id : null)) : null;
+        if (pendingId && nodeById(pendingId) && !entries.some(e => e.key === pendingId || e.linked.includes(pendingId))) {
+          const pIdx = flowIndex.get(pendingId) ?? 9999;
+          const insertAt = entries.findIndex(e => (e.linked.length ? (flowIndex.get(e.linked[0]) ?? 9999) : 10000) > pIdx);
+          const pendingEntry = { key: pendingId, linked: [pendingId], hasText: false };
+          if (insertAt < 0) entries.push(pendingEntry);
+          else entries.splice(insertAt, 0, pendingEntry);
+        }
+
+        if (!entries.length) {
           const empty = document.createElement('div');
           empty.className = 'spec-empty-inline';
           empty.textContent = readOnly ? 'No documented steps in this flow.' : 'No documented steps yet. Select a step on the diagram to write one.';
@@ -3738,36 +3982,103 @@
         }
 
         let activeCard = null;
-        items.forEach(n => {
-          const stepTitle = n.label || 'Untitled step';
-          const isActive = !!(step && step.id === n.id);
-          const hasText = !!specTextOf(n.id);
+        entries.forEach(({ key, linked, hasText }) => {
+          const primaryNode = linked.length ? nodeById(linked[0]) : null;
+          const stepTitle = primaryNode
+            ? (linked.length > 1 ? `${primaryNode.label || 'Untitled step'} (+${linked.length - 1})` : (primaryNode.label || 'Untitled step'))
+            : 'Unlinked spec';
+          const isActive = linked.some(id => selectedNodeIds.has(id));
+
           const headBtn = document.createElement('button');
           headBtn.type = 'button';
           headBtn.className = 'spec-card-title-btn';
-          headBtn.title = 'Focus step on diagram';
+          headBtn.title = linked.length ? 'Focus linked step(s) on diagram' : 'Unlinked specification';
           const title = document.createElement('span');
           title.className = 'spec-card-title';
           title.textContent = stepTitle;
           headBtn.appendChild(title);
-          const lb = laneBadgeEl(n);
-          if (lb) headBtn.appendChild(lb);
+          if (primaryNode) {
+            const lb = laneBadgeEl(primaryNode);
+            if (lb) headBtn.appendChild(lb);
+          } else {
+            const ub = document.createElement('span');
+            ub.className = 'spec-unlinked-badge';
+            ub.textContent = 'Unlinked';
+            headBtn.appendChild(ub);
+          }
           headBtn.addEventListener('click', () => {
-            selectNode(n.id);
-            centerViewportOn(nodeElOf(n.id));
+            if (linked.length) selectSpecNodes(linked, true);
           });
-          const card = createSpecCard(n.id, headBtn, null, isActive, stepTitle);
+
+          let linkBtn = null;
+          if (!readOnly && hasText) {
+            linkBtn = document.createElement('button');
+            linkBtn.type = 'button';
+            linkBtn.className = 'spec-link-btn';
+            linkBtn.title = 'Link steps or delete spec';
+            linkBtn.setAttribute('aria-label', 'Link steps or delete spec');
+            linkBtn.setAttribute('aria-haspopup', 'dialog');
+            linkBtn.setAttribute('aria-expanded', 'false');
+            linkBtn.innerHTML = LINK_ICON;
+            linkBtn.addEventListener('click', (e) => {
+              e.stopPropagation();
+              openSpecLinkPop(key, linkBtn);
+            });
+          }
+
+          const card = createSpecCard(key, headBtn, linkBtn, isActive, stepTitle);
+          card.dataset.specNodes = linked.join(',');
           card.addEventListener('click', (e) => {
-            if (e.target.closest('.spec-collapse-btn, .spec-card-title-btn')) return;
-            if (selectedNodeId !== n.id || selectedNodeIds.size !== 1) selectNode(n.id);
+            if (e.target.closest('.spec-collapse-btn, .spec-card-title-btn, .spec-link-btn, .spec-link-chip-rm')) return;
+            if (!linked.length) return;
+            const same = selectedNodeIds.size === linked.length && linked.every(id => selectedNodeIds.has(id));
+            if (!same) selectSpecNodes(linked, false);
           });
           if (!hasText) card.dataset.specUndoc = '1';
-          if (hasText || specAddingKey === n.id) {
+
+          let chipsEl = null;
+          if (linked.length > 1) {
+            chipsEl = document.createElement('div');
+            chipsEl.className = 'spec-link-chips';
+            linked.forEach(nid => {
+              const nd = nodeById(nid);
+              if (!nd) return;
+              const chip = document.createElement('span');
+              chip.className = 'spec-link-chip';
+              chip.dataset.chipNodeId = nid;
+              const chipBtn = document.createElement('button');
+              chipBtn.type = 'button';
+              chipBtn.className = 'spec-link-chip-btn';
+              chipBtn.textContent = nd.label || 'Untitled step';
+              chipBtn.title = 'Focus step on diagram';
+              chipBtn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                selectSpecNodes([nid], true);
+              });
+              chip.appendChild(chipBtn);
+              if (!readOnly) {
+                const rm = document.createElement('button');
+                rm.type = 'button';
+                rm.className = 'spec-link-chip-rm';
+                rm.title = `Unlink ${nd.label || 'step'}`;
+                rm.setAttribute('aria-label', `Unlink ${nd.label || 'step'}`);
+                rm.textContent = '×';
+                rm.addEventListener('click', (e) => {
+                  e.stopPropagation();
+                  setSpecLinks(key, linked.filter(id => id !== nid));
+                });
+                chip.appendChild(rm);
+              }
+              chipsEl.appendChild(chip);
+            });
+          }
+
+          if (hasText || specAddingKey === key) {
             const host = document.createElement('div');
             host.className = 'spec-editor-host';
-            attachCardBody(card, host);
+            attachCardBody(card, host, chipsEl);
             specBody.appendChild(card);
-            mountSpecEditor(host, n.id, 'Write specification for this step...');
+            mountSpecEditor(host, key, 'Write specification for this step...');
           } else {
             const empty = document.createElement('div');
             empty.className = 'spec-empty';
@@ -3778,16 +4089,16 @@
             btn.className = 'spec-add-btn';
             btn.textContent = 'Add spec';
             btn.addEventListener('click', () => {
-              specAddingKey = n.id;
+              specAddingKey = key;
               renderSpecSidebar({ force: true });
-              const ed = specEditors.get(n.id);
+              const ed = specEditors.get(key);
               if (ed) ed.focus();
             });
             empty.append(msg, btn);
             attachCardBody(card, empty);
             specBody.appendChild(card);
           }
-          if (isActive) activeCard = card;
+          if (isActive && !activeCard) activeCard = card;
         });
 
         if (activeCard && !activeCard.contains(document.activeElement)) {
@@ -3798,7 +4109,7 @@
       function syncSpecOnSelection() {
         if (!specOpen || !specBody) return;
         const step = activeSpecStep();
-        const needsCard = !!(step && !isPresenting() && !specTextOf(step.id) && !specBody.querySelector(`.spec-card[data-spec-key="${CSS.escape(step.id)}"]`));
+        const needsCard = !!(step && !isPresenting() && !nodeHasSpec(step.id) && !specBody.querySelector(`.spec-card[data-spec-key="${CSS.escape(step.id)}"]`));
         const staleUndoc = [...specBody.querySelectorAll('.spec-card[data-spec-undoc="1"]')].some(c => !step || c.dataset.specKey !== step.id);
         if (needsCard || staleUndoc) {
           specAddingKey = null;
@@ -3807,14 +4118,17 @@
         }
         let activeCard = null;
         specBody.querySelectorAll('.spec-card[data-spec-key]').forEach(card => {
-          const active = !!(step && card.dataset.specKey === step.id);
+          const k = card.dataset.specKey;
+          if (k === '_overview') return;
+          const linked = (card.dataset.specNodes || '').split(',').filter(Boolean);
+          const active = linked.some(id => selectedNodeIds.has(id));
           card.classList.toggle('is-active', active);
           if (active) {
-            activeCard = card;
-            const ck = specCollapseKey(step.id);
+            if (!activeCard) activeCard = card;
+            const ck = specCollapseKey(k);
             if (specCollapsed.has(ck)) {
               specCollapsed.delete(ck);
-              updateSpecCollapseState(card, card.dataset.specTitle || step.label || 'Untitled step', false);
+              updateSpecCollapseState(card, card.dataset.specTitle || 'Step', false);
             }
           }
         });
@@ -3858,8 +4172,10 @@
         const node = nodeById(nodeId);
         if (!node || isConnector(node)) return;
         if (selectedNodeId !== nodeId || selectedNodeIds.size !== 1) selectNode(nodeId);
-        if (focusEditor && !specTextOf(nodeId) && !isPresenting()) specAddingKey = nodeId;
-        setSpecOpen(true, { focusKey: focusEditor && !isPresenting() ? nodeId : null });
+        const linkedKeys = specEntriesForNode(nodeId);
+        const focusTarget = linkedKeys.length ? linkedKeys[0] : nodeId;
+        if (focusEditor && !linkedKeys.length && !isPresenting()) specAddingKey = nodeId;
+        setSpecOpen(true, { focusKey: focusEditor && !isPresenting() ? focusTarget : null });
       }
 
       if (btnSpec) btnSpec.addEventListener('click', () => setSpecOpen(!specOpen));
@@ -3921,6 +4237,7 @@
         if (document.querySelector('#help-drawer.open, #search-bar:not([hidden]), .confirm-pop, .shape-pop.open, .export-menu.open')) return;
         e.preventDefault();
         e.stopPropagation();
+        if (activeSpecLinkPop) { closeSpecLinkPop(); return; }
         if (inEditable) { active.blur(); return; }
         setSpecOpen(false);
       }, true);
@@ -3940,7 +4257,7 @@
           const nid = cur.dataset.nodeId;
           const node = nodeById(nid);
           if (!node || isConnector(node)) return;
-          if (fold(specTextOf(nid)).includes(q) && !fold(node.label || '').includes(q)) {
+          if (specEntriesForNode(nid).some(k => fold(specTextOf(k)).includes(q)) && !fold(node.label || '').includes(q)) {
             if (selectedNodeId !== nid || selectedNodeIds.size !== 1) selectNode(nid);
             if (!specOpen) setSpecOpen(true);
           }
@@ -4105,7 +4422,11 @@
             const renamedSpecs = {};
             Object.entries(t.specs).forEach(([k, v]) => {
               const nk = r(k);
-              if (nk in renamedSpecs && typeof renamedSpecs[nk] === 'string' && typeof v === 'string' && v.trim()) {
+              if (v && typeof v === 'object' && !Array.isArray(v)) {
+                const nv = { ...v };
+                if (Array.isArray(nv.nodes)) nv.nodes = nv.nodes.map(r);
+                renamedSpecs[nk] = nv;
+              } else if (nk in renamedSpecs && typeof renamedSpecs[nk] === 'string' && typeof v === 'string' && v.trim()) {
                 renamedSpecs[nk] = `${renamedSpecs[nk].trim()}\n\n${v.trim()}`;
               } else {
                 renamedSpecs[nk] = v;
@@ -4133,13 +4454,23 @@
           if (!onWrite) return;
         }
         const specs = {};
+        const cleanSpecNodes = (raw) => {
+          if (!Array.isArray(raw)) return [];
+          const out = [];
+          raw.forEach(item => { const x = item ? String(item).trim() : ''; if (x && !out.includes(x)) out.push(x); });
+          return out;
+        };
         if (rawSpecs && typeof rawSpecs === 'object' && !Array.isArray(rawSpecs)) {
           Object.entries(rawSpecs).forEach(([k, v]) => {
+            const key = String(k);
             if (typeof v === 'string') {
               const trimmed = v.trim();
-              if (trimmed) specs[String(k)] = trimmed;
+              if (trimmed) specs[key] = trimmed;
+            } else if (v && typeof v === 'object' && !Array.isArray(v)) {
+              const body = String(v.body || '').trim();
+              if (body) specs[key] = { nodes: cleanSpecNodes(v.nodes), body };
             } else if (!onWrite) {
-              specs[String(k)] = v;
+              specs[key] = v;
             }
           });
         }
@@ -4171,7 +4502,12 @@
           if ('_overview' in specs) ordered._overview = specs._overview;
           (flow.nodes || []).forEach(n => {
             const nid = n && typeof n === 'object' ? n.id : null;
-            if (typeof nid === 'string' && nid in specs && !(nid in ordered)) ordered[nid] = specs[nid];
+            if (typeof nid !== 'string') return;
+            if (nid in specs && !(nid in ordered)) ordered[nid] = specs[nid];
+            Object.keys(specs)
+              .filter(k => !(k in ordered) && specs[k] && typeof specs[k] === 'object' && Array.isArray(specs[k].nodes) && specs[k].nodes[0] === nid)
+              .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))
+              .forEach(k => { ordered[k] = specs[k]; });
           });
           Object.keys(specs).filter(k => !(k in ordered)).sort().forEach(k => { ordered[k] = specs[k]; });
           flow.specs = ordered;

@@ -236,6 +236,31 @@ try {
     tableText.includes('Enterprise') && tableText.includes('VP Approval') && tableText.includes('24 hours'),
     tableText);
 
+  // 5b. Parent Diagram overview is not collapsible, and multi-node spec linking highlights all linked nodes
+  const ovNotCollapsible = await t.ev(`!!document.querySelector('#spec-body .spec-card.spec-card-overview') && !document.querySelector('#spec-body .spec-card.spec-card-overview .spec-collapse-btn')`);
+  t.check('Diagram overview renders as a non-collapsible parent header', ovNotCollapsible);
+  await t.clickOn(`.spec-card[data-spec-key="${tableStep}"] .spec-link-btn`);
+  await sleep(100);
+  const secondStep = await t.ev(`document.querySelector('.flow-node:not([data-node-id="${tableStep}"]):not(.type-connector)')?.dataset.nodeId || ''`);
+  await t.clickOn(`.spec-link-pop input[data-link-node-id="${secondStep}"]`);
+  await sleep(120);
+  await t.press('Escape');
+  await sleep(100);
+  const linkedCardSel = `.spec-card[data-spec-nodes*="${tableStep}"][data-spec-nodes*="${secondStep}"]`;
+  await t.clickOn(`${linkedCardSel} .spec-ed-surface`);
+  await sleep(100);
+  const multiLinkState = await t.ev(`(() => ({
+    hasCard: !!document.querySelector(${JSON.stringify(linkedCardSel)}),
+    chipCount: document.querySelectorAll(${JSON.stringify(linkedCardSel + ' .spec-link-chip')}).length,
+    bothSelected: !!document.querySelector('.flow-node[data-node-id="${tableStep}"].selected') && !!document.querySelector('.flow-node[data-node-id="${secondStep}"].selected'),
+  }))()`);
+  t.check('linking a spec to a second step shows chips and highlights all linked nodes on click',
+    multiLinkState.hasCard && multiLinkState.chipCount === 2 && multiLinkState.bothSelected,
+    JSON.stringify(multiLinkState));
+  // Unlink the second step via chip × so the save round-trip keeps the original single-node state
+  await t.clickOn(`${linkedCardSel} .spec-link-chip[data-chip-node-id="${secondStep}"] .spec-link-chip-rm`);
+  await sleep(120);
+
   // 6. Save round-trip (toDisk preserves edited specs cleanly)
   const savedFile = await saveDownload();
   t.check('Ctrl+S downloads a standalone HTML file', !!savedFile);

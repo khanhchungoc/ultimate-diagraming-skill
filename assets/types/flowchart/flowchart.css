@@ -910,7 +910,7 @@
       position: fixed;
       top: calc(66px + env(safe-area-inset-top, 0px));
       right: calc(var(--dock-inset, 20px) + env(safe-area-inset-right, 0px));
-      bottom: calc(74px + env(safe-area-inset-bottom, 0px));
+      bottom: calc(var(--dock-inset, 20px) + env(safe-area-inset-bottom, 0px));
       width: var(--spec-sidebar-w, 400px);
       min-width: 340px;
       max-width: min(560px, calc(100vw - 40px));
@@ -928,6 +928,11 @@
       line-height: var(--leading-normal);
       transform: translateX(calc(100% + var(--space-24)));
       transition: transform var(--dur-layout) var(--curve-out), top var(--dur-base) var(--curve-out);
+    }
+    @media (max-width: 1080px) {
+      .spec-sidebar {
+        bottom: calc(74px + env(safe-area-inset-bottom, 0px));
+      }
     }
     .spec-sidebar[hidden] {
       display: none;
@@ -950,7 +955,6 @@
     }
     body.presentation .spec-sidebar {
       top: calc(66px + env(safe-area-inset-top, 0px));
-      bottom: calc(74px + env(safe-area-inset-bottom, 0px));
     }
     body.capture .spec-sidebar,
     body.exporting .spec-sidebar {
@@ -1091,10 +1095,201 @@
       --head-bg: color-mix(in srgb, var(--primary) 10%, var(--card-bg));
       border-color: var(--head-bg);
     }
+    /* Parent Diagram Overview: non-collapsible document header with a distinct quiet style above the step cards */
+    .spec-body[data-spec-view="all"] .spec-card.spec-card-overview {
+      --card-bg: transparent;
+      --head-bg: transparent;
+      border: 0;
+      border-bottom: 1px solid var(--border-color);
+      border-radius: 0;
+      background: transparent;
+      padding-bottom: var(--space-12);
+      margin-bottom: var(--space-4);
+    }
+    .spec-body[data-spec-view="all"] .spec-card.spec-card-overview .spec-card-head {
+      position: static;
+      padding: var(--space-4) var(--space-4) var(--space-8);
+      background: transparent;
+    }
+    .spec-body[data-spec-view="all"] .spec-card.spec-card-overview .spec-card-title {
+      font-size: var(--text-2xl);
+    }
+    .spec-body[data-spec-view="all"] .spec-card.spec-card-overview .spec-editor-host,
+    .spec-body[data-spec-view="all"] .spec-card.spec-card-overview .spec-empty-inline {
+      margin: 0 var(--space-4);
+    }
+
     .spec-body[data-spec-view="all"] .spec-card .spec-editor-host,
     .spec-body[data-spec-view="all"] .spec-card .spec-empty,
     .spec-body[data-spec-view="all"] .spec-card .spec-empty-inline {
       margin: var(--space-12);
+    }
+
+    /* Multi-node spec link button, chips, and step-picker popover */
+    .spec-link-btn {
+      flex: none;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 24px;
+      height: 24px;
+      padding: 0;
+      border: 0;
+      border-radius: var(--radius-sm);
+      background: transparent;
+      color: var(--text-muted);
+      cursor: pointer;
+      transition: background-color var(--dur-micro) var(--curve-out),
+                  color var(--dur-micro) var(--curve-out);
+    }
+    .spec-link-btn:hover,
+    .spec-link-btn[aria-expanded="true"] {
+      background: var(--bg-hover);
+      color: var(--primary);
+    }
+    .spec-link-btn:focus-visible {
+      outline: 2px solid var(--focus-ring);
+      outline-offset: 1px;
+    }
+    .spec-link-chips {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: var(--space-4);
+      padding: var(--space-8) var(--space-12) 0;
+    }
+    .spec-link-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: var(--space-4);
+      max-width: 100%;
+      padding: var(--space-2) var(--space-8);
+      border: 1px solid var(--border-color);
+      border-radius: var(--radius-pill);
+      background: var(--bg-soft);
+      color: var(--text-soft);
+      font-size: var(--text-xs);
+      font-weight: var(--weight-medium);
+      line-height: var(--leading-tight);
+    }
+    .spec-link-chip-btn {
+      border: 0;
+      padding: 0;
+      background: transparent;
+      color: inherit;
+      font: inherit;
+      cursor: pointer;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      max-width: 160px;
+    }
+    .spec-link-chip-btn:hover {
+      color: var(--primary);
+    }
+    .spec-link-chip-rm {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 14px;
+      height: 14px;
+      padding: 0;
+      border: 0;
+      border-radius: var(--radius-round);
+      background: transparent;
+      color: var(--text-muted);
+      cursor: pointer;
+      font-size: var(--text-xs);
+      line-height: var(--leading-none);
+    }
+    .spec-link-chip-rm:hover {
+      background: var(--bg-hover);
+      color: var(--danger);
+    }
+    .spec-unlinked-badge {
+      flex: none;
+      padding: var(--space-2) var(--space-8);
+      border-radius: var(--radius-pill);
+      background: var(--bg-soft);
+      color: var(--text-muted);
+      font-size: var(--text-xs);
+      font-weight: var(--weight-medium);
+      line-height: var(--leading-tight);
+    }
+    .spec-link-pop {
+      position: fixed;
+      z-index: 130;
+      min-width: 220px;
+      max-width: 280px;
+      padding: var(--space-4);
+      border: 1px solid var(--border-dark);
+      border-radius: var(--radius-lg);
+      background: var(--bg-panel);
+      box-shadow: var(--shadow-lg);
+      color: var(--text-main);
+      font-family: var(--font-ui);
+      font-size: var(--text-sm);
+    }
+    .spec-link-pop-title {
+      padding: var(--space-4) var(--space-8);
+      font-size: var(--text-xs);
+      font-weight: var(--weight-semibold);
+      color: var(--text-muted);
+    }
+    .spec-link-pop-list {
+      max-height: 220px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-2);
+    }
+    .spec-link-opt {
+      display: flex;
+      align-items: center;
+      gap: var(--space-8);
+      padding: var(--space-4) var(--space-8);
+      border-radius: var(--radius-md);
+      cursor: pointer;
+      user-select: none;
+    }
+    .spec-link-opt:hover {
+      background: var(--bg-hover);
+    }
+    .spec-link-opt input {
+      margin: 0;
+      accent-color: var(--primary);
+      cursor: pointer;
+    }
+    .spec-link-opt-label {
+      flex: 1 1 auto;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .spec-link-pop-sep {
+      height: 1px;
+      margin: var(--space-4) 0;
+      background: var(--border-color);
+    }
+    .spec-link-del {
+      display: flex;
+      align-items: center;
+      gap: var(--space-8);
+      width: 100%;
+      padding: var(--space-4) var(--space-8);
+      border: 0;
+      border-radius: var(--radius-md);
+      background: transparent;
+      color: var(--danger);
+      font: inherit;
+      font-size: var(--text-sm);
+      font-weight: var(--weight-medium);
+      text-align: left;
+      cursor: pointer;
+    }
+    .spec-link-del:hover {
+      background: color-mix(in srgb, var(--danger) 10%, transparent);
     }
 
     .spec-card-head {
