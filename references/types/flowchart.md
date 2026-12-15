@@ -81,7 +81,7 @@ Conventions beyond standard Mermaid:
 - **Start and end**: Both use a pill `(["..."])`. A pill with no outgoing edge is an end. Any other pill is a start. Open the flow with an explicit start pill (rule 1).
 - **Edges**: `a --> b` and `a -->|"Yes"| b` are standard. Chains and `a & b --> c` are valid. Rule 2 defines when a label is needed.
 - **Loop back**: Draw the edge that returns to an earlier step as `==>` (thick). Without `==>`, the engine picks the loop edge by traversal order, which may choose the wrong edge of a cycle.
-- **Step specs (`%% @spec`)**: Put business rules, decision matrices, SLAs, thresholds, forms, and policy links at the bottom of the `.mmd` file, with `%% ` before each Markdown line. Supported Markdown includes headings, lists, checklists, links, callouts, and decision matrix tables. Rule 9 defines what belongs in a step spec. Supported forms:
+- **Step specs (`%% @spec`, optional)**: Put concrete source-backed business rules, decision matrices, SLAs, thresholds, forms, and policy links at the bottom of the `.mmd` file, with `%% ` before each Markdown line. Leave a step without a spec unless the source adds concrete detail that the diagram does not already show (rule 9). Supported Markdown includes headings, lists, checklists, links, callouts, and decision matrix tables. Supported forms:
   - `%% @spec _overview` (root diagram overview)
   - `%% @spec sub_<slug>` (child subprocess overview)
   - `%% @spec <stepId>` (single-step spec)
@@ -92,7 +92,7 @@ Conventions beyond standard Mermaid:
 
 ## Writing rules
 
-1. **Labels name the step, and step specs explain it.** The label carries only the step so a reader can scan the flow. Put all explanatory detail in a step spec (rule 9).
+1. **Labels name the step.** Keep each label concise so a reader can scan the flow. Put only concrete operational details from the source (rules, SLAs, matrices, forms) in a step spec (rule 9).
    - **Tasks**: Use an imperative verb plus the business object in Title Case (`"Validate Order"`, `"Approve Loan"`), following the rule 4 word limits. Never write a full sentence (`"The order needs to be validated"`).
    - **Specific verbs**: Avoid `"Process"`, `"Handle"`, `"Manage"`, and `"Do"`. Name the exact action (`"Handle Claim"` becomes `"Assess Claim"`).
    - **Leave out** articles, pronouns, the actor (the lane shows who acts, except in phase lanes under rule 7), element type prefixes (`"Decision:"`, `"Task:"`), step numbers, and long details that rule 9 puts in a step spec. Keep the condition and any short policy threshold inside the decision question (`"Credit Score >= 700?"`, `"Role > Grade 7?"`, `"Offer Within Band?"`), rather than hiding short thresholds in a step spec.
@@ -116,9 +116,15 @@ Conventions beyond standard Mermaid:
    - If the source omits actors, infer them from who performs each verb. If you cannot infer them, or if the whole process has one actor, write no `subgraph`. Never use a generic lane such as `"Process"`, `"Steps"`, or `"Other"`.
    - **Exception, phase lanes**: If the source groups steps into sequential containers (step, phase, stage, milestone, sprint, gate, quarter) and every step in one group happens after every step in the previous one, use one lane per container in order (`flowchart TB`, `subgraph lane_step1["Step 1: Request"]`). Otherwise use actor lanes. If the source shows both, follow whichever it groups by visually. Phase lanes drop ownership, so keep the actor in a label where it matters (`"Officer Reviews Docs"`). A jump back to an earlier phase is a loop-back edge.
 8. **Lane icons are automatic**: `--layout` picks a different icon for each lane from its name and prints one `[INFO] Lane icons: ...` line. To choose one, write `%% @icon lane_x <name>` (valid names appear under Lane icons, and an unknown name produces a `[WARN]`). For phase lanes, choose icons that suit each stage (such as `clipboard`, `check`, `shield`, and `flag`).
-9. **Step specs hold what the label leaves out (Spec Mode).** Add a step spec only when the source provides details from the list below that the label omits. Drop sentences that only repeat the label.
-   - **In a step spec**: Business rules, decision matrices (Markdown tables), SLAs, durations, schedules, thresholds, amounts, methods, criteria, systems or tools used, forms, documents, policy or regulation links, ticket references, and examples. Keep exact figures, names, and IDs from the source. Keep short policy thresholds (such as `> Grade 7`) inside decision labels.
-   - **Never in a step spec**: Flow. Any step, branch, loop, retry or repeat limit, hand-off, or outcome that changes what happens next must be a node or an edge, so a reader who never opens Spec Mode sees the full process. Never repeat the label. Test: if deleting the step spec changes what happens next, it is flow.
+9. **Step specs are sparse by default (Spec Mode).** Most steps need no step spec, and zero specs is valid. Add a `%% @spec` block only when the source provides a concrete fact that the label, lane, and edges do not already show. If a step has no such detail, omit its `%% @spec` completely. Never pad or invent specs to populate Spec Mode.
+   - **Concrete facts only**: Business rules, decision matrices (Markdown tables), SLAs, durations, schedules, thresholds, amounts, specific channels or methods, named systems, tools, templates, required fields or documents, policy or regulation links, ticket IDs, and concrete examples. Keep exact figures, names, and IDs from the source. Keep short policy thresholds (such as `> Grade 7`) inside decision labels.
+   - **Omit restatements, vague filler, and flow**:
+     - **Restatements**: Never rewrite the step label, actor lane, or outgoing branches as a sentence.
+     - **Vague filler**: Never keep unnamed qualifiers such as `"by any supported channel"`, `"where applicable"`, `"from the template"`, or `"if requested"`. If the source does not name which channel, condition, or template, omit the spec.
+     - **Flow**: Any step, branch, loop, retry or repeat limit, hand-off, or outcome that changes what happens next must be a node or an edge, so a reader who never opens Spec Mode sees the full process. Test: if deleting the step spec changes what happens next, it is flow.
+   - **Pass/fail test**: Keep a spec only if it adds a concrete number, named artifact, specific rule, or table that a reader cannot infer from the label, lane, and arrows.
+     - Omit: `Submit Application` (Customer) → `"The customer submits the application by any supported channel."`
+     - Keep: `Submit Application` (Customer) → `Channels: Online portal or branch. Required: ID, payslips, and 3 months of bank statements.`
    - **Shared rules across steps**: Put diagram-wide rules in `%% @spec _overview` (or `%% @spec sub_<slug>` for a child subprocess). If one rule applies to two or more steps, use `%% @spec <id1>,<id2>` instead of duplicating the rule or writing cross-references.
 10. **Special shapes (use sparingly)**: Use a plain task `["..."]` for regular steps, including data transfers, documents, and waits. Use only these two classic shapes when they add clear meaning. Each is a step in the sequence (arrows in and out), never a side box off the flow, with a task's size and colours. Labels stay verb + object (rule 1).
 
