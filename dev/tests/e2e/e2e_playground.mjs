@@ -178,7 +178,7 @@ try {
     await t.settle();
     for (const sel of ['[data-export="svg"]', '[data-export="png"]', '[data-copy="svg"]']) {
       await t.clickOn('#btn-more');
-      await t.clickOn(sel);
+      await t.clickOn(`#more-menu ${sel}`);
       await sleep(250);
     }
     t.check(`${id}: Fit, Tidy and every export work on the starter page (no errors, still not unsaved)`,
@@ -197,7 +197,7 @@ try {
     // Export > Copy > Mermaid
     await t.ev('window.__clip = []');
     await t.clickOn('#btn-more');
-    await t.clickOn('[data-copy="mermaid"]');
+    await t.clickOn('#more-menu [data-copy="mermaid"]');
     await t.waitFor('window.__clip.length > 0', { timeout: 2000 });
     const clip = await t.ev('window.__clip.at(-1) || ""');
     const first = headLine(clip);
