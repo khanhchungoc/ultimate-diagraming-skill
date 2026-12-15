@@ -83,9 +83,8 @@
   <div class="dock-area">
   <div class="toolbar-center" role="toolbar" aria-label="Edit the diagram">
       <!-- Shapes popover: hover (or click / tap) the trigger, then click a tile or drag it onto the canvas.
-           Tiles are grouped in labelled .dock-pop-section blocks (Flow, Classic, Annotate), each tile captioned.
-           To add a shape, add one more .btn-shape tile with its data-node-type to a section; the grid wraps on its own.
-           The last tile, Note, attaches a note to a step rather than adding a node. -->
+           Tiles are grouped in labelled .dock-pop-section blocks (Flow, Classic, Structure), each tile captioned.
+           To add a shape, add one more .btn-shape tile with its data-node-type to a section; the grid wraps on its own. -->
       <div class="dock-pop-wrap" data-dock-pop>
         <button id="btn-add-shape" class="btn dock-pop-trigger" aria-label="Add" aria-haspopup="true" aria-expanded="false" aria-controls="shape-pop">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5l0 14"/><path d="M5 12l14 0"/></svg><span class="btn-label">Add</span>
@@ -141,19 +140,10 @@
               </button>
             </div>
           </div>
-          <div class="dock-pop-section">
-            <div class="dock-pop-heading" aria-hidden="true">Annotate</div>
-            <div class="dock-pop-grid" role="group" aria-label="Annotate">
-              <!-- Not a shape of its own: a note belongs to a step (no data-node-type; see the NOTE TOOL in flowchart.js) -->
-              <button id="btn-add-note" class="btn btn-shape btn-note-tool" title="Note (drag onto a step, or click to add one to the selected step)" aria-label="Note">
-                <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="note-paper" d="M4 6a2 2 0 0 1 2 -2h12a2 2 0 0 1 2 2v7l-7 7h-7a2 2 0 0 1 -2 -2z"/><path class="note-fold" d="M13 20v-6a1 1 0 0 1 1 -1h6"/></svg><span class="tile-caption">Note</span>
-              </button>
-            </div>
-          </div>
         </div>
       </div>
-      <button id="btn-notes" data-display-option class="btn" title="Show all notes" aria-label="Notes" aria-pressed="false">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 5a2 2 0 0 1 2 -2h10a2 2 0 0 1 2 2v14a2 2 0 0 1 -2 2h-10a2 2 0 0 1 -2 -2l0 -14"/><path d="M9 7l6 0"/><path d="M9 11l6 0"/><path d="M9 15l4 0"/></svg><span class="btn-label">Notes</span><span class="btn-count" hidden></span>
+      <button id="btn-spec" class="btn" title="Open Spec Mode sidebar" aria-label="Spec" aria-pressed="false">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 5a2 2 0 0 1 2 -2h10a2 2 0 0 1 2 2v14a2 2 0 0 1 -2 2h-10a2 2 0 0 1 -2 -2l0 -14"/><path d="M9 7l6 0"/><path d="M9 11l6 0"/><path d="M9 15l4 0"/></svg><span class="btn-label">Spec</span><span class="btn-count" hidden></span>
       </button>
       <!-- Shown by updateSubButtons (flowchart.js) when the selection can be moved into a subprocess, or is one -->
       <button id="btn-collapse-sub" class="btn btn-sub" title="Move the selected steps into a subprocess flow of their own" aria-label="Collapse to subprocess" hidden>
@@ -202,6 +192,12 @@
   <!-- The flow tabs: shown only when the diagram has subprocess flows (renderTabs in flowchart.js). A connecting arrow shows no banner, so the canvas never shifts -->
   <div id="flow-tabs" class="flow-tabs" role="tablist" aria-label="Flows" data-overlay-top hidden></div>
 
+  <!-- Spec Mode sidebar: step and flow Markdown specification -->
+  <aside id="spec-sidebar" class="spec-sidebar" data-spec-view="all" data-export-skip hidden role="complementary" aria-label="Flowchart specification">
+    <div id="spec-splitter" class="spec-splitter" role="separator" aria-orientation="vertical" aria-label="Resize specification sidebar" tabindex="0" aria-valuemin="340" aria-valuemax="560" aria-valuenow="400"></div>
+    <div id="spec-body" class="spec-body" data-spec-view="all"></div>
+  </aside>
+
 
   <!-- Viewport for Pan and Zoom -->
   <div id="viewport">
@@ -224,8 +220,6 @@
               <polyline points="2 1.5, 8.5 6, 2 10.5" style="fill:none;stroke:var(--edge-out);stroke-width:2px;stroke-linecap:round;stroke-linejoin:round"/>
             </marker>
           </defs>
-          <!-- Dashed leaders from each visible note to its node (under the nodes, so they stop at the node's edge) -->
-          <g id="note-leader-group"></g>
           <g id="edge-group"></g>
           <path id="drag-edge" d="" style="display:none; fill:none; stroke:var(--primary); stroke-width:3px; stroke-dasharray: 6 6; pointer-events:none;"/>
         </svg>
@@ -235,8 +229,6 @@
 
         <!-- Swimlane Rows will be rendered here -->
         <div id="lanes-root"></div>
-        <!-- Node notes: free-floating cards above the diagram, fitted into gaps near their node (see renderNotes) -->
-        <div id="notes-layer" class="note-layer"></div>
         <div id="lane-drop-line"></div>
         <div id="snap-guide-v" class="snap-guide snap-guide-v"></div>
         <div id="snap-guide-h" class="snap-guide snap-guide-h"></div>
@@ -285,7 +277,7 @@
           <li class="help-row"><span class="help-label">Edit step, lane, or arrow</span><span class="help-keys"><kbd>Double-click</kbd></span></li>
           <li class="help-row"><span class="help-label">Connect or insert step</span><span class="help-keys"><kbd>Drag port</kbd> &middot; <kbd>Drop on arrow</kbd></span></li>
           <li class="help-row"><span class="help-label">Multi-select</span><span class="help-keys"><kbd>Shift</kbd>+<kbd>Click</kbd> &middot; <kbd>Shift</kbd>+<kbd>Drag</kbd></span></li>
-          <li class="help-row"><span class="help-label">Add note</span><span class="help-keys"><kbd>N</kbd></span></li>
+          <li class="help-row"><span class="help-label">Spec Mode (step details)</span><span class="help-keys"><kbd>Display &rsaquo; Spec</kbd> &middot; <kbd>Esc</kbd> closes</span></li>
           <li class="help-row"><span class="help-label">Reorder lane</span><span class="help-keys"><kbd>Drag lane name</kbd></span></li>
           <li class="help-row"><span class="help-label">Open subprocess</span><span class="help-keys"><kbd>Click +</kbd></span></li>
         </ul>
@@ -310,7 +302,7 @@
     </div>
   </aside>
 
-  <script id="playground" type="application/json">{"type": "flowchart", "types": [{"id": "flowchart", "name": "Flowchart"}, {"id": "sequence", "name": "Sequence diagram"}, {"id": "erd", "name": "ER diagram"}, {"id": "usecase", "name": "Use case diagram"}, {"id": "c4", "name": "C4 diagram"}, {"id": "gantt", "name": "Project Roadmap"}]}</script>
+  <script id="playground" type="application/json">{"type": "flowchart", "types": [{"id": "flowchart", "name": "Flowchart"}, {"id": "sequence", "name": "Sequence diagram"}, {"id": "erd", "name": "ER diagram"}, {"id": "usecase", "name": "Use case diagram"}, {"id": "c4", "name": "C4 diagram"}, {"id": "gantt", "name": "Project Roadmap"}, {"id": "state", "name": "State diagram"}]}</script>
   <script src="app.js"></script>
 <!-- end ultimate-diagram page -->
 </body></html>
