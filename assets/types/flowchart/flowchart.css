@@ -759,11 +759,11 @@
        the tabs up to top: 16px. */
     .flow-tabs {
       position: fixed;
-      top: calc(64px + env(safe-area-inset-top, 0px));
-      left: calc(20px + env(safe-area-inset-left, 0px));
+      top: calc(58px + env(safe-area-inset-top, 0px));
+      left: calc(var(--dock-inset) + env(safe-area-inset-left, 0px));
       z-index: 120;
       display: flex; align-items: center; gap: var(--space-2);
-      max-width: calc(100vw - 40px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px));
+      max-width: calc(100vw - 24px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px));
       overflow-x: auto;
       scrollbar-width: none;
       padding: var(--space-4);
@@ -829,8 +829,8 @@
       border-color: var(--primary-ring);
     }
     body.presentation .flow-tabs {
-      top: calc(16px + env(safe-area-inset-top, 0px));
-      left: calc(20px + env(safe-area-inset-left, 0px));
+      top: calc(var(--dock-inset) + env(safe-area-inset-top, 0px));
+      left: calc(var(--dock-inset) + env(safe-area-inset-left, 0px));
       max-width: calc(100vw - 148px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px));
     }
     @media (max-width: 720px) {
@@ -908,12 +908,12 @@
     .spec-sidebar {
       --spec-sidebar-w: 400px;
       position: fixed;
-      top: calc(66px + env(safe-area-inset-top, 0px));
-      right: calc(var(--dock-inset, 20px) + env(safe-area-inset-right, 0px));
-      bottom: calc(var(--dock-inset, 20px) + env(safe-area-inset-bottom, 0px));
+      top: calc(58px + env(safe-area-inset-top, 0px));
+      right: calc(var(--dock-inset, 12px) + env(safe-area-inset-right, 0px));
+      bottom: calc(var(--dock-inset, 12px) + env(safe-area-inset-bottom, 0px));
       width: var(--spec-sidebar-w, 400px);
       min-width: 340px;
-      max-width: min(560px, calc(100vw - 40px));
+      max-width: min(560px, calc(100vw - 24px));
       z-index: 90;
       display: flex;
       flex-direction: column;
@@ -931,7 +931,7 @@
     }
     @media (max-width: 1080px) {
       .spec-sidebar {
-        bottom: calc(74px + env(safe-area-inset-bottom, 0px));
+        bottom: calc(60px + env(safe-area-inset-bottom, 0px));
       }
     }
     .spec-sidebar[hidden] {
@@ -951,10 +951,10 @@
       transition: none;
     }
     body:has(#search-bar:not([hidden])) .spec-sidebar {
-      top: calc(114px + env(safe-area-inset-top, 0px));
+      top: calc(106px + env(safe-area-inset-top, 0px));
     }
     body.presentation .spec-sidebar {
-      top: calc(66px + env(safe-area-inset-top, 0px));
+      top: calc(58px + env(safe-area-inset-top, 0px));
     }
     body.capture .spec-sidebar,
     body.exporting .spec-sidebar {
