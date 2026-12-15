@@ -2,7 +2,7 @@
        elements (search-dim on non-matches, search-current on the match being shown). View-only: exports and Save never see them.
        Markup: #search-bar > input#search-input, #search-count, button#search-prev, button#search-next. */
     /* Below the top-right pill: opens into the search bar; #btn-search stays visible inside the pill */
-    #search-dock { position: fixed; top: calc(66px + env(safe-area-inset-top, 0px)); right: calc(20px + env(safe-area-inset-right, 0px)); z-index: 150; display: flex; justify-content: flex-end; pointer-events: none; }
+    #search-dock { position: fixed; top: calc(58px + env(safe-area-inset-top, 0px)); right: calc(var(--dock-inset) + env(safe-area-inset-right, 0px)); z-index: 150; display: flex; justify-content: flex-end; pointer-events: none; }
     #search-dock > * { pointer-events: auto; }
     /* One rounded box like the other panels: icon, text, count, previous, next. Controls are flat (no boxes); the focus ring is the pill's */
     #search-bar {

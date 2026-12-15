@@ -192,12 +192,12 @@
     "port-size-touch": "20px"
   },
   "control": {
-    "ctrl-h": "32px",
+    "ctrl-h": "28px",
     "ctrl-pad-y": "var(--space-4)",
-    "ctrl-pad-x": "var(--space-12)",
+    "ctrl-pad-x": "var(--space-8)",
     "pill-pad-y": "var(--space-4)",
-    "pill-pad-x": "var(--space-12)",
-    "dock-inset": "var(--space-20)",
+    "pill-pad-x": "var(--space-8)",
+    "dock-inset": "var(--space-12)",
     "dock-pad": "var(--space-4)"
   },
   "effect": {
