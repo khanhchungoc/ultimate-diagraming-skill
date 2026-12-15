@@ -1,7 +1,7 @@
 ---
 name: ultimate-diagram
 version: 1.10.0
-description: "Create, edit, and read interactive HTML/Artifact diagrams (swimlane flowcharts, sequence, ERD, UML use case, C4, Gantt). To read/explain a diagram-data .html, run --extract; never open it whole."
+description: "Create, edit, and read interactive HTML/Artifact diagrams (swimlane flowcharts, sequence, ERD, UML use case, C4, Gantt, state). To read/explain a diagram-data .html, run --extract; never open it whole."
 ---
 
 # Ultimate Diagram Skill
@@ -27,14 +27,13 @@ The first line of the Mermaid decides the type.
 
 | Mermaid | Use for | Type reference |
 |---|---|---|
-| `flowchart` | Swimlane process flows with decisions, loops and subprocess tabs | [references/types/flowchart.md](references/types/flowchart.md) |
+| `flowchart` | Swimlane process flows with decisions, loops, subprocess tabs, and Spec Mode | [references/types/flowchart.md](references/types/flowchart.md) |
 | `sequenceDiagram` | Time-ordered messages between participants (API calls, system flows) | [references/types/sequence.md](references/types/sequence.md) |
 | `erDiagram` | Database schema: tables, columns, keys and crow's-foot relationships | [references/types/erd.md](references/types/erd.md) |
 | `flowchart` + `%% @type usecase` | UML use cases: actors, system boundaries, include/extend and generalization | [references/types/usecase.md](references/types/usecase.md) |
-| `c4` (JSON, `diagramType: "c4"`) | C4 system landscapes & layered architectures (Levels 1–2, groups, relations, tech logos; see [icon packs](references/icon-packs.md)) | [references/types/c4.md](references/types/c4.md) |
+| `c4` (JSON, `diagramType: "c4"`, `<scratch>.json`) | C4 system landscapes & layered architectures (Levels 1–2, groups, relations, tech logos; see [icon packs](references/icon-packs.md)) | [references/types/c4.md](references/types/c4.md) |
 | `gantt` | High-level roadmap timelines: dates, Day–Year zoom, nested subtasks, FS/SS dependencies, milestones, notes, Today & holidays | [references/types/gantt.md](references/types/gantt.md) |
-
-`state` is not supported; say so instead of forcing a flowchart.
+| `stateDiagram-v2` | Entity lifecycles: states, curved transitions, guards, self-loops, composite states, notes, and interactive step-through walk-through | [references/types/state.md](references/types/state.md) |
 
 ---
 
@@ -43,12 +42,13 @@ The first line of the Mermaid decides the type.
 Make exactly these calls. The type reference and the command below are the complete interface: no `--help`, no reading scripts or `dev/`, no test runs on the example, no listing directories, no trying alternative structures.
 
 1. **Read** the type reference. Decide the structure once from it.
-   - **Trace the requirements** before writing, following the type reference's structure (for processes: *clause → actor → step, decision, outcome or detail*, splitting clauses joined by "and" such as `3 quotes AND budget approval` into two steps). Map every business rule, threshold, SLA or approval authority to a note. When sources disagree on an actor, order or figure, follow the more detailed source (step text over a summary table) and record the conflict for the report.
-2. **Write the Mermaid once** to `<scratch>.mmd` with your file-write tool. Keep every label within the type reference's word limit (longer text is cut with `...` and shows on hover). No pixel coordinates, no `PYTHONIOENCODING`, no `python -c`, no helper `.py` scripts. Include every step the user's scope asks for.
-3. **Run one command** (3 tool calls total: Read type reference, Write `<scratch.mmd>`, Run this command), writing the HTML straight to the target path (needs Node.js, else Chrome, Chromium or Edge; `--browser <path>` selects a browser):
+   - **Trace the requirements** before writing. Follow the type reference structure. For processes, trace *clause → actor → step, decision, outcome, or detail*, and split clauses joined by "and" (such as `3 quotes AND budget approval`) into two steps. Map `flowchart` rules, thresholds, SLAs, and decision matrices to `%% @spec` blocks per [references/types/flowchart.md](references/types/flowchart.md), and map details for other types to notes per their type reference. When sources disagree on an actor, order, or figure, follow the more detailed source (step text over a summary table) and record the conflict for the report.
+2. **Write the diagram once** to `<scratch>.mmd` (or `<scratch>.json` for `c4`) with your file-write tool. Keep every label within the type reference word limit. Longer text truncates with `...` and shows on hover. Do not add pixel coordinates, `PYTHONIOENCODING`, `python -c`, or helper `.py` scripts. Include every step in the user scope.
+3. **Run one command** (3 tool calls total: Read type reference, Write `<scratch.mmd>` or `<scratch.json>`, Run this command), writing the HTML straight to the target path (needs Node.js, else Chrome, Chromium, or Edge, with `--browser <path>` to select a browser):
    ```shell
    python "<skill-dir>/scripts/layout_engine.py" --layout <scratch.mmd> -o <target.html> --rm-input
    ```
+   (Pass `<scratch.json>` instead of `<scratch.mmd>` for `c4`.)
 4. **Read the last line of the output.** You fix data only: layout and rendering are the engine's job. Do not open or screenshot the HTML to check it.
 
    | Last line | Action |
@@ -83,11 +83,13 @@ Use when the user saved edits in the browser, or asks to change a diagram that a
    ```shell
    python "<skill-dir>/scripts/layout_engine.py" --extract <target.html> -o <scratch.mmd>
    ```
+   (For `c4`, pass `--json -o <scratch.json>`.)
    If the task is only to read the diagram, use *Procedure: Read an Existing Diagram* instead; do not re-layout.
-2. **Edit the `.mmd` file** with your file-edit tool. Never use shell text rewrites because they can corrupt UTF-8 characters such as `«»`. Then run:
+2. **Edit `<scratch>.mmd`** (or `<scratch>.json` for `c4`) with your file-edit tool. Never use shell text rewrites because they can corrupt UTF-8 characters such as `«»`. Then run:
    ```shell
    python "<skill-dir>/scripts/layout_engine.py" --layout <scratch.mmd> -o <target.html> --keep-from <target.html> --rm-input
    ```
+   (Pass `<scratch.json>` instead of `<scratch.mmd>` for `c4`.)
    Positions the user dragged by hand are kept while the item ids are unchanged. When ids were added, removed or renamed, everything is laid out again and the output says `[INFO] Positions reset: ...`: tell the user, and write to a new file name instead if they might want the old arrangement. Then read the last line as in step 4 of *Procedure: New Diagram*.
 
 ---
@@ -115,13 +117,28 @@ Only when the user wants to set, edit, or reset a brand theme (from a website UR
 
 ---
 
+## Writing Style (ASD-STE100)
+
+Use ASD-STE100 as a general writing guideline for all text across every diagram type: diagram labels, flowchart specs (`%% @spec`), notes, and final reports. Treat this as a loose style guide for clear, plain technical writing rather than a rigid checklist, and do not enforce the official 900-word dictionary.
+
+Key principles (not exhaustive):
+
+- **Short, direct sentences:** Prefer short sentences (roughly 20 words for procedures and 25 words for descriptions) with one idea per sentence. Use vertical lists for sequences or multi-part rules.
+- **Active voice and simple verbs:** Prefer active voice, simple tenses, and plain verbs (`validate` instead of `perform validation`). Omit filler words (`just`, `really`, `basically`, `actually`, `simply`).
+- **Conditions before commands:** State the condition before the action (`If the order exceeds $5,000, require manager approval`).
+- **Clear grammar and consistent terms:** Avoid semicolons, Latin abbreviations (`e.g.`, `i.e.`, `etc.`), and long noun clusters. Use the same term for the same concept throughout.
+- **Safety and risk callouts:** Start risk notes with `WARNING:` or `CAUTION:`, state the condition first, then state the risk.
+- **Preserve exact identifiers:** Never alter code, commands, file paths, API names, numbers, units, negations (`not`, `never`, `no`, `only`, `except`), or the user's language.
+
+---
+
 ## Final Report
 
 About 5 lines: the file, and anything that needs the user's action. Not a log of your checks.
 
 - the output path (for an artifact: its link, and that it is private until the user shares it from claude.ai) and a concise description (type, and main actors, participants or tables);
 - assumptions: anything you added or reordered that the source did not state, and each conflict between sources with the version you followed;
-- actionable issues only — translate each into plain English with a clear next step the user can take (omit anything the user cannot act on or that fails the "So What?" test, and omit routine auto-defaults such as `Lane icons`, `Direction`, `Subprocess flows`, and `Loaded N holidays`):
+- actionable issues only — translate each into plain English with a clear next step the user can take (omit anything the user cannot act on or that fails the "So What?" test, and omit routine auto-defaults such as `Lane icons`, `Direction`, `Subprocess flows`, `Loaded N holidays`, and `Lane order` unless the user explicitly requested a specific lane order):
   - remaining `[WARN]`, shortened labels, or a split diagram → name what changed or failed and ask if they want it adjusted;
   - `Layout:` issues (overlaps or small text) → tell the user where it is cramped and offer to split, shorten labels, or re-render;
   - `Positions reset` → tell the user manual positions were reset because items changed, and offer a separate file if they want the old layout kept;

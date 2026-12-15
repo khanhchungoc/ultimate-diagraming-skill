@@ -1,0 +1,21 @@
+  <!-- Walk-through bottom bar: step counter and navigation controls (state.js) -->
+  <div id="st-wt-bar" class="st-wt-bar" role="region" aria-label="State walk-through" data-export-skip hidden>
+    <div id="st-wt-trail" class="st-wt-trail" aria-live="polite"></div>
+    <div class="st-wt-actions">
+      <button id="st-wt-back" type="button" class="btn" title="Back (Backspace)" aria-label="Back">
+        {{icon:chevron-left:sm}}<span class="btn-label">Back</span>
+      </button>
+      <button id="st-wt-next" type="button" class="btn btn-primary" title="Next step (Enter or Space). Or click a highlighted label, or press 1-9." aria-label="Next step">
+        <span class="btn-label">Next</span>{{icon:chevron-right:sm}}
+      </button>
+      <button id="st-wt-reset" type="button" class="btn" title="Reset (R)" aria-label="Reset">
+        {{icon:auto:sm}}<span class="btn-label">Reset</span>
+      </button>
+      <button id="st-wt-exit" type="button" class="btn" title="Exit (Esc)" aria-label="Exit">
+        {{icon:close:sm}}<span class="btn-label">Exit</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- Tool prompt above the dock -->
+  <div id="st-hint" class="hint" role="status" aria-live="polite" data-export-skip hidden></div>

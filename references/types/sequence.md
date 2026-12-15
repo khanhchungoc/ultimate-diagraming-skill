@@ -39,7 +39,7 @@ Conventions beyond standard Mermaid:
 - **Phase** (a named group of messages): `rect rgb(...)` around its messages, with its name as the first line inside, a note over the first and last participant: `Note over customer,pay: Payment`. `rect transparent` for a phase with no colour.
 - **Notes**: `Note over A: text` or `Note over A,B: text` (one or two participants; `<br>` for a line break). A note sits below the message above it, or above the next message when it follows a frame opening, `else`, `and` or `end`.
 - **Participant colours**: `box Aqua Our services` ... `end` around contiguous participants; the label names the colour in the legend. `%% @color 1` on the line before the `box` picks the palette slot (1 to 8); otherwise the nearest one is used.
-- **Numbers**: `autonumber` shows step numbers; leave it out, `--layout` turns it on at 20+ messages.
+- **Numbers**: Step numbers are on by default. Write `autonumber off` to hide them.
 - **Text**: write `;` as `#59;` and `#` as `#35;` in messages and notes.
 
 ## Writing rules

@@ -1,7 +1,6 @@
       <!-- Shapes popover: hover (or click / tap) the trigger, then click a tile or drag it onto the canvas.
-           Tiles are grouped in labelled .dock-pop-section blocks (Flow, Classic, Annotate), each tile captioned.
-           To add a shape, add one more .btn-shape tile with its data-node-type to a section; the grid wraps on its own.
-           The last tile, Note, attaches a note to a step rather than adding a node. -->
+           Tiles are grouped in labelled .dock-pop-section blocks (Flow, Classic, Structure), each tile captioned.
+           To add a shape, add one more .btn-shape tile with its data-node-type to a section; the grid wraps on its own. -->
       <div class="dock-pop-wrap" data-dock-pop>
         <button id="btn-add-shape" class="btn dock-pop-trigger" aria-label="Add" aria-haspopup="true" aria-expanded="false" aria-controls="shape-pop">
           {{icon:plus}}<span class="btn-label">Add</span>
@@ -57,19 +56,10 @@
               </button>
             </div>
           </div>
-          <div class="dock-pop-section">
-            <div class="dock-pop-heading" aria-hidden="true">Annotate</div>
-            <div class="dock-pop-grid" role="group" aria-label="Annotate">
-              <!-- Not a shape of its own: a note belongs to a step (no data-node-type; see the NOTE TOOL in flowchart.js) -->
-              <button id="btn-add-note" class="btn btn-shape btn-note-tool" title="Note (drag onto a step, or click to add one to the selected step)" aria-label="Note">
-                {{icon:note:tile:fine}}<span class="tile-caption">Note</span>
-              </button>
-            </div>
-          </div>
         </div>
       </div>
-      <button id="btn-notes" data-display-option class="btn" title="Show all notes" aria-label="Notes" aria-pressed="false">
-        {{icon:notes}}<span class="btn-label">Notes</span><span class="btn-count" hidden></span>
+      <button id="btn-spec" class="btn" title="Open Spec Mode sidebar" aria-label="Spec" aria-pressed="false">
+        {{icon:notes}}<span class="btn-label">Spec</span><span class="btn-count" hidden></span>
       </button>
       <!-- Shown by updateSubButtons (flowchart.js) when the selection can be moved into a subprocess, or is one -->
       <button id="btn-collapse-sub" class="btn btn-sub" title="Move the selected steps into a subprocess flow of their own" aria-label="Collapse to subprocess" hidden>

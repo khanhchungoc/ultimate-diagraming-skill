@@ -1,0 +1,36 @@
+{
+  "diagramType": "state",
+  "schemaVersion": 1,
+  "title": "Background Job Runner Loops",
+  "direction": "LR",
+  "showDetails": true,
+  "showNotes": false,
+  "colorKey": {
+    "1": "Queued / Active",
+    "2": "Paused / Retrying",
+    "3": "Succeeded",
+    "4": "Cancelled"
+  },
+  "states": [
+    { "id": "start", "kind": "start" },
+    { "id": "queued", "kind": "state", "name": "Queued", "color": "1" },
+    { "id": "running", "kind": "state", "name": "Running", "color": "1" },
+    { "id": "paused", "kind": "state", "name": "Paused", "color": "2" },
+    { "id": "completed", "kind": "state", "name": "Completed", "color": "3" },
+    { "id": "cancelled", "kind": "state", "name": "Cancelled", "color": "4" },
+    { "id": "end", "kind": "end" }
+  ],
+  "transitions": [
+    { "id": "t1", "from": "start", "to": "queued" },
+    { "id": "t2", "from": "queued", "to": "running", "label": "dequeue" },
+    { "id": "t3", "from": "running", "to": "running", "label": "heartbeat / retry" },
+    { "id": "t4", "from": "running", "to": "paused", "label": "pause" },
+    { "id": "t5", "from": "paused", "to": "running", "label": "resume" },
+    { "id": "t6", "from": "paused", "to": "paused", "label": "extend lease" },
+    { "id": "t7", "from": "running", "to": "completed", "label": "finish" },
+    { "id": "t8", "from": "queued", "to": "cancelled", "label": "cancel" },
+    { "id": "t9", "from": "cancelled", "to": "queued", "label": "reopen" },
+    { "id": "t10", "from": "completed", "to": "end" }
+  ],
+  "notes": []
+}

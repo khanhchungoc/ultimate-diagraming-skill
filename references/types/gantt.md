@@ -44,7 +44,7 @@ Syntax and `%% @...` directives:
 - **Sections**: `section <Name>` creates a top-level parent group (`kind: "group"`). Subsequent tasks belong to it unless reassigned with `%% @parent`.
 - **Tasks & row milestones**: `Label :[tags,] [id,] <start | after id>, <end | duration>` (durations accept `Nd` or `Nw`, e.g. `14d`, `2w`). Tag `milestone` creates a row milestone diamond on a single date (`0d`).
 - **`%% @zoom <day|week|2week|month|quarter|6month|year>`**: initial time-scale preset (default `month`). Zoom changes horizontal density while keeping text crisp.
-- **`%% @holidays <auto|none|CC[,CC...]>`**: public holiday mode. `auto` (default during CLI generation) detects the local timezone's country, fetches public holidays for the chart's year span, caches them locally, embeds them into the HTML, and falls back silently when offline. Use ISO-3166-1 alpha-2 codes (e.g. `VN,US`) for specific countries, or `none` to disable auto-fetch.
+- **`%% @holidays <auto|none|CC[,CC...]>`**: Public holiday mode (rule 8). `auto` (default) uses the local country, ISO-3166-1 alpha-2 codes (such as `VN,US`) select specific countries, and `none` disables automatic holidays.
 - **`%% @holiday <YYYY-MM-DD[..YYYY-MM-DD]> <Label>`**: explicit or cached holiday entry (single day or inclusive range). Survives `--extract`.
 - **`%% @colorKey <slot>: <Label>, ...`**: names palette slots `1`–`9` in the Color Key legend.
 - **`%% @marker <Label> : <YYYY-MM-DD> [color]`**: chart-wide vertical milestone line (e.g. "Launch Day") with optional palette slot `1`–`9` or `#hex`.
@@ -57,10 +57,10 @@ Syntax and `%% @...` directives:
 ## Writing rules
 
 1. **Keep labels concise**: aim for **3–6 words** per task or milestone label so bars stay scannable at every zoom level. Put scope details, owners, risks, or assumptions in `%% @note` instead.
-2. **Use real `YYYY-MM-DD` dates**: every leaf task and milestone needs valid dates with `end >= start`. Parent tasks with children roll up automatically from their children, so keep parent dates consistent or let children define the span. In the JSON file only, a parent may carry its own span with `"planned": true` plus `start` and `end` (it can then be longer or shorter than its children; the app shows it in red when out of step, and "Fit to subtasks" drops it). Mermaid cannot express this: a Mermaid round trip keeps the rollup.
+2. **Use real `YYYY-MM-DD` dates**: Every leaf task and milestone needs valid dates with `end >= start`. Parent tasks roll up from children in Mermaid. JSON-only `planned: true` spans are not preserved in Mermaid.
 3. **Nest with `%% @parent` for hierarchy**: use `section` for top-level phases and `%% @parent <child> <parent>` for subtasks (unlimited depth). Give every referenced item a short, unique lowercase `id` (never duplicate IDs or create parent cycles).
 4. **Model dependencies cleanly (`FS` and `SS` only)**: use `after <id>` or `%% @dep <to> fs <from>` for sequential handoffs, and `%% @dep <to> ss <from>` for parallel kickoffs. The chart never auto-pushes dates—intentional overlaps are allowed and shown with a subtle warning tint on the arrow. Never create self-loops or dependency cycles.
 5. **Choose the right milestone form**: use a row milestone (`:milestone, ...`) for deliverable gates tied to a phase or dependency chain; use `%% @marker` for chart-wide events (code freeze, launch day) that span all rows.
 6. **Colour by category, not per task**: use `%% @colorKey` with at most **3–5 categories** (such as workstream or team) and apply `%% @color` consistently. Leave uncategorized items on the default colour.
 7. **Pick a fitting initial zoom**: set `%% @zoom` to match the roadmap span (`day`/`week` for 2–8 week sprints, `month` for 1–3 quarters, `quarter`/`year` for multi-year plans).
-8. **Holidays**: omit `%% @holidays` (or set `auto`) for normal roadmaps so generation embeds local public holidays automatically with zero extra tokens. Use `%% @holidays none` (optionally with explicit `%% @holiday` lines) when you need a 100% deterministic offline output.
+8. **Holidays**: Omit `%% @holidays` (or set `auto`) for normal roadmaps to include local public holidays automatically. Use `%% @holidays none` (with optional `%% @holiday` lines) for deterministic offline output.

@@ -1,5 +1,7 @@
 {
   "title": "Interactive Swimlane Flowchart",
   "dataNote": "\"nodes\" are sorted by position along the flow, so parallel branches interleave: follow \"edges\" for the path. \"feedback\": true marks an arrow that loops back to an earlier step; \"layout\" is display-only (positions, sizes, colours) and can be skipped.",
-  "shellHelpers": ["curve-path.js", "ortho-router.js"]
+  "shellHelpers": ["curve-path.js", "ortho-router.js"],
+  "extraCss": ["spec-editor.css"],
+  "extraJs": ["spec-editor.js"]
 }

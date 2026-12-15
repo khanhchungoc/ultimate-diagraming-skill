@@ -57,29 +57,23 @@
       const FLOW_SPECS = [
         { selector: '.swimlane[data-lane-id]', key: 'laneId', mode: 'pos' },
         { selector: '.flow-node[data-node-id]', key: 'nodeId', mode: 'size' },
-        { selector: '.edge-label[data-edge-id]', key: 'edgeId', mode: 'pos' },
-        { selector: '.note[data-note-id]', key: 'noteId', mode: 'pos' }
+        { selector: '.edge-label[data-edge-id]', key: 'edgeId', mode: 'pos' }
       ];
       const TAB_SPECS = [
         { selector: '.flow-subtabs[data-level]', key: 'level', mode: 'clip' },
         { selector: '.flow-tab[data-tab]', key: 'tab', mode: 'pos' }
       ];
       const coordsDiffer = (a, b) => !a || !b || a.length !== b.length || a.some((v, i) => Math.abs(v - b[i]) > 0.5);
-      const freeNoteSkipKeys = () => new Set(notesList().filter(isFree).map(n => n.id));
       let motionDepth = 0;
       let tabGlide = false;
 
       function captureSvg() {
-        const edges = new Map(), leaders = new Map();
+        const edges = new Map();
         edgeGroup.querySelectorAll('.edge-line[data-edge-id]').forEach(el => {
           const pts = lastRoutes[el.dataset.edgeId]?.points;
           if (pts && pts.length >= 2) edges.set(el.dataset.edgeId, pts.flat());
         });
-        noteLeaderGroup.querySelectorAll('.note-leader').forEach(el => {
-          if (!el.classList.contains('show') && !el.classList.contains('peek')) return;
-          leaders.set(`${el.dataset.noteId}:${el.dataset.nodeId}`, [+el.getAttribute('x1'), +el.getAttribute('y1'), +el.getAttribute('x2'), +el.getAttribute('y2')]);
-        });
-        return { edges, leaders };
+        return { edges };
       }
 
       function playSvg(svgSnap, opts) {
@@ -98,14 +92,6 @@
               tracks.push({ type: 'polyline', el, from: oldPts, to: newPts });
             }
           }
-        });
-        noteLeaderGroup.querySelectorAll('.note-leader').forEach(el => {
-          if (!el.classList.contains('show') && !el.classList.contains('peek')) return;
-          const k = `${el.dataset.noteId}:${el.dataset.nodeId}`;
-          const to = [+el.getAttribute('x1'), +el.getAttribute('y1'), +el.getAttribute('x2'), +el.getAttribute('y2')];
-          const from = svgSnap.leaders.get(k);
-          if (from && coordsDiffer(from, to)) tracks.push({ type: 'line', el, from, to });
-          else if (!from && opts.drawNewLeaders) motion.drawPath(el, { duration: 150, easing: 'curve-out' });
         });
         if (tracks.length) {
           motion.tweenSvg(tracks, {
@@ -220,12 +206,7 @@
                 if (prevN) { prevN.x -= ldx; prevN.y -= ldy; }
               });
             });
-            let skipKeys = o.skipKeys;
-            if (o.skipFreeNotes) {
-              const free = freeNoteSkipKeys();
-              if (free.size) skipKeys = skipKeys ? new Set([...skipKeys, ...free]) : free;
-            }
-            motion.play(snap, swimlanesContainer, FLOW_SPECS, { ...o, skipKeys });
+            motion.play(snap, swimlanesContainer, FLOW_SPECS, o);
             if (laneShift.size && (o.fromKey || o.originRect)) {
               // Counteract parent lane shift for entering nodes that morph from a stage-space rect/fromKey
               const durMs = Math.max(40, Math.round((o.duration ?? motion.dur('dur-layout', 230)) * motion.speedScale()));
@@ -298,7 +279,6 @@
 
       // --- RENDERING ---
       function render() {
-        pruneNotes();
         pruneNodeSelection();   // an undo/redo may have removed a selected step
         const noLanes = chartData.swimlanes === false;
         if (noLanes) normalizeSwimlanes(chartData);
@@ -317,7 +297,7 @@
           laneTracks.clear();
           renderNodes();
           renderEdges();
-          renderNotes(true);
+          refreshSpecUi();
           pinLaneHeaders();
           renderTabs();
           followTab();
@@ -361,7 +341,7 @@
             renderEdges();
           }
         }
-        renderNotes(true);   // last: notes are fitted around the final nodes, arrows and labels
+        refreshSpecUi();
         pinLaneHeaders();
         renderTabs();
         followTab();
@@ -624,7 +604,7 @@
           const [moved] = chartData.lanes.splice(index, 1);
           chartData.lanes.splice(to, 0, moved);
           relayout();   // lane order changes how steps are ordered and where loop-backs run
-        }, { duration: 210, skipFreeNotes: true });
+        }, { duration: 210 });
       }
 
       function renderLanes(trackWidth) {
@@ -1159,7 +1139,7 @@
           selectedEdgeId = null;
           placeAfterConnectorEdit();
           selectNode(cIn.id);
-        }, { originRect: midRect, duration: 180, drawEdges: new Set([edgeId]), skipFreeNotes: true });
+        }, { originRect: midRect, duration: 180, drawEdges: new Set([edgeId]) });
       }
 
       // The selected arrow's toolbar (components/actionbar.css): Connector, Label, Delete. It sits just right
@@ -1229,10 +1209,10 @@
       function joinConnector(node) {
         withMotion(() => {
           joinConnectorData(node);
-          pruneNotes();
+          pruneSpecs();
           clearNodeSelection();
           placeAfterConnectorEdit();
-        }, { ghostExit: true, duration: 200, skipFreeNotes: true });
+        }, { ghostExit: true, duration: 200 });
       }
       function joinConnectorData(node) {
         const letter = connectorLetter(node), role = connectorRole(node.id);
@@ -1304,7 +1284,7 @@
           node.laneId = step.laneId;
           placeAfterConnectorEdit();
           selectNode(node.id);
-        }, { duration: 190, skipFreeNotes: true });
+        }, { duration: 190 });
         return true;
       }
 
@@ -1330,7 +1310,7 @@
           selectedEdgeId = null;
           placeAfterConnectorEdit();
           selectNode(cIn.id);
-        }, { duration: 190, skipFreeNotes: true });
+        }, { duration: 190 });
         return true;
       }
 
@@ -1340,7 +1320,7 @@
           render();
           placeConnectorsInPlace(chartData);
           render();
-        }, { duration: 180, skipFreeNotes: true });
+        }, { duration: 180 });
       }
 
       // Lay out after a connector edit: Auto-Tidy on, the whole layout (no step moves, only the circles appear);
@@ -1352,7 +1332,7 @@
           placeConnectorsInPlace(chartData);
           render();
           updateStatus(true);
-        }, { duration: 180, skipFreeNotes: true });
+        }, { duration: 180 });
       }
 
       // --- NODE ELEMENTS ---
@@ -1506,7 +1486,7 @@
           syncChildName(node);
           if (isBoxes()) layoutBoxes(chartData);
           updateStatus(true);
-          if (isBoxes() || wasDot !== isDot(node)) withMotion(render, { duration: 180, skipFreeNotes: true });
+          if (isBoxes() || wasDot !== isDot(node)) withMotion(render, { duration: 180 });
           else fitNodeLabel(label, node.type);
         }
       }, true);
@@ -1535,14 +1515,12 @@
         if (isConnector(node)) { showConnectorPair(node); return; }
         const attached = connectorsAttachedTo(node.id);
         if (attached.length) showConnectorPair(attached);
-        if (notesOf(node.id).length) peekSoon(node.id, NOTE_PEEK_DELAY);
       }, true);
       lanesRoot.addEventListener('mouseleave', (e) => {
         const node = e.target === nodeElAt(e.target) ? nodeAt(e.target) : null;
         if (!node) return;
         if (hoveredNodeId === node.id) hoveredNodeId = null; applyNodeHover();
         showConnectorPair(null);
-        if (!isConnector(node)) unpeekSoon(node.id);
       }, true);
 
       // Node boxes and lane borders in container px at zoom 1, read from the DOM after every write of the render (one
@@ -1764,7 +1742,6 @@
         });
         if (!draggingNode) lastEdgeBarId = selectedEdgeId;
         applyNodeHover(); // keep the hover highlight across a re-render (e.g. while dragging)
-        positionNotes();  // notes follow their nodes (a dragged node moves its note with it)
       }
 
       // A drag frame: re-routes only the arrows the moved steps can change (dragAffectedEdges) against boxes taken from
@@ -1783,7 +1760,6 @@
             els.hit.setAttribute('d', d);
             if (els.label) { els.label.style.left = `${rt.lx + ox}px`; els.label.style.top = `${rt.ly + oy}px`; }
           });
-          positionNotes();
           return;
         }
         if (!routeGeom || !draggingNode) { renderEdges(); return; }
@@ -1806,7 +1782,6 @@
             setLabelMaxW(els.label, els.text, edge, r);
           }
         });
-        positionNotes();
       }
       // The arrows a drag frame re-routes: those on a moved step, those whose drawn path crosses where a moved step was
       // or now is, and the other arrows of the steps at their far ends (the router spreads arrows that share a side)
@@ -1969,20 +1944,6 @@
           return;
         }
 
-        // Shift+click with a note selected links the note to this step (or unlinks it)
-        if (selectedNoteId && e.shiftKey && !isPresenting()) {
-          e.preventDefault();
-          toggleNoteLink(selectedNoteId, node.id);
-          return;
-        }
-
-        // The Note tile is waiting for a step: this one gets the note
-        if (notePicking) {
-          e.preventDefault();
-          giveNoteTo(node.id);
-          return;
-        }
-
         if (connectingFromNodeId) {
           if (connectingFromNodeId !== node.id) {
             createConnection(connectingFromNodeId, node.id);
@@ -1999,7 +1960,7 @@
         // A step that is one of several selected keeps the selection and drags all of it (a circle is always
         // dragged alone: it moves its end of the pair); any other step becomes the only one selected
         const group = !isConnector(node) && selectedNodeIds.size > 1 && isNodeSelected(node.id);
-        if (group) { selectedNodeId = node.id; applyNoteVisibility(); } else selectNode(node.id);
+        if (group) { selectedNodeId = node.id; syncSpecOnSelection(); } else selectNode(node.id);
         draggingNode = node;
         const laneIndexOf = (n) => Math.max(0, chartData.lanes.findIndex(l => l.id === n.laneId));
         const startOf = (n) => {
@@ -2059,7 +2020,6 @@
           };
           moveBox(dragOrigin);
           if (dragGroup) dragGroup.forEach(moveBox);
-          positionNotes();
           if (!dragEdgeFrame) dragEdgeFrame = requestAnimationFrame(() => { dragEdgeFrame = 0; rerouteDragFrame(); });
           return;
         }
@@ -2143,7 +2103,6 @@
           });
         }
         if (isConnector(draggingNode)) markConnectorTarget(stepUnder(e.clientX, e.clientY, draggingNode.id));
-        positionNotes();
 
         // An unconnected node over an arrow offers to be inserted into it. Connected steps offer it only while Alt
         // is held, and only as a run (see REORDER): without Alt a drag across lanes never rewires anything.
@@ -2301,7 +2260,7 @@
             withMotion(() => {
               origin.saved.forEach(o => { o.node.x = o.x; o.node.y = o.y; o.node.laneId = o.laneId; });
               render();
-            }, { duration: 190, skipFreeNotes: true });
+            }, { duration: 190 });
             flashHint(RUN_HINT);
           } else if (dragMoved && group) {
             finishStepMove([node, ...group.map(g => g.node)]);
@@ -2575,10 +2534,10 @@
           chartData.edges = chartData.edges.filter(e => !gone.has(e.from) && !gone.has(e.to));
           dropChildOf([...gone]);
           pruneConnectors();   // a pair with one end in the lane goes with it
-          pruneNotes();
+          deleteSpecsFor([...gone]);
           selectedLaneId = null;
           relayout();
-        }, { ghostExit: true, duration: 210, skipFreeNotes: true });
+        }, { ghostExit: true, duration: 210 });
       }
 
       // Deleting a lane also deletes its steps, so it is confirmed first: a small popover under the delete button
@@ -2604,20 +2563,18 @@
         selectedNodeId = nodeId;
         selectedNodeIds = new Set(nodeId ? [nodeId] : []);
         selectedEdgeId = null;
-        selectedNoteId = null;
         if (selectedLaneId) { selectedLaneId = null; markSelectedLane(); }
         markSelectedNodes();
         if (hadEdge) renderEdges();
-        applyNoteVisibility();   // a selected node shows its note
+        syncSpecOnSelection();
       }
 
       // --- MULTI-SELECT (steps only) ---
-      // selectedNodeIds holds every selected step and selectedNodeId the primary (the one clicked last), which is all
-      // that notes, the N key and note linking look at. Ctrl/Cmd+click toggles a step, Shift+click selects the run
-      // along the arrows from the primary, Shift+drag on blank canvas draws a box (the shell calls selectInRect) and
-      // Ctrl/Cmd+A selects every step (selectAll). Delete, a drag and Alt+arrows then act on the whole selection as
-      // one edit. Arrows, notes and lanes are still selected one at a time, and selecting one clears the steps.
-      // The selection is never saved.
+      // selectedNodeIds holds every selected step and selectedNodeId the primary (the one clicked last).
+      // Ctrl/Cmd+click toggles a step, Shift+click selects the run along the arrows from the primary, Shift+drag
+      // on blank canvas draws a box (the shell calls selectInRect) and Ctrl/Cmd+A selects every step (selectAll).
+      // Delete, a drag and Alt+arrows then act on the whole selection as one edit. Arrows and lanes are still
+      // selected one at a time, and selecting one clears the steps. The selection is never saved.
       const isNodeSelected = (id) => selectedNodeIds.has(id);
       let boxBase = [];   // the selection a toggle box started from (selectInRect)
 
@@ -2633,7 +2590,7 @@
         syncNodeBar();
       }
 
-      // The selected step's action bar (components/actionbar.css), in its node: Note (one step), Go to partner (a circle) and Delete. It sits over the
+      // The selected step's action bar (components/actionbar.css), in its node: Spec (one step), Go to partner (a circle) and Delete. It sits over the
       // node, or under it when there is no room above in the window (placeNodeBar, also run when the view moves).
       let lastNodeBarKey = null;   // which selection the bar was last drawn for: a redraw of the same one makes no entrance
       function syncNodeBar() {
@@ -2648,14 +2605,14 @@
         const bar = ui.actionBar('actionbar node-bar', 'Step');
         const btn = (act, html, title, extra) => ui.abButton('ab-btn', act, html, title, undefined, undefined, extra);
         if (!many && isConnector(node) && connectorPartners(node).length) bar.appendChild(btn('goto', ui.icon('arrow-right'), 'Go to the other circle of this pair'));
-        if (!many && !isConnector(node)) bar.appendChild(btn('note', ui.icon('note'), 'Add a note (N)'));
+        if (!many && !isConnector(node)) bar.appendChild(btn('spec', `${ui.icon('notes')}<span>Spec</span>`, 'Open Spec Mode'));
         bar.appendChild(btn('delete', many ? `${ui.icon('trash')}<span>Delete ${selectedNodeIds.size}</span>` : ui.icon('trash'), many ? `Delete these ${selectedNodeIds.size} steps` : 'Delete (Delete key)', 'is-danger'));
         ['pointerdown', 'mousedown', 'dblclick'].forEach(t => bar.addEventListener(t, (e) => e.stopPropagation()));
         bar.addEventListener('click', (e) => {
           e.stopPropagation();
           const b = e.target.closest('.ab-btn');
           if (!b) return;
-          if (b.dataset.act === 'note') addNoteTo(selectedNodeId);
+          if (b.dataset.act === 'spec') openSpecForStep(selectedNodeId, true);
           else if (b.dataset.act === 'goto') jumpToPartner(node);
           else if (many) deleteNodes([...selectedNodeIds]);
           else deleteNode(selectedNodeId);
@@ -2671,6 +2628,7 @@
         selectedNodeId = null;
         selectedNodeIds.clear();
         markSelectedNodes();
+        syncSpecOnSelection();
       }
 
       // Drop ids whose step is gone (deleted by an undo or redo)
@@ -2682,17 +2640,16 @@
       }
 
       // Select exactly `ids`. The primary is `primary` when it is among them, else the last of them. Like
-      // selectNode, a step selection replaces a selected arrow, note or lane.
+      // selectNode, a step selection replaces a selected arrow or lane.
       function setNodeSelection(ids, primary) {
         const hadEdge = !!selectedEdgeId;
         selectedEdgeId = null;
-        selectedNoteId = null;
         if (selectedLaneId) { selectedLaneId = null; markSelectedLane(); }
         selectedNodeIds = new Set(ids.filter(id => nodeById(id)));
         selectedNodeId = selectedNodeIds.has(primary) ? primary : ([...selectedNodeIds].pop() || null);
         markSelectedNodes();
         if (hadEdge) renderEdges();
-        applyNoteVisibility();   // the primary shows its note
+        syncSpecOnSelection();
         queueDeleteRefresh();
       }
 
@@ -2746,8 +2703,6 @@
         }
         selectedEdgeId = edgeId;
         clearNodeSelection();
-        selectedNoteId = null;
-        applyNoteVisibility();
         if (selectedLaneId) { selectedLaneId = null; markSelectedLane(); }
         if (reRender) {
           renderEdges();
@@ -2772,10 +2727,10 @@
           chartData.edges = chartData.edges.filter(e => e.from !== nodeId && e.to !== nodeId);
           dropChildOf([nodeId]);
           pruneConnectors();   // a pair attached to this step goes with it
-          pruneNotes();   // its notes lose the link (a note explaining only this step goes with it)
+          deleteSpecsFor([nodeId]);
           clearNodeSelection();
           relayout();
-        }, { ghostExit: true, ghosts: true, duration: 200, skipFreeNotes: true });
+        }, { ghostExit: true, ghosts: true, duration: 200 });
       }
 
       // Delete several steps as one edit, so one undo brings them all back. Like a single delete, the arrows around
@@ -2791,10 +2746,10 @@
           // A selected circle whose pair is still there: the whole arrow comes back, as when it is deleted alone
           ids.forEach(id => { const n = nodeById(id); if (isConnector(n)) joinConnectorData(n); });
           pruneConnectors();
-          pruneNotes();
+          deleteSpecsFor([...gone]);
           clearNodeSelection();
           relayout();
-        }, { ghostExit: true, ghosts: true, duration: 200, skipFreeNotes: true });
+        }, { ghostExit: true, ghosts: true, duration: 200 });
       }
 
       function deleteEdge(edgeId) {
@@ -2806,7 +2761,7 @@
           selectedEdgeId = null;
           updateStatus(true);
           if (chartData.nodes.length !== before) render(); else renderEdges();
-        }, { ghostExit: true, ghosts: true, duration: 180, skipFreeNotes: true });
+        }, { ghostExit: true, ghosts: true, duration: 180 });
       }
 
       // --- ADD ELEMENTS ---
@@ -2865,7 +2820,7 @@
           render();              // draw it where it was dropped first, so relayout can keep it there on screen
           relayout(node.id);
           selectNode(node.id);
-        }, { duration: 200, enterScale: 0.84, easing: 'curve-spring-tactile', skipFreeNotes: true });
+        }, { duration: 200, enterScale: 0.84, easing: 'curve-spring-tactile' });
         return node;
       }
 
@@ -2960,7 +2915,7 @@
             panY += (r0.top + r0.height / 2) - (r.top + r.height / 2);
             updateTransform();
           }
-        }, { duration: 220, skipFreeNotes: true });
+        }, { duration: 220 });
       }
 
       // --- REORDER: MOVE A RUN OF STEPS INTO AN ARROW ---
@@ -3056,7 +3011,7 @@
             moved.classList.add('just-inserted');
             setTimeout(() => moved.classList.remove('just-inserted'), 460);
           });
-        }, { duration: 220, originRect, drawEdges: new Set([edgeId, secondId]), skipFreeNotes: true });
+        }, { duration: 220, originRect, drawEdges: new Set([edgeId, secondId]) });
         return true;
       }
 
@@ -3104,7 +3059,6 @@
       window.addEventListener('keydown', (e) => {
         if (e.key !== 'Escape' || selectedNodeIds.size < 2 || draggingNode) return;
         clearNodeSelection();
-        applyNoteVisibility();
       });
 
       // Alt + arrows follow the screen: across the lanes moves the selection one lane over, along the flow moves a
@@ -3206,7 +3160,7 @@
           withMotion(() => {
             const node = makeNode(pd.type, pd.placement);
             moveRunIntoEdge([node.id], target.edgeId, e.clientX, e.clientY, node.id, ghostRect);
-          }, { duration: 220, originRect: ghostRect, skipFreeNotes: true });
+          }, { duration: 220, originRect: ghostRect });
         } else {
           // A shape dropped onto blank canvas stays where it was dropped, even with Auto-Tidy on: it has no
           // arrows yet, so a re-layout would only throw it to the start of the flow. The next step edit (or
@@ -3250,7 +3204,7 @@
             delete chartData.swimlanes;
             updateStatus(true);
             render();
-          }, { duration: 210, skipFreeNotes: true });
+          }, { duration: 210 });
           return;
         }
         withMotion(() => {
@@ -3263,7 +3217,7 @@
           const idx = insertIdx === undefined ? chartData.lanes.length : Math.max(0, Math.min(insertIdx, chartData.lanes.length));
           chartData.lanes.splice(idx, 0, newLane);
           relayout();
-        }, { duration: 210, skipFreeNotes: true });
+        }, { duration: 210 });
       }
 
       btnAddLane.addEventListener('click', (e) => {
@@ -3397,9 +3351,6 @@
           else chartData.direction = 'TB';
           if (isBoxes()) chartData._swimStale = true;   // the swimlane positions are not re-laid out until the toggle needs them
           selectedEdgeId = null;
-          // A moved note's offset is in screen terms, which the switch turns sideways: let every anchored note be re-fitted
-          // (a free note's position is in flow terms and turns with the diagram)
-          notesList().forEach(n => { if (!isFree(n)) delete n.pos; });
           layoutDiagram(chartData);
           layoutOtherFlows();
           render();
@@ -3427,666 +3378,1007 @@
       });
       updateAutoLayoutButton();
 
-      // --- NOTES ---
-      // A note explains one or more steps, so their labels can stay short. Notes live in chartData.notes:
-      //   { "id": "note-1", "text": "...", "nodes": ["n2", "n5"], "pos": {x, y}? }
-      // The first id in "nodes" is the note's anchor. Every linked node carries a small badge; hovering it (or the
-      // node) peeks its notes, and the dock's Notes button shows them all ("showNotes": true, saved with the file).
-      // A dashed leader joins the card to each linked node. Notes are not part of the layout: on every render each
-      // unpinned note is fitted into a clear gap a little away from its nodes, diagonal to a single node, clear of
-      // nodes, other notes, arrows and labels. Notes belong to no lane and may sit beyond the diagram's edge.
-      // Dragging a note pins it: "pos" keeps its top-left relative to its anchor's top-left (screen px), so it
-      // follows its anchor and is never re-fitted. Linking: drag a selected note's link handle onto a step, or
-      // Shift+click a step while the note is selected; the same on a linked step unlinks it (never the last one).
-      // A free note has no links ("nodes": []): its "pos" is absolute, in flow terms like a step's x/y (x along the flow
-      // from the start of the lane track, y across), so it stays where it was dropped through Auto-Tidy. It has no
-      // leader and no badge, is always on show, and the other notes are fitted around it. Dropping the Note tile (or a
-      // free note's link handle) on a step links it; N or the tile with nothing selected adds one at the view's centre.
+      // --- SPEC MODE ---
+      // Steps keep short labels on the canvas; rich Markdown documentation lives in chartData.specs (keyed by step id
+      // plus "_overview" for the flow summary) and opens in the #spec-sidebar drawer.
       const SVG_NS = 'http://www.w3.org/2000/svg';
-      const notesLayer = document.getElementById('notes-layer');
-      const noteLeaderGroup = document.getElementById('note-leader-group');
-      const btnNotes = document.getElementById('btn-notes');
-      const NOTE_GAP = 8;            // px kept clear around nodes, notes and labels
-      const NOTE_MIN_GAP = 10;       // a note never sits closer than this to a node it explains
-      const NOTE_IDEAL_GAP = 20;     // preferred distance: clearly separate from the node, still close to it
-      const NOTE_REACH = 168;        // how far (px) from its nodes a note may be fitted
-      const NOTE_STEP = 8;           // fitting grid
-      const NOTE_PEEK_DELAY = 100;   // ms on a node before its notes peek: feels instant, skips quick fly-overs (the badge peeks at once)
-      const NOTE_ICON = ui.icon('note', { size: 'xs' });
-      let noteOffsets = {};          // noteId -> {x, y}: last fitted top-left relative to its anchor (screen px)
-      let noteSizes = {};            // noteId -> {w, h}: measured card size
-      let peekNodeId = null;         // node whose notes are peeked by hover
-      let selectedNoteId = null;     // the note card itself is selected (Delete removes the note)
-      let peekTimer = 0;
-      let noteDrag = null;           // { id, card, sx, sy, x, y, nx, ny, moved }
-      let noteLink = null;           // { id, line, target }: dragging a note's link handle
+      const NOTE_ICON = ui.icon('note-lines', { size: 'xs' });
+      const btnSpec = document.getElementById('btn-spec');
+      if (btnSpec) {
+        const btnTidy = document.getElementById('btn-auto-tidy');
+        if (btnTidy) btnTidy.before(btnSpec);
+      }
+      const specSidebar = document.getElementById('spec-sidebar');
+      const specSplitter = document.getElementById('spec-splitter');
+      const specBody = document.getElementById('spec-body');
+      // Floating scroll thumb for #spec-body (native bar hidden in CSS). shortcut: display only, wheel/touch scroll; add drag if needed.
+      const specThumb = document.createElement('div');
+      specThumb.className = 'spec-scroll-thumb';
+      specThumb.setAttribute('aria-hidden', 'true');
+      specSidebar.appendChild(specThumb);
+      let specThumbTimer = 0;
+      function updateSpecThumb(show) {
+        const { scrollHeight, clientHeight, scrollTop, offsetTop } = specBody;
+        if (scrollHeight <= clientHeight + 1) { specThumb.classList.remove('is-visible'); return; }
+        const inset = 8;
+        const track = clientHeight - inset * 2;
+        const h = Math.max(32, track * clientHeight / scrollHeight);
+        specThumb.style.height = h + 'px';
+        specThumb.style.top = (offsetTop + inset + (track - h) * scrollTop / (scrollHeight - clientHeight)) + 'px';
+        if (!show) return;
+        specThumb.classList.add('is-visible');
+        clearTimeout(specThumbTimer);
+        specThumbTimer = setTimeout(() => specThumb.classList.remove('is-visible'), 900);
+      }
+      specBody.addEventListener('scroll', () => updateSpecThumb(true), { passive: true });
+      specBody.addEventListener('mouseenter', () => updateSpecThumb(true));
+      if (window.ResizeObserver) new ResizeObserver(() => updateSpecThumb(false)).observe(specBody);
+      const SPEC_MIN_W = 340;
+      const SPEC_MAX_W = 560;
+      const SPEC_CLOSE_MS = 230;
+      const SPEC_DIRTY_DEBOUNCE_MS = 600;
+
+      let specOpen = false;
+      let specWidthPx = 400;
+      let specAddingKey = null;     // empty step key with an active inline editor in "This step"
+      let specDirtyTimer = 0;
+      let specDirtyKey = null;
+      let specHasPendingUndo = false;
+      let specCloseTimer = 0;
+      let specSplitterDrag = null;
+      const specEditors = new Map();
+      const specCollapsed = new Set();
+      const specCollapseKey = (key) => `${curTab()}:${key}`;
 
       const nodeById = (id) => chartData.nodes.find(n => n.id === id);
       const nodeElOf = (id) => document.getElementById(`node-${id}`);
-      const noteCtl = createNotes({
-        data: () => chartData,
-        cardOf: (id) => noteCard(id),
-        anchorEl: (note) => { const a = linkedIds(note)[0]; return a && nodeElOf(a)?.querySelector('.note-badge'); },
-        canEdit: () => !isPresenting(),
-        openCard: (note) => {
-          cancelConnecting();
-          setNotePicking(false);
-          selectedNoteId = note.id;
-          if (!noteCard(note.id)) renderNotes(false); else applyNoteVisibility();
-          return noteCard(note.id);
-        },
-        clearSelection: (id) => { if (selectedNoteId === id) selectedNoteId = null; },
-        render: () => render(),   // badges appear or go, and the notes are re-fitted around the new size
-        onChange: () => updateStatus(true),
-      });
-      const notesList = () => (Array.isArray(chartData.notes) ? chartData.notes : []);
-      const noteById = (id) => notesList().find(n => n.id === id);
-      const noteTextOf = (note) => (note && typeof note.text === 'string' ? note.text.trim() : '');
-      const isFree = (note) => !(note.nodes || []).length;
-      const validPos = (p) => !!p && Number.isFinite(p.x) && Number.isFinite(p.y);
-      // Container px <-> a free note's flow-term position (see placeNodeEl)
-      const toFlowPos = (x, y) => { const off = trackOffset(); return isTB() ? { x: Math.round(y - off), y: Math.round(x) } : { x: Math.round(x - off), y: Math.round(y) }; };
-      const freeAt = (note) => flowToContainer(note.pos.x, note.pos.y);
-      const isLive = (note) => !!noteTextOf(note) || note.id === noteCtl.editingId();
-      const linkedIds = (note) => (note.nodes || []).filter(id => nodeElOf(id));
-      // Notes with text that explain a node (the one being typed counts too, so its card exists)
-      const notesOf = (nodeId) => notesList().filter(n => isLive(n) && (n.nodes || []).includes(nodeId));
-      const noteCard = (id) => notesLayer && [...notesLayer.children].find(el => el.dataset.noteId === id);
       const isPresenting = () => document.body.classList.contains('presentation');
 
-      function noteUid() {
-        let i = notesList().length + 1;
-        while (noteById(`note-${i}`)) i++;
-        return `note-${i}`;
-      }
-
-      // Keep notes consistent with the nodes: links to deleted nodes go, a note left with no node goes, and a
-      // note written the old way (a node's own "note" / "notePos") moves into chartData.notes
-      function pruneNotes() {
-        const ids = new Set(chartData.nodes.map(n => n.id));
-        chartData.nodes.forEach(n => {
-          if (typeof n.note === 'string' && n.note.trim()) {
-            chartData.notes = notesList();
-            const note = { id: noteUid(), text: n.note.trim(), nodes: [n.id] };
-            if (n.notePos) note.pos = n.notePos;
-            chartData.notes.push(note);
-          }
-          delete n.note;
-          delete n.notePos;
-        });
-        if (!Array.isArray(chartData.notes)) return;
-        const orphans = new Set();   // a linked note whose every step is gone goes too; a free one (never linked) stays
-        chartData.notes.forEach(note => {
-          const kept = (note.nodes || []).filter(id => ids.has(id));
-          if (kept[0] !== (note.nodes || [])[0]) delete note.pos;   // the anchor changed: let it be re-fitted
-          if ((note.nodes || []).length && !kept.length) orphans.add(note.id);
-          note.nodes = kept;
-        });
-        chartData.notes = chartData.notes.filter(n => !orphans.has(n.id) && (n.nodes.length || validPos(n.pos)) && (noteTextOf(n) || n.id === noteCtl.editingId()));
-        if (!chartData.notes.length) delete chartData.notes;
-      }
-
-      // An element's box in container coordinates (the frame arrows, labels and notes are drawn in)
+      // An element's box in container coordinates (the frame arrows and labels are drawn in)
       function containerBox(el) {
         const c = swimlanesContainer.getBoundingClientRect(), r = el.getBoundingClientRect();
         return { x: (r.left - c.left) / scale, y: (r.top - c.top) / scale, w: r.width / scale, h: r.height / scale };
       }
-      const boxesOverlap = (a, b, pad = 0) =>
-        a.x < b.x + b.w + pad && a.x + a.w + pad > b.x && a.y < b.y + b.h + pad && a.y + a.h + pad > b.y;
-      // Distance between two boxes (0 when they touch or overlap)
-      const boxGap = (a, b) => Math.hypot(Math.max(0, b.x - (a.x + a.w), a.x - (b.x + b.w)), Math.max(0, b.y - (a.y + a.h), a.y - (b.y + b.h)));
-      // Length of an axis-aligned arrow segment that runs under box b
-      function lengthUnder(s, b) {
-        const [x1, y1, x2, y2] = s;
-        if (y1 === y2) return (y1 > b.y && y1 < b.y + b.h) ? Math.max(0, Math.min(Math.max(x1, x2), b.x + b.w) - Math.max(Math.min(x1, x2), b.x)) : 0;
-        if (x1 === x2) return (x1 > b.x && x1 < b.x + b.w) ? Math.max(0, Math.min(Math.max(y1, y2), b.y + b.h) - Math.max(Math.min(y1, y2), b.y)) : 0;
-        return boxesOverlap({ x: Math.min(x1, x2), y: Math.min(y1, y2), w: Math.abs(x2 - x1), h: Math.abs(y2 - y1) }, b) ? 1 : 0;
-      }
 
-      function renderNotes(refit) {
-        if (!notesLayer) return;
-        notesLayer.textContent = '';
-        noteLeaderGroup.textContent = '';
-        const live = notesList().filter(n => isLive(n) && (isFree(n) || linkedIds(n).length));
-        live.forEach(note => {
-          notesLayer.appendChild(buildNoteCard(note));
-          linkedIds(note).forEach(nodeId => {
-            const line = document.createElementNS(SVG_NS, 'line');
-            line.setAttribute('class', 'note-leader');
-            line.dataset.noteId = note.id;
-            line.dataset.nodeId = nodeId;
-            noteLeaderGroup.appendChild(line);
-          });
-        });
-        // Hidden cards have no size: measure them all at once, laid out but invisible
-        notesLayer.classList.add('measuring');
-        noteSizes = {};
-        live.forEach(n => { const c = noteCard(n.id); noteSizes[n.id] = { w: c.offsetWidth, h: c.offsetHeight }; });
-        notesLayer.classList.remove('measuring');
-        if (refit) noteOffsets = {};
-        fitNotes(live);
-        positionNotes();
-        applyNoteVisibility();
-        updateNotesButton();
-      }
+      const specsMap = () => (chartData.specs && typeof chartData.specs === 'object' && !Array.isArray(chartData.specs) ? chartData.specs : null);
+      const specBodyOf = (entry) => (typeof entry === 'string' ? entry : (entry && typeof entry === 'object' && !Array.isArray(entry) ? String(entry.body || '') : ''));
+      const specNodesOf = (key, entry) => {
+        if (key === '_overview') return [];
+        if (typeof entry === 'string') return nodeById(key) ? [key] : [];
+        if (entry && typeof entry === 'object' && !Array.isArray(entry) && Array.isArray(entry.nodes)) {
+          return [...new Set(entry.nodes.filter(id => id && nodeById(id)).map(String))];
+        }
+        return [];
+      };
+      const specRawOf = (key) => { const m = specsMap(); return m && key in m ? specBodyOf(m[key]) : ''; };
+      const specTextOf = (key) => specRawOf(key).trim();
+      const specEntriesForNode = (nodeId) => {
+        const m = specsMap();
+        if (!m || !nodeId) return [];
+        return Object.keys(m).filter(k => k !== '_overview' && specBodyOf(m[k]).trim() && specNodesOf(k, m[k]).includes(nodeId));
+      };
+      const nodeHasSpec = (nodeId) => specEntriesForNode(nodeId).length > 0;
+      const allocSpecKey = () => {
+        const m = specsMap() || {};
+        let i = 1;
+        while (`spec_${i}` in m) i++;
+        return `spec_${i}`;
+      };
 
-      // Give every note that is neither pinned nor fitted yet the cheapest spot within NOTE_REACH of its nodes.
-      // Cost: how far each linked node is from NOTE_IDEAL_GAP away; for a one-node note, a preference for a
-      // diagonal corner (not squarely beside, above or below), so it reads as an annotation rather than a step;
-      // heavy penalties for covering a node, another note, an arrow label or the lane-name gutter (where the lane
-      // pills sit); a lighter one for hiding arrows; and a small one for leaving the diagram.
-      function fitNotes(live) {
-        const todo = live.filter(n => !n.pos && !noteOffsets[n.id]);
-        if (!todo.length) return;
-        const W = swimlanesContainer.clientWidth, H = swimlanesContainer.clientHeight;
-        const off = trackOffset();
-        const pillSpan = chartData.swimlanes === false ? 0 : Math.max(off,
-          ...[...lanesRoot.querySelectorAll('.lane-pill')].map(p => PILL_INSET + (isTB() ? p.offsetHeight : p.offsetWidth)));
-        const gutter = isTB() ? { x: 0, y: 0, w: W, h: pillSpan } : { x: 0, y: 0, w: pillSpan, h: H };
-        const nodeBoxes = chartData.nodes.map(n => nodeElOf(n.id)).filter(Boolean).map(containerBox);
-        const labelBoxes = [...edgeLabelsGroup.querySelectorAll('.edge-label.has-label')].map(containerBox);
-        const segs = [];
-        Object.values(lastRoutes).forEach(r => {
-          const p = r && r.points;
-          if (p) for (let i = 0; i < p.length - 1; i++) segs.push([p[i][0], p[i][1], p[i + 1][0], p[i + 1][1]]);
-        });
-        const segBox = ([x1, y1, x2, y2]) => ({ x: Math.min(x1, x2), y: Math.min(y1, y2), w: Math.abs(x2 - x1), h: Math.abs(y2 - y1) });
-        const boxesOf = {};
-        live.forEach(n => { boxesOf[n.id] = linkedIds(n).map(id => containerBox(nodeElOf(id))); });
-        const placed = live.filter(n => n.pos || noteOffsets[n.id]).map(n => {   // free notes are obstacles like any placed note
-          const o = n.pos || noteOffsets[n.id], a = isFree(n) ? freeAt(n) : boxesOf[n.id][0];
-          return isFree(n) ? { ...a, w: noteSizes[n.id].w, h: noteSizes[n.id].h } : { x: a.x + o.x, y: a.y + o.y, w: noteSizes[n.id].w, h: noteSizes[n.id].h };
-        });
-        // Reading order (along the flow, then across), so earlier steps get the nearer gaps
-        const along = (b) => (isTB() ? [b.y, b.x] : [b.x, b.y]);
-        todo.sort((a, b) => { const [a1, a2] = along(boxesOf[a.id][0]), [b1, b2] = along(boxesOf[b.id][0]); return a1 - b1 || a2 - b2; });
-
-        todo.forEach(n => {
-          const R = boxesOf[n.id], s = noteSizes[n.id], single = R.length === 1;
-          const ux = Math.min(...R.map(r => r.x)), uy = Math.min(...R.map(r => r.y));
-          const ur = Math.max(...R.map(r => r.x + r.w)), ub = Math.max(...R.map(r => r.y + r.h));
-          const win = { x: ux - s.w - NOTE_REACH, y: uy - s.h - NOTE_REACH, w: ur - ux + 2 * (s.w + NOTE_REACH), h: ub - uy + 2 * (s.h + NOTE_REACH) };
-          const nb = nodeBoxes.filter(b => boxesOverlap(b, win, NOTE_GAP));
-          const lb = labelBoxes.filter(b => boxesOverlap(b, win, NOTE_GAP));
-          const pb = placed.filter(b => boxesOverlap(b, win, NOTE_GAP));
-          const sg = segs.filter(sgm => boxesOverlap(segBox(sgm), win, 2));
-          let best = null;
-          for (let y = Math.round(win.y); y <= win.y + win.h - s.h; y += NOTE_STEP) {
-            for (let x = Math.round(win.x); x <= win.x + win.w - s.w; x += NOTE_STEP) {
-              const b = { x, y, w: s.w, h: s.h };
-              let cost = 0, tooClose = false;
-              for (const r of R) {
-                const gap = boxGap(b, r);
-                if (gap < NOTE_MIN_GAP) { tooClose = true; break; }
-                cost += Math.abs(gap - NOTE_IDEAL_GAP) * 10 / R.length;
-              }
-              if (tooClose) continue;
-              if (single) {
-                // Off-centre, not centred: a note squarely above/below or beside its node reads as part of the
-                // flow, so it pays for how centred it is on that side, nothing once shifted by half the node
-                const r = R[0];
-                const dxc = Math.abs(x + s.w / 2 - (r.x + r.w / 2)), dyc = Math.abs(y + s.h / 2 - (r.y + r.h / 2));
-                const aboveOrBelow = y + s.h <= r.y || y >= r.y + r.h;
-                cost += 160 * (aboveOrBelow ? Math.max(0, 1 - dxc / (r.w / 2)) : Math.max(0, 1 - dyc / (r.h / 2)));
-              }
-              if (best && cost >= best.cost) continue;   // every penalty below only adds
-              if (pillSpan > 0 && boxesOverlap(b, gutter)) cost += 1e6;
-              if (x < 0 || y < 0 || x + s.w > W || y + s.h > H) cost += 600;
-              for (const o of nb) if (boxesOverlap(b, o, NOTE_GAP)) cost += 1e5;
-              for (const o of pb) if (boxesOverlap(b, o, NOTE_GAP)) cost += 1e5;
-              for (const o of lb) if (boxesOverlap(b, o, 4)) cost += 2e4;
-              if (best && cost >= best.cost) continue;
-              // Hiding an arrow (or sitting right on it) costs more than leaving the diagram: the flow must stay readable
-              const halo = { x: x - 6, y: y - 6, w: s.w + 12, h: s.h + 12 };
-              for (const sgm of sg) { const len = lengthUnder(sgm, halo); if (len) cost += 5000 + 30 * len; }
-              if (!best || cost < best.cost) best = { x, y, cost };
-            }
+      function pruneSpecs() {
+        const m = specsMap();
+        if (!m) return;
+        const ids = new Set((chartData.nodes || []).map(n => n.id));
+        Object.keys(m).forEach(k => {
+          const v = m[k];
+          if (typeof v === 'string') {
+            if ((k !== '_overview' && !ids.has(k)) || !v.trim()) delete m[k];
+          } else if (v && typeof v === 'object' && !Array.isArray(v)) {
+            const body = String(v.body || '').trim();
+            if (!body) delete m[k];
+            else v.nodes = (Array.isArray(v.nodes) ? v.nodes : []).filter(id => ids.has(id));
+          } else {
+            delete m[k];
           }
-          if (!best) best = { x: ur + NOTE_IDEAL_GAP, y: uy - s.h - NOTE_GAP, cost: 0 };
-          noteOffsets[n.id] = { x: best.x - R[0].x, y: best.y - R[0].y };
-          placed.push({ x: best.x, y: best.y, w: s.w, h: s.h });
         });
+        if (!Object.keys(m).length) delete chartData.specs;
       }
 
-      // Put every card at its anchor + offset (pinned or fitted) and draw its leaders
-      function positionNotes() {
-        if (!notesLayer) return;
-        [...notesLayer.children].forEach(card => {
-          const note = noteById(card.dataset.noteId);
-          if (!note || (noteDrag && noteDrag.id === note.id)) return;
-          const anchor = linkedIds(note)[0], o = note.pos || noteOffsets[note.id];
-          if ((!anchor && !isFree(note)) || !o) return;
-          const a = anchor && containerBox(nodeElOf(anchor)), { x, y } = a ? { x: a.x + o.x, y: a.y + o.y } : freeAt(note);
-          card.style.left = `${x}px`;
-          card.style.top = `${y}px`;
-          drawLeaders(note.id, { x, y, ...(noteSizes[note.id] || { w: 0, h: 0 }) });
+      function deleteSpecsFor(ids) {
+        const m = specsMap();
+        if (!m || !ids || !ids.length) return;
+        const del = new Set(ids);
+        Object.keys(m).forEach(k => {
+          const v = m[k];
+          if (typeof v === 'string') {
+            if (del.has(k)) delete m[k];
+          } else if (v && typeof v === 'object' && Array.isArray(v.nodes)) {
+            v.nodes = v.nodes.filter(id => !del.has(id));
+          }
         });
+        if (!Object.keys(m).length) delete chartData.specs;
       }
 
-      // Centre to centre: the leaders run under the cards and the nodes (both opaque), so each one shows only
-      // between the card's outline and the node's, aimed at the middle of both whatever the node's shape
-      function drawLeaders(noteId, b) {
-        [...noteLeaderGroup.children].forEach(line => {
-          if (line.dataset.noteId !== noteId || line.classList.contains('linking')) return;
-          const el = nodeElOf(line.dataset.nodeId);
-          if (!el) return;
-          const r = containerBox(el), cx = r.x + r.w / 2, cy = r.y + r.h / 2;
-          line.setAttribute('x1', b.x + b.w / 2);
-          line.setAttribute('y1', b.y + b.h / 2);
-          line.setAttribute('x2', cx);
-          line.setAttribute('y2', cy);
-        });
+      function orderedFlowNodes() {
+        const laneAt = {};
+        (chartData.lanes || []).forEach((l, i) => { laneAt[l.id] = i; });
+        return (chartData.nodes || [])
+          .filter(n => !isConnector(n))
+          .slice()
+          .sort((a, b) => ((a.x || 0) - (b.x || 0)) || ((laneAt[a.laneId] || 0) - (laneAt[b.laneId] || 0)) || ((a.y || 0) - (b.y || 0)));
       }
 
-      function notePeeked(note) {
-        const ids = note.nodes || [];
-        return note.id === selectedNoteId || note.id === noteCtl.editingId() || !!(noteDrag && noteDrag.id === note.id)
-          || !!(noteLink && noteLink.id === note.id) || ids.includes(peekNodeId) || ids.includes(selectedNodeId);
+      function specDocCount() {
+        const m = specsMap();
+        if (!m) return 0;
+        let count = 0;
+        Object.keys(m).forEach(k => {
+          if (specBodyOf(m[k]).trim()) count++;
+        });
+        return count;
       }
-      let skipNoteUnfoldId = null;
-      function applyNoteVisibility() {
-        if (!notesLayer) return;
-        const all = !!chartData.showNotes;
-        const canAnim = motionDepth === 0 && motion.enabled();
-        const prevVis = new Map(), badgeRects = new Map();
-        if (canAnim) {
-          [...notesLayer.children].forEach(card => {
-            const note = noteById(card.dataset.noteId);
-            if (!note || isFree(note)) return;
-            const wasVis = card.classList.contains('show') || card.classList.contains('peek');
-            const willVis = all || notePeeked(note);
-            prevVis.set(note.id, wasVis);
-            const anchorId = linkedIds(note)[0];
-            const badgeEl = anchorId && nodeElOf(anchorId)?.querySelector('.note-badge');
-            if (wasVis && !willVis) {
-              motion.foldNote(card, badgeEl);
-            } else if (!wasVis && willVis && badgeEl) {
-              const br = badgeEl.getBoundingClientRect();
-              if (br.width > 0) badgeRects.set(note.id, br);
-            }
-          });
+
+      function updateSpecButton() {
+        if (!btnSpec) return;
+        const count = specDocCount();
+        btnSpec.setAttribute('aria-pressed', String(specOpen));
+        const badge = btnSpec.querySelector('.btn-count');
+        if (badge) {
+          badge.textContent = count ? String(count) : '';
+          badge.hidden = !count;
         }
-        swimlanesContainer.classList.toggle('notes-on', all);
-        [...notesLayer.children, ...noteLeaderGroup.children].forEach(el => {
-          const note = noteById(el.dataset.noteId);
-          if (!note) return;
-          el.classList.toggle('show', all || isFree(note));   // a free note has nothing to hover: it is always on show
-          el.classList.toggle('peek', notePeeked(note));
-          if (el.classList.contains('note')) el.classList.toggle('selected', note.id === selectedNoteId);
-        });
-        if (canAnim) {
-          [...notesLayer.children].forEach(card => {
-            const note = noteById(card.dataset.noteId);
-            if (!note || isFree(note) || note.id === skipNoteUnfoldId) return;
-            const nowVis = card.classList.contains('show') || card.classList.contains('peek');
-            if (!prevVis.get(note.id) && nowVis) {
-              const anchorId = linkedIds(note)[0];
-              const leaderEl = anchorId && noteLeaderGroup.querySelector(`.note-leader[data-note-id="${CSS.escape(note.id)}"][data-node-id="${CSS.escape(anchorId)}"]`);
-              const br = badgeRects.get(note.id);
-              if (note.id === noteCtl.editingId()) {
-                motion.anim(card, [{ transform: 'scale(0.88)' }, { transform: 'none' }], { duration: 170, easing: motion.curve('curve-spring-tactile') });
-              } else if (br) {
-                motion.morphRect(br, card, { duration: 170, easing: 'curve-spring-tactile' });
-                if (leaderEl) motion.drawPath(leaderEl, { duration: 150, easing: 'curve-out' });
-              } else if (leaderEl) {
-                motion.drawPath(leaderEl, { duration: 150, easing: 'curve-out' });
-              }
-            }
-          });
-        }
-        skipNoteUnfoldId = null;
-        // The selected note's steps are outlined, so it is clear which ones it explains
-        const sel = selectedNoteId && noteById(selectedNoteId);
-        document.querySelectorAll('.flow-node').forEach(el => el.classList.toggle('note-linked', !!sel && (sel.nodes || []).includes(el.dataset.nodeId)));
-      }
-
-      // Hover: a node peeks its notes after NOTE_PEEK_DELAY, its badge at once; leaving lets them go after a grace period, so the
-      // pointer can travel from the node to a card (which holds the peek while hovered) without the card vanishing
-      // on the way.
-      function peekSoon(nodeId, delay) {
-        clearTimeout(peekTimer);
-        peekTimer = setTimeout(() => {
-          if (draggingNode || noteDrag || noteLink || noteToolDrag || paletteDrag || laneToolDrag || connectingFromNodeId) return;
-          if (peekNodeId !== nodeId) { peekNodeId = nodeId; applyNoteVisibility(); }
-        }, delay);
-      }
-      function unpeekSoon(nodeId) {
-        clearTimeout(peekTimer);
-        peekTimer = setTimeout(() => {
-          if (peekNodeId === nodeId) { peekNodeId = null; applyNoteVisibility(); }
-        }, 220);
+        btnSpec.title = specOpen ? 'Close Spec Mode (Esc)' : (count ? `Open Spec Mode (${count})` : 'Open Spec Mode');
       }
 
       function buildNoteBadge(node) {
+        if (!node || isConnector(node) || !nodeHasSpec(node.id)) return null;
         const b = document.createElement('button');
         b.type = 'button';
+        b.className = 'note-badge';
+        b.title = 'View specification';
+        b.setAttribute('aria-label', 'View step specification');
         b.setAttribute('data-export-skip', '');
-        b.addEventListener('pointerdown', (e) => e.stopPropagation());   // never starts a node drag
-        const notes = notesOf(node.id).filter(n => noteTextOf(n));
-        if (notes.length) {
-          b.className = 'note-badge';
-          b.setAttribute('aria-label', notes.map(n => `Note: ${noteTextOf(n)}`).join(' · '));
-          b.innerHTML = NOTE_ICON;
-          b.addEventListener('mouseenter', () => peekSoon(node.id, 0));
-          b.addEventListener('click', (e) => {
-            e.stopPropagation();
-            if (isPresenting()) {   // read-only: a click keeps the note open (or closes it again)
-              selectedNoteId = selectedNoteId === notes[0].id ? null : notes[0].id;
-              applyNoteVisibility();
-            } else editNote(notes[0].id);
-          });
-        } else return null;   // no hover (+): the step bar's note button adds one
+        b.innerHTML = NOTE_ICON;
+        b.addEventListener('pointerdown', (e) => e.stopPropagation());
+        b.addEventListener('click', (e) => {
+          e.stopPropagation();
+          openSpecForStep(node.id, false);
+        });
         return b;
       }
 
-      function buildNoteCard(note) {
-        const { card, text } = ui.noteCard(note, {
-          onDelete: () => removeNote(note.id),
-          onLink: (e) => startNoteLink(e, note.id, card),
-          linkTitle: isFree(note) ? 'Link to a step: drag onto it' : 'Link to another step: drag onto it (onto a linked step to unlink; or Shift+click the step)',
-          onCommit: (el) => commitNote(note, el),
-          // the card grows as it is typed into: keep its leaders attached
-          onInput: () => { noteSizes[note.id] = { w: card.offsetWidth, h: card.offsetHeight }; positionNotes(); },
+      function syncNodeSpecBadge(nodeId) {
+        if (!nodeId || nodeId === '_overview') return;
+        const node = nodeById(nodeId);
+        const el = nodeElOf(nodeId);
+        if (!el) return;
+        const prev = el.querySelector('.note-badge');
+        if (prev) prev.remove();
+        const next = node ? buildNoteBadge(node) : null;
+        if (next) el.appendChild(next);
+      }
+
+      function syncSpecBadgesForKey(key, extraNodes = []) {
+        const m = specsMap();
+        const linked = m && key in m ? specNodesOf(key, m[key]) : [];
+        const all = new Set([...linked, ...extraNodes]);
+        if (key !== '_overview' && nodeById(key)) all.add(key);
+        all.forEach(syncNodeSpecBadge);
+      }
+
+      function setSpecDraft(key, md) {
+        const text = String(md || '');
+        const m = specsMap();
+        const prevNodes = m && key in m ? specNodesOf(key, m[key]) : [];
+        if (text.trim()) {
+          if (!chartData.specs || typeof chartData.specs !== 'object' || Array.isArray(chartData.specs)) chartData.specs = {};
+          const cur = chartData.specs[key];
+          if (cur && typeof cur === 'object' && !Array.isArray(cur)) {
+            chartData.specs[key] = { nodes: Array.isArray(cur.nodes) ? cur.nodes.slice() : [], body: text };
+          } else {
+            chartData.specs[key] = text;
+          }
+        } else if (specsMap()) {
+          delete chartData.specs[key];
+          if (!Object.keys(chartData.specs).length) delete chartData.specs;
+        }
+        syncSpecBadgesForKey(key, prevNodes);
+        updateSpecButton();
+      }
+
+      function flushSpecDirty() {
+        if (specDirtyTimer) {
+          clearTimeout(specDirtyTimer);
+          specDirtyTimer = 0;
+        }
+        if (specDirtyKey) {
+          const m = specsMap();
+          const cur = m ? m[specDirtyKey] : null;
+          const prevNodes = cur != null ? specNodesOf(specDirtyKey, cur) : [];
+          const trimmed = specRawOf(specDirtyKey).trim();
+          if (trimmed) {
+            if (!chartData.specs) chartData.specs = {};
+            if (cur && typeof cur === 'object' && !Array.isArray(cur)) {
+              chartData.specs[specDirtyKey] = { nodes: Array.isArray(cur.nodes) ? cur.nodes.slice() : [], body: trimmed };
+            } else {
+              chartData.specs[specDirtyKey] = trimmed;
+            }
+          } else if (specsMap()) {
+            delete chartData.specs[specDirtyKey];
+            if (!Object.keys(chartData.specs).length) delete chartData.specs;
+          }
+          syncSpecBadgesForKey(specDirtyKey, prevNodes);
+          updateSpecButton();
+          specDirtyKey = null;
+        }
+        if (specHasPendingUndo) {
+          specHasPendingUndo = false;
+          updateStatus(true);
+        }
+      }
+
+      let activeSpecLinkPop = null;
+      function closeSpecLinkPop() {
+        if (!activeSpecLinkPop) return;
+        const { pop, btn, onDocDown, onKey } = activeSpecLinkPop;
+        if (btn) btn.setAttribute('aria-expanded', 'false');
+        if (pop && pop.parentNode) pop.parentNode.removeChild(pop);
+        document.removeEventListener('mousedown', onDocDown, true);
+        window.removeEventListener('keydown', onKey, true);
+        activeSpecLinkPop = null;
+      }
+
+      function setSpecLinks(key, nextNodeIds, opts = {}) {
+        flushSpecDirty();
+        const m = specsMap();
+        if (!m || !(key in m)) return key;
+        const body = specBodyOf(m[key]).trim();
+        if (!body) return key;
+        const prevNodes = specNodesOf(key, m[key]);
+        const cleanNodes = [...new Set((nextNodeIds || []).filter(id => id && nodeById(id)).map(String))];
+        let nextKey = key;
+        if (cleanNodes.length === 1) {
+          const nid = cleanNodes[0];
+          if (nid === key || !(nid in m)) {
+            if (key !== nid) delete m[key];
+            m[nid] = body;
+            nextKey = nid;
+          } else {
+            const targetKey = nodeById(key) ? allocSpecKey() : key;
+            if (targetKey !== key) delete m[key];
+            m[targetKey] = { nodes: [nid], body };
+            nextKey = targetKey;
+          }
+        } else {
+          const targetKey = nodeById(key) ? allocSpecKey() : key;
+          if (targetKey !== key) delete m[key];
+          m[targetKey] = { nodes: cleanNodes, body };
+          nextKey = targetKey;
+        }
+        syncSpecBadgesForKey(nextKey, prevNodes);
+        updateSpecButton();
+        updateStatus(true);
+        renderSpecSidebar({ force: true, keepLinkPop: !!opts.keepLinkPop });
+        return nextKey;
+      }
+
+      function deleteSpecKey(key) {
+        flushSpecDirty();
+        closeSpecLinkPop();
+        const m = specsMap();
+        if (!m || !(key in m)) return;
+        const prevNodes = specNodesOf(key, m[key]);
+        delete m[key];
+        if (!Object.keys(m).length) delete chartData.specs;
+        syncSpecBadgesForKey(key, prevNodes);
+        updateSpecButton();
+        updateStatus(true);
+        renderSpecSidebar({ force: true });
+      }
+
+      function openSpecLinkPop(key, anchorBtn) {
+        if (isPresenting()) return;
+        if (activeSpecLinkPop && activeSpecLinkPop.btn === anchorBtn) {
+          closeSpecLinkPop();
+          return;
+        }
+        closeSpecLinkPop();
+        const m = specsMap();
+        if (!m || !(key in m)) return;
+        let curKey = key;
+        const pop = document.createElement('div');
+        pop.className = 'spec-link-pop';
+        pop.setAttribute('role', 'dialog');
+        pop.setAttribute('aria-label', 'Link spec to steps');
+        const searchInput = document.createElement('input');
+        searchInput.type = 'search';
+        searchInput.className = 'spec-link-search';
+        searchInput.placeholder = 'Search steps...';
+        searchInput.setAttribute('aria-label', 'Search steps to link');
+        searchInput.autocomplete = 'off';
+        const list = document.createElement('div');
+        list.className = 'spec-link-pop-list';
+
+        const steps = orderedFlowNodes();
+        const laneNames = new Map((chartData.lanes || []).map(l => [l.id, l.name || '']));
+        const showLaneHint = chartData.swimlanes !== false && (chartData.lanes || []).length >= 2;
+        const linkedSet = new Set(specNodesOf(curKey, m[curKey]));
+        const fold = (v) => String(v || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+
+        const rows = steps.map(n => {
+          const row = document.createElement('label');
+          row.className = 'spec-link-opt';
+          const cb = document.createElement('input');
+          cb.type = 'checkbox';
+          cb.checked = linkedSet.has(n.id);
+          cb.dataset.linkNodeId = n.id;
+          cb.addEventListener('change', () => {
+            if (cb.checked) linkedSet.add(n.id);
+            else linkedSet.delete(n.id);
+            const orderedNext = steps.filter(s => linkedSet.has(s.id)).map(s => s.id);
+            curKey = setSpecLinks(curKey, orderedNext, { keepLinkPop: true });
+          });
+          const lbl = document.createElement('span');
+          lbl.className = 'spec-link-opt-label';
+          lbl.textContent = n.label || 'Untitled step';
+          row.append(cb, lbl);
+          const laneName = showLaneHint ? (laneNames.get(n.laneId) || '') : '';
+          if (laneName) {
+            const ln = document.createElement('span');
+            ln.className = 'spec-link-opt-lane';
+            ln.textContent = laneName;
+            row.appendChild(ln);
+          }
+          list.appendChild(row);
+          return { row, cb, haystack: fold(`${n.label || ''} ${laneName}`) };
         });
-        card.dataset.nodes = (note.nodes || []).join(' ');
-        card.addEventListener('pointerdown', (e) => onNotePointerDown(e, note.id, card));
-        card.addEventListener('dblclick', (e) => { e.stopPropagation(); editNote(note.id); });
-        card.addEventListener('click', (e) => e.stopPropagation());
-        card.addEventListener('mouseenter', () => { if ((note.nodes || []).includes(peekNodeId)) clearTimeout(peekTimer); });
-        card.addEventListener('mouseleave', () => { if (peekNodeId) unpeekSoon(peekNodeId); });
-        text.addEventListener('blur', () => commitNote(note, text));
+
+        const emptyMsg = document.createElement('div');
+        emptyMsg.className = 'spec-link-empty';
+        emptyMsg.textContent = 'No matching steps';
+        emptyMsg.hidden = true;
+        list.appendChild(emptyMsg);
+
+        let kbIdx = -1;
+        const visibleRows = () => rows.filter(r => !r.row.hidden);
+        const setKbIdx = (nextIdx) => {
+          const vis = visibleRows();
+          rows.forEach(r => r.row.classList.remove('is-kb-active'));
+          if (!vis.length || nextIdx < 0) { kbIdx = -1; return; }
+          kbIdx = ((nextIdx % vis.length) + vis.length) % vis.length;
+          vis[kbIdx].row.classList.add('is-kb-active');
+          vis[kbIdx].row.scrollIntoView({ block: 'nearest' });
+        };
+        const applyFilter = () => {
+          const q = fold(searchInput.value.trim());
+          let shown = 0;
+          rows.forEach(r => {
+            const match = !q || r.haystack.includes(q);
+            r.row.hidden = !match;
+            if (match) shown++;
+          });
+          emptyMsg.hidden = shown > 0;
+          setKbIdx(q && shown > 0 ? 0 : -1);
+        };
+        searchInput.addEventListener('input', applyFilter);
+        searchInput.addEventListener('keydown', (e) => {
+          if (e.key === 'ArrowDown') {
+            e.preventDefault();
+            setKbIdx(kbIdx < 0 ? 0 : kbIdx + 1);
+          } else if (e.key === 'ArrowUp') {
+            e.preventDefault();
+            const vis = visibleRows();
+            setKbIdx(kbIdx < 0 ? vis.length - 1 : kbIdx - 1);
+          } else if (e.key === 'Enter') {
+            const vis = visibleRows();
+            const pick = vis[kbIdx >= 0 ? kbIdx : 0];
+            if (pick) {
+              e.preventDefault();
+              pick.cb.click();
+            }
+          } else if (e.key === 'Escape' && searchInput.value) {
+            e.preventDefault();
+            e.stopImmediatePropagation();
+            e.stopPropagation();
+            searchInput.value = '';
+            applyFilter();
+          }
+        });
+
+        const sep = document.createElement('div');
+        sep.className = 'spec-link-pop-sep';
+        const delBtn = document.createElement('button');
+        delBtn.type = 'button';
+        delBtn.className = 'spec-link-del';
+        delBtn.textContent = 'Delete spec';
+        delBtn.addEventListener('click', () => deleteSpecKey(curKey));
+
+        pop.append(searchInput, list, sep, delBtn);
+        document.body.appendChild(pop);
+
+        const r = anchorBtn.getBoundingClientRect();
+        const pw = pop.offsetWidth || 240;
+        const ph = pop.offsetHeight || 240;
+        const left = Math.max(12, Math.min(window.innerWidth - pw - 12, r.right - pw));
+        const top = (r.bottom + 6 + ph <= window.innerHeight - 12) ? (r.bottom + 6) : Math.max(12, r.top - ph - 6);
+        pop.style.left = `${Math.round(left)}px`;
+        pop.style.top = `${Math.round(top)}px`;
+        anchorBtn.setAttribute('aria-expanded', 'true');
+        setTimeout(() => searchInput.focus(), 0);
+
+        const onDocDown = (e) => {
+          if (pop.contains(e.target) || anchorBtn.contains(e.target)) return;
+          closeSpecLinkPop();
+        };
+        const onKey = (e) => {
+          if (e.key === 'Escape') {
+            if (e.target === searchInput && searchInput.value) return;
+            e.preventDefault();
+            e.stopImmediatePropagation();
+            e.stopPropagation();
+            closeSpecLinkPop();
+          }
+        };
+        document.addEventListener('mousedown', onDocDown, true);
+        window.addEventListener('keydown', onKey, true);
+        activeSpecLinkPop = { pop, btn: anchorBtn, onDocDown, onKey };
+      }
+
+      function destroySpecEditors(keepLinkPop = false) {
+        if (!keepLinkPop) closeSpecLinkPop();
+        specEditors.forEach(ed => { if (ed && typeof ed.destroy === 'function') ed.destroy(); });
+        specEditors.clear();
+        if (specBody) specBody.textContent = '';
+      }
+
+      function laneBadgeEl(node) {
+        if (!node || chartData.swimlanes === false || (chartData.lanes || []).length < 2) return null;
+        const at = (chartData.lanes || []).findIndex(l => l.id === node.laneId);
+        if (at < 0) return null;
+        const lane = chartData.lanes[at];
+        const pos = chartData.actors ? chartData.actors.findIndex(a => a.id === lane.id) : at;
+        const laneColor = colorSlot(lane.color || SWATCHES[(pos < 0 ? chartData.actors.length : pos) % SWATCHES.length].slot);
+        const badge = document.createElement('span');
+        badge.className = 'spec-lane-badge spec-lane-pill';
+        badge.textContent = lane.name || 'Lane';
+        if (typeof setSwatch === 'function' && laneColor) setSwatch(badge, laneColor);
+        return badge;
+      }
+
+      function centerViewportOn(el) {
+        if (!el) return;
+        const vp = viewport.getBoundingClientRect();
+        const r = el.getBoundingClientRect();
+        const sidebarW = (specOpen && specSidebar && !specSidebar.hidden && window.innerWidth > 720)
+          ? (specWidthPx + 20) : 0;
+        const targetCx = vp.left + (vp.width - sidebarW) / 2;
+        const targetCy = vp.top + vp.height / 2;
+        const dx = targetCx - (r.left + r.width / 2);
+        const dy = targetCy - (r.top + r.height / 2);
+        if (Math.abs(dx) < 2 && Math.abs(dy) < 2) return;
+        animateViewport(panX + dx, panY + dy, scale, { duration: motion.dur('dur-camera', 240), easing: 'curve-inout' });
+      }
+
+      function mountSpecEditor(host, key, placeholder) {
+        if (!window.FlowchartSpecEditor || !host) return null;
+        const initialTrimmed = specTextOf(key);
+        const ed = window.FlowchartSpecEditor.mount(host, {
+          markdown: specRawOf(key),
+          readOnly: isPresenting(),
+          placeholder,
+          onChange(md) {
+            setSpecDraft(key, md);
+            specDirtyKey = key;
+            specHasPendingUndo = true;
+            clearTimeout(specDirtyTimer);
+            specDirtyTimer = setTimeout(() => flushSpecDirty(), SPEC_DIRTY_DEBOUNCE_MS);
+          },
+          onCommit(md) {
+            const nextTrimmed = String(md || '').trim();
+            const changed = nextTrimmed !== initialTrimmed || specHasPendingUndo;
+            setSpecDraft(key, nextTrimmed);
+            if (specDirtyTimer) { clearTimeout(specDirtyTimer); specDirtyTimer = 0; }
+            specDirtyKey = null;
+            if (changed) {
+              specHasPendingUndo = false;
+              updateStatus(true);
+            }
+          }
+        });
+        specEditors.set(key, ed);
+        return ed;
+      }
+
+      function buildSpecPreviewLine(md) {
+        const line = String(md || '')
+          .split(/\r?\n/)
+          .map(l => l.replace(/^#{1,6}\s+/, '').replace(/^[-*+]\s+(\[[ xX]\]\s+)?/, '').replace(/^\d+\.\s+/, '').replace(/[`*_~]/g, '').trim())
+          .find(Boolean) || '';
+        return line.length > 96 ? `${line.slice(0, 95)}…` : line;
+      }
+
+      function updateSpecCollapseState(card, titleText, collapsed) {
+        if (!card) return;
+        card.classList.toggle('is-collapsed', collapsed);
+        const btn = card.querySelector('.spec-collapse-btn');
+        if (btn) {
+          const label = `${collapsed ? 'Expand' : 'Collapse'} ${titleText}`;
+          btn.setAttribute('aria-expanded', String(!collapsed));
+          btn.setAttribute('aria-label', label);
+          btn.title = label;
+        }
+      }
+
+      function makeSpecCollapseBtn(key, titleText) {
+        const collapsed = specCollapsed.has(specCollapseKey(key));
+        const label = `${collapsed ? 'Expand' : 'Collapse'} ${titleText}`;
+        const btn = ui.chevron({ expanded: !collapsed, label });
+        btn.classList.add('spec-collapse-btn');
+        btn.addEventListener('pointerdown', (e) => e.stopPropagation());
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const ck = specCollapseKey(key);
+          const next = !specCollapsed.has(ck);
+          if (next) specCollapsed.add(ck);
+          else specCollapsed.delete(ck);
+          updateSpecCollapseState(btn.closest('.spec-card'), titleText, next);
+        });
+        return btn;
+      }
+
+      function createSpecCard(key, titleEl, badgeEl, active, collapseTitle = null) {
+        const card = document.createElement('section');
+        card.className = 'spec-card';
+        card.dataset.specKey = key;
+        if (active) card.classList.add('is-active');
+        const head = document.createElement('div');
+        head.className = 'spec-card-head';
+        if (collapseTitle) {
+          card.dataset.specTitle = collapseTitle;
+          if (specCollapsed.has(specCollapseKey(key))) card.classList.add('is-collapsed');
+          head.appendChild(makeSpecCollapseBtn(key, collapseTitle));
+        }
+        head.appendChild(titleEl);
+        if (badgeEl) head.appendChild(badgeEl);
+        card.appendChild(head);
         return card;
       }
 
-      function selectNote(id) {
+      function flowBadgeEl() {
+        const key = curTab();
+        if (key === PARENT) return null;
+        const b = document.createElement('span');
+        b.className = 'spec-flow-badge';
+        b.textContent = (chartData.tabNames && chartData.tabNames[key]) || key;
+        return b;
+      }
+
+      function activeSpecStep() {
+        if (selectedNodeIds.size !== 1 || !selectedNodeId) return null;
+        const n = nodeById(selectedNodeId);
+        return n && !isConnector(n) ? n : null;
+      }
+
+      function selectSpecNodes(nodeIds, centerFirst = false) {
+        const valid = (nodeIds || []).filter(id => !!nodeById(id));
+        if (!valid.length) return;
         const hadEdge = !!selectedEdgeId;
-        selectNode(null);
-        selectedNoteId = id;
+        selectedNodeId = valid[0];
+        selectedNodeIds = new Set(valid);
+        selectedEdgeId = null;
+        if (selectedLaneId) { selectedLaneId = null; markSelectedLane(); }
+        markSelectedNodes();
         if (hadEdge) renderEdges();
-        applyNoteVisibility();
-        queueDeleteRefresh();
+        syncSpecOnSelection();
+        if (centerFirst) centerViewportOn(nodeElOf(valid[0]));
       }
 
-      // N, the "+" chip and the Note tile: open the step's note, or start a new one (dropped again if left empty)
-      function addNoteTo(nodeId) {
-        if (!nodeById(nodeId) || isConnector(nodeById(nodeId)) || isPresenting()) return;   // a connector is not a step
-        const existing = notesOf(nodeId)[0];
-        if (existing) { editNote(existing.id); return; }
-        const note = { id: noteUid(), text: '', nodes: [nodeId] };
-        chartData.notes = notesList();
-        chartData.notes.push(note);
-        editNote(note.id);
-      }
+      const LINK_ICON = '<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 9.5l3-3"/><path d="M7 4.5a3 3 0 0 1 4.2 4.2l-.7.7"/><path d="M9 11.5l-.7.7a3 3 0 0 1-4.2-4.2l.7-.7"/></svg>';
+      const COLLAPSE_ALL_ICON = '<svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5L8 9.5l3 3"/><path d="M5 3.5L8 6.5l3-3"/></svg>';
+      const EXPAND_ALL_ICON = '<svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 6.5L8 3.5l3 3"/><path d="M5 9.5L8 12.5l3-3"/></svg>';
 
-      // A free note with its top-left at a client point (default: the middle of the view); dropped again if left empty
-      function addFreeNote(clientX, clientY, fromRect) {
-        if (isPresenting()) return;
-        const vp = viewport.getBoundingClientRect();
-        const c = clientX === undefined ? toContainer(vp.left + vp.width / 2 - 80 * scale, vp.top + vp.height / 2 - 20 * scale) : toContainer(clientX, clientY);
-        const note = { id: noteUid(), text: '', nodes: [], pos: toFlowPos(Math.round(c.x / 4) * 4, Math.round(c.y / 4) * 4) };
-        chartData.notes = notesList();
-        chartData.notes.push(note);
-        editNote(note.id);
-        const card = noteCard(note.id);
-        if (card && motion.enabled()) {
-          if (fromRect) motion.morphRect(fromRect, card, { duration: 170, easing: 'curve-spring-tactile' });
-          else motion.anim(card, [{ transform: 'scale(0.88)' }, { transform: 'none' }], { duration: 160, easing: motion.curve('curve-spring-tactile') });
+      function renderSpecSidebar(opts = {}) {
+        if (!specOpen || !specBody) return;
+        const step = activeSpecStep();
+        if (!opts.force && specBody.contains(document.activeElement)) return;
+        if (specSidebar) specSidebar.dataset.specView = 'all';
+        specBody.dataset.specView = 'all';
+        destroySpecEditors(!!opts.keepLinkPop);
+        const readOnly = isPresenting();
+
+        const attachCardBody = (card, el, chipsEl = null) => {
+          const body = document.createElement('div');
+          body.className = 'spec-card-body';
+          const inner = document.createElement('div');
+          inner.className = 'spec-card-body-inner';
+          if (chipsEl) inner.appendChild(chipsEl);
+          inner.appendChild(el);
+          body.appendChild(inner);
+          card.appendChild(body);
+        };
+
+        // Parent Diagram Overview: non-collapsible document header above step specs
+        const ovTitle = document.createElement('div');
+        ovTitle.className = 'spec-card-title';
+        ovTitle.textContent = 'Diagram overview';
+        const ovActions = document.createElement('div');
+        ovActions.className = 'spec-overview-actions';
+        const fb = flowBadgeEl();
+        if (fb) ovActions.appendChild(fb);
+        const collapseAllBtn = document.createElement('button');
+        collapseAllBtn.type = 'button';
+        collapseAllBtn.id = 'spec-collapse-all';
+        collapseAllBtn.className = 'spec-collapse-all-btn';
+        collapseAllBtn.hidden = true;
+        ovActions.appendChild(collapseAllBtn);
+        const ovCard = createSpecCard('_overview', ovTitle, ovActions, false, null);
+        ovCard.classList.add('spec-card-overview');
+        if (!readOnly || specTextOf('_overview')) {
+          const host = document.createElement('div');
+          host.className = 'spec-editor-host';
+          ovCard.appendChild(host);
+          specBody.appendChild(ovCard);
+          mountSpecEditor(host, '_overview', 'Add a high-level overview for this flow...');
+        } else {
+          const empty = document.createElement('div');
+          empty.className = 'spec-empty-inline';
+          empty.textContent = 'No overview for this flow.';
+          ovCard.appendChild(empty);
+          specBody.appendChild(ovCard);
         }
-      }
 
-      // Typing state, text cleanup, empty-note removal and the fold animation live in the shared controller (shell/notes.js)
-      function editNote(id) { noteCtl.edit(id); }
-      function commitNote(note, text) { noteCtl.commit(note, text); }
-      function removeNote(id) { noteCtl.remove(id); }
+        // Build ordered list of spec entries (linked steps in flow order, plus unlinked specs, plus selected undocumented step)
+        const flowNodes = orderedFlowNodes();
+        const flowIndex = new Map(flowNodes.map((n, i) => [n.id, i]));
+        const m = specsMap() || {};
+        const entries = [];
+        Object.keys(m).forEach(k => {
+          if (k === '_overview') return;
+          if (!specBodyOf(m[k]).trim()) return;
+          const linked = specNodesOf(k, m[k]).sort((a, b) => (flowIndex.get(a) ?? 9999) - (flowIndex.get(b) ?? 9999));
+          entries.push({ key: k, linked, hasText: true });
+        });
+        entries.sort((a, b) => {
+          const ai = a.linked.length ? (flowIndex.get(a.linked[0]) ?? 9999) : 10000;
+          const bi = b.linked.length ? (flowIndex.get(b.linked[0]) ?? 9999) : 10000;
+          return ai - bi || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0);
+        });
 
-      // Link a note to a step, or unlink it when it is linked already (a note keeps at least one step). A pinned
-      // note whose anchor goes keeps its place on screen, measured from its new anchor.
-      function toggleNoteLink(noteId, nodeId) {
-        const note = noteById(noteId);
-        if (!note || !nodeById(nodeId) || isConnector(nodeById(nodeId))) return;
-        const prevLinks = new Set(note.nodes || []);
-        const oldCard = noteCard(noteId);
-        const wasCardVis = !!oldCard && (oldCard.classList.contains('show') || oldCard.classList.contains('peek'));
-        const ids = note.nodes || [];
-        if (!ids.length) {   // a free note becomes anchored: its absolute pos turns relative to the step
-          const card = noteCard(noteId), a = containerBox(nodeElOf(nodeId));
-          if (card) { const c = containerBox(card); note.pos = { x: Math.round(c.x - a.x), y: Math.round(c.y - a.y) }; } else delete note.pos;
-          note.nodes = [nodeId];
-        } else if (!ids.includes(nodeId)) note.nodes = ids.concat(nodeId);
-        else if (ids.length > 1) {
-          if (ids[0] === nodeId && note.pos) {
-            const card = noteCard(noteId), next = nodeElOf(ids[1]);
-            if (card && next) {
-              const c = containerBox(card), a = containerBox(next);
-              note.pos = { x: Math.round(c.x - a.x), y: Math.round(c.y - a.y) };
-            } else delete note.pos;
+        // Include selected undocumented step (or active specAddingKey) when editing
+        const pendingId = !readOnly ? (specAddingKey || (step && !nodeHasSpec(step.id) ? step.id : null)) : null;
+        if (pendingId && nodeById(pendingId) && !entries.some(e => e.key === pendingId || e.linked.includes(pendingId))) {
+          const pIdx = flowIndex.get(pendingId) ?? 9999;
+          const insertAt = entries.findIndex(e => (e.linked.length ? (flowIndex.get(e.linked[0]) ?? 9999) : 10000) > pIdx);
+          const pendingEntry = { key: pendingId, linked: [pendingId], hasText: false };
+          if (insertAt < 0) entries.push(pendingEntry);
+          else entries.splice(insertAt, 0, pendingEntry);
+        }
+
+        if (!entries.length) {
+          const empty = document.createElement('div');
+          empty.className = 'spec-empty-inline';
+          empty.textContent = readOnly ? 'No documented steps in this flow.' : 'No documented steps yet. Select a step on the diagram to write one.';
+          specBody.appendChild(empty);
+          return;
+        }
+
+        let activeCard = null;
+        entries.forEach(({ key, linked, hasText }) => {
+          const primaryNode = linked.length ? nodeById(linked[0]) : null;
+          const stepTitle = primaryNode
+            ? (linked.length > 1 ? `${primaryNode.label || 'Untitled step'} (+${linked.length - 1})` : (primaryNode.label || 'Untitled step'))
+            : 'Unlinked spec';
+          const isActive = linked.some(id => selectedNodeIds.has(id));
+
+          const headBtn = document.createElement('button');
+          headBtn.type = 'button';
+          headBtn.className = 'spec-card-title-btn';
+          headBtn.title = linked.length ? 'Focus linked step(s) on diagram' : 'Unlinked specification';
+          const title = document.createElement('span');
+          title.className = 'spec-card-title';
+          title.textContent = stepTitle;
+          headBtn.appendChild(title);
+          if (primaryNode) {
+            const lb = laneBadgeEl(primaryNode);
+            if (lb) headBtn.appendChild(lb);
+          } else {
+            const ub = document.createElement('span');
+            ub.className = 'spec-unlinked-badge';
+            ub.textContent = 'Unlinked';
+            headBtn.appendChild(ub);
           }
-          note.nodes = ids.filter(id => id !== nodeId);
-        } else return;   // the last step: delete the note instead
-        selectedNoteId = noteId;
-        updateStatus(true);
-        if (wasCardVis) skipNoteUnfoldId = noteId;
-        render();
-        if (!prevLinks.has(nodeId) && (note.nodes || []).includes(nodeId)) {
-          const line = noteLeaderGroup.querySelector(`.note-leader[data-note-id="${CSS.escape(noteId)}"][data-node-id="${CSS.escape(nodeId)}"]`);
-          if (line) motion.drawPath(line, { duration: 150, easing: 'curve-out' });
-          const badge = nodeElOf(nodeId)?.querySelector('.note-badge');
-          if (badge) motion.pulseEl(badge, 'scale(1.25)', 160);
-        }
-      }
+          headBtn.addEventListener('click', () => {
+            if (linked.length) selectSpecNodes(linked, true);
+          });
 
-      // --- Dragging a note's link handle onto a step ---
-      function startNoteLink(e, noteId, card) {
-        if (e.button !== 0 || isPresenting()) return;
-        e.stopPropagation();
-        e.preventDefault();
-        selectNote(noteId);
-        const line = document.createElementNS(SVG_NS, 'line');
-        line.setAttribute('class', 'note-leader linking');
-        line.dataset.noteId = noteId;
-        noteLeaderGroup.appendChild(line);
-        const c = containerBox(card);
-        noteLink = { id: noteId, line, target: null, x: c.x + c.w / 2, y: c.y + c.h / 2 };
-        document.body.classList.add('note-linking');
-        window.addEventListener('pointermove', onNoteLinkMove);
-        window.addEventListener('pointerup', onNoteLinkUp);
-        window.addEventListener('pointercancel', cancelNoteLink);
-      }
-      function onNoteLinkMove(e) {
-        const d = noteLink;
-        if (!d) return;
-        const p = toContainer(e.clientX, e.clientY);
-        d.line.setAttribute('x1', d.x); d.line.setAttribute('y1', d.y);
-        d.line.setAttribute('x2', p.x); d.line.setAttribute('y2', p.y);
-        d.target = nodeIdAt(e.clientX, e.clientY);
-        markNoteTarget(d.target);
-      }
-      function endNoteLink() {
-        window.removeEventListener('pointermove', onNoteLinkMove);
-        window.removeEventListener('pointerup', onNoteLinkUp);
-        window.removeEventListener('pointercancel', cancelNoteLink);
-        const d = noteLink;
-        noteLink = null;
-        document.body.classList.remove('note-linking');
-        if (d) d.line.remove();
-        markNoteTarget(null);
-        return d;
-      }
-      function onNoteLinkUp() {
-        const d = endNoteLink();
-        if (d && d.target) toggleNoteLink(d.id, d.target);
-        else applyNoteVisibility();
-      }
-      function cancelNoteLink() { return !!endNoteLink(); }
-
-      // --- Dragging a note: free placement, pinned relative to its anchor on drop ---
-      function onNotePointerDown(e, id, card) {
-        if (e.button !== 0 || e.target.isContentEditable) return;
-        e.stopPropagation();
-        if (isPresenting()) return;
-        e.preventDefault();
-        if (connectingFromNodeId) cancelConnecting();
-        selectNote(id);
-        noteDrag = { id, card, sx: e.clientX, sy: e.clientY, x: parseFloat(card.style.left) || 0, y: parseFloat(card.style.top) || 0, moved: false };
-        window.addEventListener('pointermove', onNoteMove);
-        window.addEventListener('pointerup', onNoteUp);
-        window.addEventListener('pointercancel', cancelNoteDrag);
-      }
-      function onNoteMove(e) {
-        const d = noteDrag;
-        if (!d) return;
-        if (!d.moved && Math.hypot(e.clientX - d.sx, e.clientY - d.sy) < 4) return;
-        d.moved = true;
-        d.card.classList.add('dragging');
-        d.nx = Math.round((d.x + (e.clientX - d.sx) / scale) / 4) * 4;
-        d.ny = Math.round((d.y + (e.clientY - d.sy) / scale) / 4) * 4;
-        d.card.style.translate = `${d.nx - d.x}px ${d.ny - d.y}px`;
-        d.card.style.scale = '1.02';
-        drawLeaders(d.id, { x: d.nx, y: d.ny, ...(noteSizes[d.id] || { w: 0, h: 0 }) });
-      }
-      function endNoteDrag() {
-        window.removeEventListener('pointermove', onNoteMove);
-        window.removeEventListener('pointerup', onNoteUp);
-        window.removeEventListener('pointercancel', cancelNoteDrag);
-        const d = noteDrag;
-        noteDrag = null;
-        if (d) {
-          d.card.classList.remove('dragging');
-          d.card.style.translate = '';
-          d.card.style.scale = '';
-          if (d.moved) {
-            d.card.style.left = `${d.nx}px`;
-            d.card.style.top = `${d.ny}px`;
+          let linkBtn = null;
+          if (!readOnly && hasText) {
+            linkBtn = document.createElement('button');
+            linkBtn.type = 'button';
+            linkBtn.className = 'spec-link-btn';
+            linkBtn.title = 'Link steps or delete spec';
+            linkBtn.setAttribute('aria-label', 'Link steps or delete spec');
+            linkBtn.setAttribute('aria-haspopup', 'dialog');
+            linkBtn.setAttribute('aria-expanded', 'false');
+            linkBtn.innerHTML = LINK_ICON;
+            linkBtn.addEventListener('click', (e) => {
+              e.stopPropagation();
+              openSpecLinkPop(key, linkBtn);
+            });
           }
+
+          const card = createSpecCard(key, headBtn, linkBtn, isActive, stepTitle);
+          card.dataset.specNodes = linked.join(',');
+          card.addEventListener('click', (e) => {
+            if (e.target.closest('.spec-collapse-btn, .spec-card-title-btn, .spec-link-btn, .spec-link-chip-rm')) return;
+            if (!linked.length) return;
+            const same = selectedNodeIds.size === linked.length && linked.every(id => selectedNodeIds.has(id));
+            if (!same) selectSpecNodes(linked, false);
+          });
+          if (!hasText) card.dataset.specUndoc = '1';
+
+          let chipsEl = null;
+          if (linked.length > 1) {
+            chipsEl = document.createElement('div');
+            chipsEl.className = 'spec-link-chips';
+            linked.forEach(nid => {
+              const nd = nodeById(nid);
+              if (!nd) return;
+              const chip = document.createElement('span');
+              chip.className = 'spec-link-chip';
+              chip.dataset.chipNodeId = nid;
+              const chipBtn = document.createElement('button');
+              chipBtn.type = 'button';
+              chipBtn.className = 'spec-link-chip-btn';
+              chipBtn.textContent = nd.label || 'Untitled step';
+              chipBtn.title = 'Focus step on diagram';
+              chipBtn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                selectSpecNodes([nid], true);
+              });
+              chip.appendChild(chipBtn);
+              if (!readOnly) {
+                const rm = document.createElement('button');
+                rm.type = 'button';
+                rm.className = 'spec-link-chip-rm';
+                rm.title = `Unlink ${nd.label || 'step'}`;
+                rm.setAttribute('aria-label', `Unlink ${nd.label || 'step'}`);
+                rm.textContent = '×';
+                rm.addEventListener('click', (e) => {
+                  e.stopPropagation();
+                  setSpecLinks(key, linked.filter(id => id !== nid));
+                });
+                chip.appendChild(rm);
+              }
+              chipsEl.appendChild(chip);
+            });
+          }
+
+          if (hasText || specAddingKey === key) {
+            const host = document.createElement('div');
+            host.className = 'spec-editor-host';
+            attachCardBody(card, host, chipsEl);
+            specBody.appendChild(card);
+            mountSpecEditor(host, key, 'Write specification for this step...');
+          } else {
+            const empty = document.createElement('div');
+            empty.className = 'spec-empty';
+            const msg = document.createElement('div');
+            msg.textContent = 'No specification for this step yet.';
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'spec-add-btn';
+            btn.textContent = 'Add spec';
+            btn.addEventListener('click', () => {
+              specAddingKey = key;
+              renderSpecSidebar({ force: true });
+              const ed = specEditors.get(key);
+              if (ed) ed.focus();
+            });
+            empty.append(msg, btn);
+            attachCardBody(card, empty);
+            specBody.appendChild(card);
+          }
+          if (isActive && !activeCard) activeCard = card;
+        });
+
+        const syncCollapseAllBtn = () => {
+          const cards = [...specBody.querySelectorAll('.spec-card[data-spec-key]:not(.spec-card-overview)')];
+          if (!cards.length) { collapseAllBtn.hidden = true; return; }
+          collapseAllBtn.hidden = false;
+          const allCollapsed = cards.every(c => c.classList.contains('is-collapsed'));
+          collapseAllBtn.innerHTML = allCollapsed ? EXPAND_ALL_ICON : COLLAPSE_ALL_ICON;
+          const label = allCollapsed ? 'Expand all specs' : 'Collapse all specs';
+          collapseAllBtn.title = label;
+          collapseAllBtn.setAttribute('aria-label', label);
+          collapseAllBtn.setAttribute('aria-pressed', String(allCollapsed));
+        };
+        collapseAllBtn.addEventListener('click', () => {
+          const cards = [...specBody.querySelectorAll('.spec-card[data-spec-key]:not(.spec-card-overview)')];
+          if (!cards.length) return;
+          const shouldCollapse = !cards.every(c => c.classList.contains('is-collapsed'));
+          cards.forEach(c => {
+            const k = c.dataset.specKey;
+            const ck = specCollapseKey(k);
+            if (shouldCollapse) specCollapsed.add(ck);
+            else specCollapsed.delete(ck);
+            updateSpecCollapseState(c, c.dataset.specTitle || 'Step', shouldCollapse);
+          });
+          syncCollapseAllBtn();
+        });
+        specBody.onSpecCollapseToggle = syncCollapseAllBtn;
+        syncCollapseAllBtn();
+
+        if (activeCard && !activeCard.contains(document.activeElement)) {
+          activeCard.scrollIntoView({ block: 'nearest', behavior: motion.enabled() ? 'smooth' : 'auto' });
         }
-        return d;
-      }
-      function onNoteUp() {
-        const d = endNoteDrag();
-        if (!d || !d.moved) return;
-        const note = noteById(d.id), anchor = note && linkedIds(note)[0];
-        if (note && isFree(note)) { note.pos = toFlowPos(d.nx, d.ny); updateStatus(true); return; }
-        if (!anchor) return;
-        const a = containerBox(nodeElOf(anchor));
-        note.pos = { x: Math.round(d.nx - a.x), y: Math.round(d.ny - a.y) };
-        updateStatus(true);
-      }
-      function cancelNoteDrag() {
-        const d = endNoteDrag();
-        if (!d) return false;
-        if (d.moved) positionNotes();   // back where it was
-        return d.moved;
       }
 
-      // N adds a note to the selected step (or opens the one it has), opens the selected note, or with neither adds a free note
+      function syncSpecOnSelection() {
+        if (!specOpen || !specBody) return;
+        const step = activeSpecStep();
+        const needsCard = !!(step && !isPresenting() && !nodeHasSpec(step.id) && !specBody.querySelector(`.spec-card[data-spec-key="${CSS.escape(step.id)}"]`));
+        const staleUndoc = [...specBody.querySelectorAll('.spec-card[data-spec-undoc="1"]')].some(c => !step || c.dataset.specKey !== step.id);
+        if (needsCard || staleUndoc) {
+          specAddingKey = null;
+          renderSpecSidebar({ force: true });
+          return;
+        }
+        let activeCard = null;
+        specBody.querySelectorAll('.spec-card[data-spec-key]').forEach(card => {
+          const k = card.dataset.specKey;
+          if (k === '_overview') return;
+          const linked = (card.dataset.specNodes || '').split(',').filter(Boolean);
+          const active = linked.some(id => selectedNodeIds.has(id));
+          card.classList.toggle('is-active', active);
+          if (active) {
+            if (!activeCard) activeCard = card;
+            const ck = specCollapseKey(k);
+            if (specCollapsed.has(ck)) {
+              specCollapsed.delete(ck);
+              updateSpecCollapseState(card, card.dataset.specTitle || 'Step', false);
+            }
+          }
+        });
+        if (activeCard && !activeCard.contains(document.activeElement)) {
+          activeCard.scrollIntoView({ block: 'nearest', behavior: motion.enabled() ? 'smooth' : 'auto' });
+        }
+      }
+
+      function setSpecOpen(open, opts = {}) {
+        if (!specSidebar) return;
+        const next = !!open;
+        clearTimeout(specCloseTimer);
+        if (next) {
+          specOpen = true;
+          specSidebar.hidden = false;
+          specSidebar.style.setProperty('--spec-sidebar-w', `${specWidthPx}px`);
+          renderSpecSidebar({ force: true });
+          requestAnimationFrame(() => { if (specOpen) specSidebar.classList.add('is-open'); });
+          updateSpecButton();
+          if (opts.focusKey) {
+            const ed = specEditors.get(opts.focusKey);
+            if (ed) setTimeout(() => ed.focus(), 20);
+          }
+        } else {
+          flushSpecDirty();
+          specOpen = false;
+          specAddingKey = null;
+          specSidebar.classList.remove('is-open');
+          updateSpecButton();
+          const finishClose = () => {
+            if (specOpen) return;
+            specSidebar.hidden = true;
+            destroySpecEditors();
+          };
+          if (!motion.enabled()) finishClose();
+          else specCloseTimer = setTimeout(finishClose, SPEC_CLOSE_MS);
+        }
+      }
+
+      function openSpecForStep(nodeId, focusEditor = false) {
+        const node = nodeById(nodeId);
+        if (!node || isConnector(node)) return;
+        if (selectedNodeId !== nodeId || selectedNodeIds.size !== 1) selectNode(nodeId);
+        const linkedKeys = specEntriesForNode(nodeId);
+        const focusTarget = linkedKeys.length ? linkedKeys[0] : nodeId;
+        if (focusEditor && !linkedKeys.length && !isPresenting()) specAddingKey = nodeId;
+        setSpecOpen(true, { focusKey: focusEditor && !isPresenting() ? focusTarget : null });
+      }
+
+      if (btnSpec) btnSpec.addEventListener('click', () => setSpecOpen(!specOpen));
+
+      if (specSplitter && specSidebar) {
+        const applySpecWidth = (w) => {
+          const maxW = Math.min(SPEC_MAX_W, Math.max(SPEC_MIN_W, window.innerWidth - 40));
+          specWidthPx = Math.round(Math.max(SPEC_MIN_W, Math.min(maxW, w)));
+          specSidebar.style.setProperty('--spec-sidebar-w', `${specWidthPx}px`);
+          specSplitter.setAttribute('aria-valuenow', String(specWidthPx));
+        };
+        const onSplitterMove = (e) => {
+          if (!specSplitterDrag) return;
+          applySpecWidth(specSplitterDrag.startW + (specSplitterDrag.startX - e.clientX));
+        };
+        const stopSplitterDrag = () => {
+          if (!specSplitterDrag) return;
+          specSplitterDrag = null;
+          specSplitter.classList.remove('is-dragging');
+          specSidebar.style.transition = '';
+          window.removeEventListener('pointermove', onSplitterMove);
+          window.removeEventListener('pointerup', stopSplitterDrag);
+          window.removeEventListener('pointercancel', stopSplitterDrag);
+        };
+        specSplitter.addEventListener('pointerdown', (e) => {
+          if (e.button !== 0) return;
+          e.preventDefault();
+          specSplitterDrag = { startX: e.clientX, startW: specWidthPx };
+          specSplitter.classList.add('is-dragging');
+          specSidebar.style.transition = 'none';
+          window.addEventListener('pointermove', onSplitterMove);
+          window.addEventListener('pointerup', stopSplitterDrag);
+          window.addEventListener('pointercancel', stopSplitterDrag);
+        });
+        specSplitter.addEventListener('keydown', (e) => {
+          if (e.key === 'ArrowLeft') { e.preventDefault(); applySpecWidth(specWidthPx + 16); }
+          else if (e.key === 'ArrowRight') { e.preventDefault(); applySpecWidth(specWidthPx - 16); }
+        });
+      }
+
+      // Sync read-only presentation state if body.presentation toggles while Spec Mode is open
+      new MutationObserver(() => {
+        if (!specOpen) return;
+        renderSpecSidebar({ force: true });
+      }).observe(document.body, { attributes: true, attributeFilter: ['class'] });
+
+      // Isolate editor keystrokes from shell shortcuts and handle Escape to close Spec Mode
       window.addEventListener('keydown', (e) => {
-        if (e.key !== 'n' && e.key !== 'N') return;
-        if (e.ctrlKey || e.metaKey || e.altKey || isPresenting()) return;
-        const a = document.activeElement;
-        if (a && (a.isContentEditable || a.tagName === 'INPUT' || a.tagName === 'TEXTAREA')) return;
-        e.preventDefault();
-        if (selectedNodeId) addNoteTo(selectedNodeId); else if (selectedNoteId) editNote(selectedNoteId); else addFreeNote();
-      });
-
-      // --- NOTE TOOL (last tile in the Shapes menu) ---
-      // A note belongs to a step, so the tile gives one to a step instead of adding a node: drag it onto a step,
-      // or click it to add a note to the selected step. With nothing selected, a click waits for the next step
-      // clicked (a prompt says so; Escape or a click on the canvas cancels).
-      const btnAddNote = document.getElementById('btn-add-note');
-      let notePicking = false;
-      let noteToolDrag = null;   // { startX, startY, ghost, target }
-
-      function setNotePicking(on) {
-        notePicking = on;
-        document.body.classList.toggle('note-picking', on);
-        let hint = document.querySelector('.note-pick-hint');
-        if (on && !hint) {
-          hint = document.createElement('div');
-          hint.className = 'hint hint-note note-pick-hint';
-          hint.setAttribute('role', 'status');
-          hint.innerHTML = 'Click a step to add a note · <kbd>Esc</kbd> to cancel';
-          document.body.appendChild(hint);
-        } else if (!on && hint) motion.hideHint(hint);
-      }
-      // The step under a screen point (ghosts and overlays ignore the pointer, so they never get in the way)
-      function nodeIdAt(clientX, clientY) {
-        const el = document.elementFromPoint(clientX, clientY);
-        const n = el && el.closest('.flow-node:not(.type-connector)');   // a connector is not a step: no notes
-        return n ? n.dataset.nodeId : null;
-      }
-      function giveNoteTo(nodeId) {
-        setNotePicking(false);
-        selectNode(nodeId);
-        addNoteTo(nodeId);
-      }
-
-      if (btnAddNote) {
-        btnAddNote.addEventListener('click', (e) => {
-          if (btnAddNote.dataset.dragged) { delete btnAddNote.dataset.dragged; e.preventDefault(); return; }
-          if (isPresenting()) return;
-          const nodeId = selectedNodeId, noteId = !nodeId && selectedNoteId;
-          // After this click is done: the Shapes bubble hands focus back to its trigger on a keyboard or tap pick,
-          // which would otherwise take it straight out of the note just opened
-          if (nodeId) setTimeout(() => giveNoteTo(nodeId));
-          else if (noteId) setTimeout(() => editNote(noteId));
-          else setTimeout(() => addFreeNote());
-        });
-        btnAddNote.addEventListener('pointerdown', (e) => {
-          delete btnAddNote.dataset.dragged;
-          if (e.button !== 0 || isPresenting()) return;
-          noteToolDrag = { startX: e.clientX, startY: e.clientY, ghost: null, target: null };
-          window.addEventListener('pointermove', onNoteToolMove);
-          window.addEventListener('pointerup', onNoteToolUp);
-          window.addEventListener('pointercancel', cancelNoteToolDrag);
-        });
-      }
-      function markNoteTarget(id) {
-        document.querySelectorAll('.flow-node.note-target').forEach(el => el.classList.remove('note-target'));
-        const el = id && nodeElOf(id);
-        if (el) el.classList.add('note-target');
-      }
-      function onNoteToolMove(e) {
-        const d = noteToolDrag;
-        if (!d) return;
-        if (!d.ghost) {
-          if (Math.hypot(e.clientX - d.startX, e.clientY - d.startY) < 4) return;
-          setNotePicking(false);
-          d.ghost = document.createElement('div');
-          d.ghost.className = 'note note-ghost';
-          d.ghost.innerHTML = '<div class="note-text">Note</div>';
-          document.body.appendChild(d.ghost);
-          document.body.classList.add('palette-dragging');
+        const active = document.activeElement;
+        const inSidebar = !!(specSidebar && active && specSidebar.contains(active));
+        const inEditable = !!(inSidebar && (active.isContentEditable || active.tagName === 'TEXTAREA' || active.tagName === 'INPUT'));
+        if (inEditable) {
+          if (e.key === 'Delete' || e.key === 'Backspace' || ((e.ctrlKey || e.metaKey) && (e.key.toLowerCase() === 'z' || e.key.toLowerCase() === 'y'))) {
+            e.stopPropagation();
+          }
         }
-        // Trails below-right of the cursor, so the step being pointed at stays in view
-        d.ghost.style.transform = `scale(${scale})`;
-        d.ghost.style.left = `${e.clientX + 12}px`;
-        d.ghost.style.top = `${e.clientY + 12}px`;
-        d.target = nodeIdAt(e.clientX, e.clientY);
-        d.x = e.clientX; d.y = e.clientY;
-        d.over = viewport.contains(document.elementFromPoint(e.clientX, e.clientY));
-        d.ghost.classList.toggle('off-target', !d.target && !d.over);
-        markNoteTarget(d.target);
-      }
-      function endNoteToolDrag() {
-        window.removeEventListener('pointermove', onNoteToolMove);
-        window.removeEventListener('pointerup', onNoteToolUp);
-        window.removeEventListener('pointercancel', cancelNoteToolDrag);
-        const d = noteToolDrag;
-        noteToolDrag = null;
-        if (d && d.ghost) { d.ghost.remove(); document.body.classList.remove('palette-dragging'); }
-        markNoteTarget(null);
-        return d;
-      }
-      function onNoteToolUp() {
-        const ghostRect = noteToolDrag && noteToolDrag.ghost && motion.enabled() ? noteToolDrag.ghost.getBoundingClientRect() : null;
-        const d = endNoteToolDrag();
-        if (!d || !d.ghost) return;
-        btnAddNote.dataset.dragged = '1';   // swallow the click that may follow on the tile
-        if (d.target) giveNoteTo(d.target); else if (d.over) { setNotePicking(false); addFreeNote(d.x, d.y, ghostRect); }   // anywhere else on the diagram: a free note
-      }
-      function cancelNoteToolDrag() {
-        const d = endNoteToolDrag();
-        return !!(d && d.ghost);
+        if (e.key !== 'Escape' || !specOpen) return;
+        if (specSidebar && specSidebar.querySelector('.spec-ed-link-bar:not([hidden])')) return;
+        if (document.querySelector('#help-drawer.open, #search-bar:not([hidden]), .confirm-pop, .shape-pop.open, .export-menu.open')) return;
+        e.preventDefault();
+        e.stopPropagation();
+        if (activeSpecLinkPop) { closeSpecLinkPop(); return; }
+        if (inEditable) { active.blur(); return; }
+        setSpecOpen(false);
+      }, true);
+
+      // Open Spec Mode when a shell search match hits a step's spec text
+      (function wireSpecSearchOpen() {
+        const input = document.getElementById('search-input');
+        const prev = document.getElementById('search-prev');
+        const next = document.getElementById('search-next');
+        if (!input) return;
+        const fold = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+        const checkMatch = () => {
+          const q = fold(input.value.trim());
+          if (!q) return;
+          const cur = swimlanesContainer.querySelector('.flow-node.search-current');
+          if (!cur) return;
+          const nid = cur.dataset.nodeId;
+          const node = nodeById(nid);
+          if (!node || isConnector(node)) return;
+          if (specEntriesForNode(nid).some(k => fold(specTextOf(k)).includes(q)) && !fold(node.label || '').includes(q)) {
+            if (selectedNodeId !== nid || selectedNodeIds.size !== 1) selectNode(nid);
+            if (!specOpen) setSpecOpen(true);
+          }
+        };
+        input.addEventListener('input', checkMatch);
+        input.addEventListener('keydown', (e) => { if (e.key === 'Enter') setTimeout(checkMatch, 0); });
+        if (prev) prev.addEventListener('click', checkMatch);
+        if (next) next.addEventListener('click', checkMatch);
+      }());
+
+      function refreshSpecUi() {
+        updateSpecButton();
+        if (specOpen) renderSpecSidebar({ force: true });
       }
 
       // --- CONNECTOR TOOL (Shapes menu, Flow) ---
@@ -4180,37 +4472,17 @@
         return !!(d && d.ghost);
       }
 
-      // --- NOTES BUTTON (dock) ---
-      function updateNotesButton() {
-        if (!btnNotes) return;
-        const count = notesList().filter(n => noteTextOf(n)).length;
-        const on = !!chartData.showNotes;
-        btnNotes.setAttribute('aria-pressed', String(on));
-        btnNotes.disabled = !count && !on;
-        const c = btnNotes.querySelector('.btn-count');
-        if (c) { c.textContent = count ? String(count) : ''; c.hidden = !count; }
-        btnNotes.title = !count ? 'No notes yet: select a step and press N (or click its + chip) to add one'
-          : on ? 'Hide the notes (hover a step’s badge to peek at one)' : 'Show all notes';
-      }
-      if (btnNotes) btnNotes.addEventListener('click', () => {
-        if (chartData.showNotes) delete chartData.showNotes;
-        else chartData.showNotes = true;
-        peekNodeId = null;
-        applyNoteVisibility();
-        updateNotesButton();
-        updateStatus(true);
-      });
-
       // --- DISK FORMAT (the page's data block) ---
       // Written for a reader: fixed key order, steps in flow order, editor-generated ids renamed after their
       // label, and every position in one trailing "layout" map. The in-memory model keeps x/y/height/color on
       // the objects. scripts/disk_format.py is the Python twin: keep the two byte-identical.
-      const DISK_KEYS = ['diagramType', 'schemaVersion', 'title', 'direction', 'swimlanes', 'view', 'showNotes',
-        'lanes', 'nodes', 'edges', 'notes', 'children', 'layout'];
-      const CHILD_KEYS = ['name', 'laneOrder', 'laneHeights', 'nodes', 'edges', 'notes'];
+      const DISK_KEYS = ['diagramType', 'schemaVersion', 'title', 'direction', 'swimlanes', 'view',
+        'lanes', 'nodes', 'edges', 'specs', 'children', 'layout'];
+      const CHILD_KEYS = ['name', 'laneOrder', 'laneHeights', 'nodes', 'edges', 'specs'];
       const NODE_LAYOUT = ['x', 'y', 'bx', 'by'], LANE_LAYOUT = ['height', 'color'];
       const GENERATED_ID = /^(n|c|e|lane)_\d{12,}(_\d+)?$/;   // uid(): <prefix>_<Date.now()>[_k]
       const SLUG_MAX = 30;
+      const SPEC_BR_RE = /<br\s*\/?>/gi;
 
       function slug(text, sep = '_') {
         let s = String(text || '').toLowerCase().replace(/đ/g, 'd').normalize('NFKD').replace(/[̀-ͯ]/g, '');
@@ -4252,13 +4524,104 @@
         [...lanes, ...nodes, ...edges].forEach(o => { o.id = r(o.id); });
         nodes.forEach(n => { if ('laneId' in n) n.laneId = r(n.laneId); });
         edges.forEach(e => ['from', 'to'].forEach(k => { if (k in e) e[k] = r(e[k]); }));
-        tabs.forEach(t => (t.notes || []).forEach(note => { if (Array.isArray(note.nodes)) note.nodes = note.nodes.map(r); }));
+        tabs.forEach(t => {
+          (t.notes || []).forEach(note => { if (Array.isArray(note.nodes)) note.nodes = note.nodes.map(r); });
+          if (t.specs && typeof t.specs === 'object' && !Array.isArray(t.specs)) {
+            const renamedSpecs = {};
+            Object.entries(t.specs).forEach(([k, v]) => {
+              const nk = r(k);
+              if (v && typeof v === 'object' && !Array.isArray(v)) {
+                const nv = { ...v };
+                if (Array.isArray(nv.nodes)) nv.nodes = nv.nodes.map(r);
+                renamedSpecs[nk] = nv;
+              } else if (nk in renamedSpecs && typeof renamedSpecs[nk] === 'string' && typeof v === 'string' && v.trim()) {
+                renamedSpecs[nk] = `${renamedSpecs[nk].trim()}\n\n${v.trim()}`;
+              } else {
+                renamedSpecs[nk] = v;
+              }
+            });
+            t.specs = renamedSpecs;
+          }
+        });
         Object.keys(kids).forEach(key => {
           const c = kids[key];
           c.laneOrder = (c.laneOrder || []).map(r);
           if (c.laneHeights) c.laneHeights = Object.fromEntries(Object.entries(c.laneHeights).map(([k, v]) => [r(k), v]));
           if (rename.has(key)) { kids[r(key)] = c; delete kids[key]; }
         });
+      }
+
+      // Mirrors _migrate_flowchart_specs in scripts/disk_format.py
+      function migrateFlowchartSpecs(flow, onWrite = false) {
+        if (!flow || typeof flow !== 'object') return;
+        const rawSpecs = flow.specs;
+        const legacyNotes = flow.notes;
+        delete flow.notes;
+        delete flow.showNotes;
+        if (rawSpecs != null && (typeof rawSpecs !== 'object' || Array.isArray(rawSpecs))) {
+          if (!onWrite) return;
+        }
+        const specs = {};
+        const cleanSpecNodes = (raw) => {
+          if (!Array.isArray(raw)) return [];
+          const out = [];
+          raw.forEach(item => { const x = item ? String(item).trim() : ''; if (x && !out.includes(x)) out.push(x); });
+          return out;
+        };
+        if (rawSpecs && typeof rawSpecs === 'object' && !Array.isArray(rawSpecs)) {
+          Object.entries(rawSpecs).forEach(([k, v]) => {
+            const key = String(k);
+            if (typeof v === 'string') {
+              const trimmed = v.trim();
+              if (trimmed) specs[key] = trimmed;
+            } else if (v && typeof v === 'object' && !Array.isArray(v)) {
+              const body = String(v.body || '').trim();
+              if (body) specs[key] = { nodes: cleanSpecNodes(v.nodes), body };
+            } else if (!onWrite) {
+              specs[key] = v;
+            }
+          });
+        }
+        if (Array.isArray(legacyNotes)) {
+          legacyNotes.forEach(note => {
+            if (!note || typeof note !== 'object' || Array.isArray(note)) return;
+            const text = String(note.text || '').replace(SPEC_BR_RE, '\n').trim();
+            if (!text) return;
+            const rawNodes = note.nodes;
+            const nodeIds = Array.isArray(rawNodes) ? rawNodes.filter(Boolean).map(String) : [];
+            let key, entry;
+            if (!nodeIds.length) {
+              key = '_overview';
+              entry = text;
+            } else {
+              key = nodeIds[0];
+              entry = nodeIds.length > 1 ? `${text}\n_Applies also to: ${nodeIds.slice(1).join(', ')}_` : text;
+            }
+            const existing = specs[key];
+            specs[key] = (typeof existing === 'string' && existing) ? `${existing}\n\n${entry}` : entry;
+          });
+        }
+        if (!Object.keys(specs).length) {
+          delete flow.specs;
+          return;
+        }
+        if (onWrite) {
+          const ordered = {};
+          if ('_overview' in specs) ordered._overview = specs._overview;
+          (flow.nodes || []).forEach(n => {
+            const nid = n && typeof n === 'object' ? n.id : null;
+            if (typeof nid !== 'string') return;
+            if (nid in specs && !(nid in ordered)) ordered[nid] = specs[nid];
+            Object.keys(specs)
+              .filter(k => !(k in ordered) && specs[k] && typeof specs[k] === 'object' && Array.isArray(specs[k].nodes) && specs[k].nodes[0] === nid)
+              .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))
+              .forEach(k => { ordered[k] = specs[k]; });
+          });
+          Object.keys(specs).filter(k => !(k in ordered)).sort().forEach(k => { ordered[k] = specs[k]; });
+          flow.specs = ordered;
+        } else {
+          flow.specs = specs;
+        }
       }
 
       function orderedKeys(d, keys) {
@@ -4302,7 +4665,7 @@
         const d = JSON.parse(JSON.stringify(data));
         if (!d.flows) return d;
         const key = d.tab || PARENT;
-        const tabs = { ...d.flows, [key]: { lanes: d.lanes, nodes: d.nodes, edges: d.edges, notes: d.notes } };
+        const tabs = { ...d.flows, [key]: { lanes: d.lanes, nodes: d.nodes, edges: d.edges, ...(d.specs ? { specs: d.specs } : {}) } };
         d.actors = d.actors.map(a => (d.lanes.find(l => l.id === a.id) ? withoutHeight(d.lanes.find(l => l.id === a.id)) : a));
         d.lanes.forEach(l => { if (!d.actors.some(a => a.id === l.id)) d.actors.push(withoutHeight(l)); });
         const actor = (id) => d.actors.find(a => a.id === id);
@@ -4312,7 +4675,7 @@
           .concat(d.actors.filter(a => !shown.has(a.id)).map(a => ({ ...a })));
         d.nodes = parent.nodes;
         d.edges = parent.edges;
-        if (parent.notes) d.notes = parent.notes; else delete d.notes;
+        if (parent.specs && Object.keys(parent.specs).length) d.specs = parent.specs; else delete d.specs;
         d.children = {};
         Object.keys(d.tabNames).forEach(slugKey => {
           const t = tabs[slugKey], c = { name: d.tabNames[slugKey], laneOrder: t.lanes.map(l => l.id) };
@@ -4320,7 +4683,7 @@
           if (heights.length) c.laneHeights = Object.fromEntries(heights.map(l => [l.id, l.height]));
           c.nodes = t.nodes;
           c.edges = t.edges;
-          if (t.notes && t.notes.length) c.notes = t.notes;
+          if (t.specs && Object.keys(t.specs).length) c.specs = t.specs;
           d.children[slugKey] = c;
         });
         ['flows', 'actors', 'tabNames', 'tab'].forEach(k => delete d[k]);
@@ -4343,9 +4706,11 @@
           const c = kids[slugKey], heights = c.laneHeights || {};
           const order = [...(c.laneOrder || []), ...(c.nodes || []).map(n => n.laneId)].filter((id, i, all) => all.indexOf(id) === i && actors.some(a => a.id === id));
           d.tabNames[slugKey] = c.name || slugKey;
-          d.flows[slugKey] = { lanes: order.map(id => ({ ...actors.find(a => a.id === id), ...(heights[id] != null ? { height: heights[id] } : {}) })),
-            nodes: c.nodes || [], edges: c.edges || [], notes: c.notes || [] };
-          if (!d.flows[slugKey].notes.length) delete d.flows[slugKey].notes;
+          d.flows[slugKey] = {
+            lanes: order.map(id => ({ ...actors.find(a => a.id === id), ...(heights[id] != null ? { height: heights[id] } : {}) })),
+            nodes: c.nodes || [], edges: c.edges || [],
+            ...(c.specs && Object.keys(c.specs).length ? { specs: c.specs } : {})
+          };
         });
         return d;
       }
@@ -4363,6 +4728,8 @@
         flowSort(nodes, lanes.map(l => l.id));
         Object.values(kids).forEach(c => flowSort(c.nodes || [], c.laneOrder || []));
         renameGeneratedIds(d);
+        migrateFlowchartSpecs(d, true);
+        Object.values(d.children || {}).forEach(c => { if (c && typeof c === 'object') migrateFlowchartSpecs(c, true); });
         const layout = {};
         [[lanes, LANE_LAYOUT], [nodes, NODE_LAYOUT], ...Object.values(d.children || {}).map(c => [c.nodes || [], NODE_LAYOUT])].forEach(([items, keys]) => items.forEach(o => {
           const pos = {};
@@ -4391,6 +4758,8 @@
         delete d.layout;
         [...(d.lanes || []), ...(d.nodes || []), ...Object.values(d.children || {}).flatMap(c => c.nodes || [])].forEach(o => Object.assign(o, layout[o.id] || {}));
         slotColors(d, 'lanes');
+        migrateFlowchartSpecs(d, false);
+        Object.values(d.children || {}).forEach(c => { if (c && typeof c === 'object') migrateFlowchartSpecs(c, false); });
         tabsOf(d);
         // A step without a position (added by hand to the JSON, or pasted from Mermaid) would sit on top of another:
         // when any is missing the whole diagram is laid out, as ERD and use case pages do. Placed pages load as saved.
@@ -4402,7 +4771,7 @@
 
       // Lay out a parked flow (a copy of its arrays goes through the engine, and comes back)
       function layoutFlow(f, direction) {
-        const flat = { direction, lanes: f.lanes, nodes: f.nodes, edges: f.edges, notes: f.notes || [] };
+        const flat = { direction, lanes: f.lanes, nodes: f.nodes, edges: f.edges };
         layoutDiagram(flat);
         f.lanes = flat.lanes; f.nodes = flat.nodes; f.edges = flat.edges;
       }
@@ -4533,6 +4902,8 @@
       function switchTab(key, selectId, originRect) {
         if (!chartData.flows || (key !== PARENT && !(key in chartData.tabNames))) return;
         if (key !== curTab()) {
+          flushSpecDirty();
+          specAddingKey = null;
           withMotion(() => {
             plugin.cancelInteraction();
             plugin.clearSelection();
@@ -4540,14 +4911,14 @@
             syncActors();
             const cur = curTab();
             chartData.flows[cur] = { lanes: chartData.lanes, nodes: chartData.nodes, edges: chartData.edges };
-            if (chartData.notes) chartData.flows[cur].notes = chartData.notes;
+            if (chartData.specs && Object.keys(chartData.specs).length) chartData.flows[cur].specs = chartData.specs;
             const next = chartData.flows[key];
             delete chartData.flows[key];
             // the actors list is the one source of a lane's name, icon and colour
             chartData.lanes = next.lanes.map(l => ({ ...chartData.actors.find(a => a.id === l.id), ...(l.height != null ? { height: l.height } : {}) }));
             chartData.nodes = next.nodes;
             chartData.edges = next.edges;
-            if (next.notes) chartData.notes = next.notes; else delete chartData.notes;
+            if (next.specs && Object.keys(next.specs).length) chartData.specs = next.specs; else delete chartData.specs;
             if (key === PARENT) delete chartData.tab; else chartData.tab = key;
             render();
           }, TAB_SWITCH_MOTION());
@@ -4639,8 +5010,16 @@
           const entry = nodeById(run.entry), exit = nodeById(run.exit);
           const inner = chartData.edges.filter(e => ids.has(e.from) && ids.has(e.to));
           const moved = chartData.nodes.filter(n => ids.has(n.id));
-          const notes = notesList();
-          const kidNotes = notes.filter(n => n.nodes.length && n.nodes.every(i => ids.has(i)));
+          const kidSpecs = {};
+          if (chartData.specs && typeof chartData.specs === 'object') {
+            ids.forEach(nid => {
+              if (typeof chartData.specs[nid] === 'string' && chartData.specs[nid].trim()) {
+                kidSpecs[nid] = chartData.specs[nid];
+                delete chartData.specs[nid];
+              }
+            });
+            if (!Object.keys(chartData.specs).length) delete chartData.specs;
+          }
           const start = { id: subId('n'), laneId: entry.laneId, type: 'start', label: name };
           const end = { id: subId('n'), laneId: exit.laneId, type: 'end', label: 'Subprocess Done' };
           const kidNodes = [start, ...moved, end];
@@ -4650,23 +5029,22 @@
           if (run.out) run.out.from = id;
           chartData.nodes = chartData.nodes.filter(n => !ids.has(n.id)).concat({ id, laneId: entry.laneId, type: 'subprocess', label: name, x: entry.x, y: entry.y });
           chartData.edges = chartData.edges.filter(e => !inner.includes(e));
-          if (kidNotes.length) { chartData.notes = notes.filter(n => !kidNotes.includes(n)); if (!chartData.notes.length) delete chartData.notes; }
           const used = new Set(kidNodes.map(n => n.laneId));
           if (!chartData.flows) { chartData.actors = chartData.lanes.map(withoutHeight); chartData.flows = {}; chartData.tabNames = {}; }
           const flow = { lanes: chartData.lanes.filter(l => used.has(l.id)).map(withoutHeight), nodes: kidNodes, edges: kidEdges };
-          if (kidNotes.length) flow.notes = kidNotes;
+          if (Object.keys(kidSpecs).length) flow.specs = kidSpecs;
           chartData.flows[id] = flow;
           chartData.tabNames[id] = name;
           layoutFlow(flow, chartData.direction);
           // a lane that only the child still uses leaves the parent (as it would on reload)
           chartData.lanes = chartData.lanes.filter(l => chartData.nodes.some(n => n.laneId === l.id) || !used.has(l.id));
-          pruneNotes();
+          pruneSpecs();
           clearNodeSelection();
           layoutDiagram(chartData);
           render();
           selectNode(id);
           updateStatus(true);
-        }, { duration: 240, ghosts: true, toKey, originRect, skipFreeNotes: true });
+        }, { duration: 240, ghosts: true, toKey, originRect });
         // the new step is waiting for its name: its text opens for editing
         const label = document.querySelector(`#node-${CSS.escape(id)} .node-label`);
         if (label) label.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
@@ -4733,8 +5111,6 @@
             kidEdges = kidEdges.filter(e => !ends.some(end => end.id === e.to));
           }
           kidEdges = kidEdges.filter(e => e.from !== start.id);
-          const relink = first.length ? first[0].to : null;
-          notesList().forEach(n => { n.nodes = n.nodes.map(i => (i === id ? relink : i)).filter(Boolean); });
           // the child's lanes that the parent lacks come in, in the order of the one actor list
           const at = (laneId) => chartData.actors.findIndex(a => a.id === laneId);
           kid.lanes.forEach(l => {
@@ -4745,15 +5121,21 @@
           });
           chartData.nodes = chartData.nodes.filter(n => !drop.has(n.id)).concat(kid.nodes.filter(n => !drop.has(n.id)));
           chartData.edges = edges.filter(e => !drop.has(e.from) && !drop.has(e.to) && !dropEdges.has(e.id)).concat(kidEdges, fresh);
-          if (kid.notes && kid.notes.length) chartData.notes = notesList().concat(kid.notes);
+          if (kid.specs && typeof kid.specs === 'object') {
+            const movedSpecs = {};
+            Object.entries(kid.specs).forEach(([k, v]) => {
+              if (k !== '_overview' && !drop.has(k) && typeof v === 'string' && v.trim()) movedSpecs[k] = v;
+            });
+            if (Object.keys(movedSpecs).length) chartData.specs = { ...(chartData.specs || {}), ...movedSpecs };
+          }
           dropFlows([id]);   // only this flow: the ones below it stay, one level up
           pruneConnectors();
-          pruneNotes();
+          pruneSpecs();
           clearNodeSelection();
           layoutDiagram(chartData);
           render();
           updateStatus(true);
-        }, { duration: 240, fromKey, skipFreeNotes: true });
+        }, { duration: 240, fromKey });
       }
 
       // Which branch of the decision after a subprocess each of the child's end pills stands for: by the same name, then by a
@@ -4887,18 +5269,16 @@
         contentEl: swimlanesContainer,
         report: { node: '.flow-node', label: '.edge-label', labelText: '.edge-label-text', nodeText: '.node-label' },
         render: () => withMotion(render, { ghostExit: true, ghosts: true }),
-        tidy: () => withMotion(() => { layoutDiagram(chartData); render(); updateStatus(true); }, { duration: BIG_MS, skipFreeNotes: true }),
+        tidy: () => withMotion(() => { layoutDiagram(chartData); render(); updateStatus(true); }, { duration: BIG_MS }),
         eachTab,
         isBackground: (el) => (isPresenting() && !!el.closest('.flow-node:not(.type-connector)')) || el.id === 'swimlanes-container' || el.id === 'lanes-root' || el.classList.contains('lane-track') || el.classList.contains('lane-gutter'),
         clearSelection() {
           const hadNodes = selectedNodeIds.size > 0;
           const hadEdge = !!selectedEdgeId;
-          if (!hadNodes && !hadEdge && !selectedLaneId && !selectedNoteId && !peekNodeId && !connectorPicking) return;
+          if (!hadNodes && !hadEdge && !selectedLaneId && !connectorPicking) return;
           clearNodeSelection();
           selectedEdgeId = null;
           selectedLaneId = null;
-          selectedNoteId = null;
-          peekNodeId = null;
           lastNodeBarKey = null;
           lastLaneBarId = null;
           lastEdgeBarId = null;
@@ -4906,7 +5286,7 @@
           setConnectorPicking(false);   // a click on the canvas cancels waiting for an arrow
           markSelectedLane();
           if (hadNodes || hadEdge) renderEdges();
-          applyNoteVisibility();
+          syncSpecOnSelection();
         },
         // Shift + drag on blank canvas: the steps (and connector circles) the box touches. `start` is true on the
         // first call of a box, so a toggle box always toggles against the selection it started from.
@@ -4920,21 +5300,19 @@
             ? boxBase.filter(id => !hit.includes(id)).concat(hit.filter(id => !boxBase.includes(id)))
             : hit;
           const same = next.length === selectedNodeIds.size && next.every(id => selectedNodeIds.has(id));
-          if (!same || selectedEdgeId || selectedNoteId || selectedLaneId) setNodeSelection(next, selectedNodeId);
+          if (!same || selectedEdgeId || selectedLaneId) setNodeSelection(next, selectedNodeId);
         },
         selectAll() { setNodeSelection(chartData.nodes.map(n => n.id), selectedNodeId); },
         cancelInteraction() {
           if (ui.closeConfirm()) return true;
           const wasConnecting = !!connectingFromNodeId;
           cancelConnecting();
-          const wasPicking = notePicking || connectorPicking;
-          setNotePicking(false);
+          const wasPicking = connectorPicking;
           setConnectorPicking(false);
-          return cancelNoteLink() || cancelNoteToolDrag() || cancelConnectorToolDrag() || cancelNoteDrag() || cancelPaletteDrag() || cancelLaneToolDrag() || wasConnecting || wasPicking;
+          return cancelConnectorToolDrag() || cancelPaletteDrag() || cancelLaneToolDrag() || wasConnecting || wasPicking;
         },
         // Text search (shell contract): live DOM, in reading order along the flow. Steps and connector letters first
-        // (by flow position, then lane, then across), then arrow labels, notes, lane titles. Notes are always in the DOM
-        // but display:none until shown or peeked; then the item's el is its first linked step.
+        // (by flow position, then lane, then across), then arrow labels, step specs, lane titles.
         searchItems() {
           const items = [];
           const add = (id, el, text) => { text = (text || '').trim(); if (el && text) items.push({ id, text, el }); };
@@ -4942,32 +5320,28 @@
           const laneAt = {};
           chartData.lanes.forEach((l, i) => { laneAt[l.id] = i; });
           const order = {};
-          [...chartData.nodes].sort((a, b) => ((a.x || 0) - (b.x || 0)) || ((laneAt[a.laneId] || 0) - (laneAt[b.laneId] || 0)) || ((a.y || 0) - (b.y || 0)))
-            .forEach((n, i) => { order[n.id] = i; });
+          const sortedNodes = [...chartData.nodes].sort((a, b) => ((a.x || 0) - (b.x || 0)) || ((laneAt[a.laneId] || 0) - (laneAt[b.laneId] || 0)) || ((a.y || 0) - (b.y || 0)));
+          sortedNodes.forEach((n, i) => { order[n.id] = i; });
           [...document.querySelectorAll('.flow-node')]
             .sort((a, b) => (order[a.dataset.nodeId] ?? 1e9) - (order[b.dataset.nodeId] ?? 1e9))
             .forEach(el => add('node:' + el.dataset.nodeId, el, el.querySelector('.node-label')?.textContent));
           const pos = (el) => parseFloat(tb ? el.style.top : el.style.left) || 0;
           [...document.querySelectorAll('.edge-label.has-label')].sort((a, b) => pos(a) - pos(b))
             .forEach(el => add('edge:' + el.dataset.edgeId, el, el.querySelector('.edge-label-text')?.textContent));
-          const noteAt = (c) => Math.min(1e9, ...((noteById(c.dataset.noteId) || {}).nodes || []).map(id => order[id] ?? 1e9));
-          [...(notesLayer ? notesLayer.children : [])].sort((a, b) => noteAt(a) - noteAt(b))
-            .forEach(el => {
-              // a hidden card has no box: ring and centre its first linked step instead
-              const shown = getComputedStyle(el).display !== 'none';
-              const first = ((noteById(el.dataset.noteId) || {}).nodes || [])[0];
-              add('note:' + el.dataset.noteId, shown ? el : nodeElOf(first), el.querySelector('.note-text')?.textContent);
-            });
+          sortedNodes.forEach(n => {
+            if (!isConnector(n)) {
+              const md = specTextOf(n.id);
+              if (md) add('spec:' + n.id, nodeElOf(n.id), md);
+            }
+          });
           document.querySelectorAll('.swimlane').forEach(el => add('lane:' + el.dataset.laneId, el.querySelector('.lane-pill'), el.querySelector('.lane-title')?.textContent));
           return items;
         },
         onViewChange() { if (!tabGlide) ui.closeConfirm(); pinLaneHeaders(); ui.repositionBars(); },
-        // Notes on show may sit in the margin outside the lanes: Fit and screenshots take them in (peeked ones
-        // are transient and do not count)
         contentOverflow() {
-          // Notes and edge labels/arrows that reach past the container (e.g. a loop-back's label on the outer
+          // Edge labels/arrows that reach past the container (e.g. a loop-back's label on the outer
           // corridor at the first lane's edge) stay OUTER_CLEAR inside the frame Fit and screenshots use.
-          const W = swimlanesContainer.offsetWidth, H = swimlanesContainer.offsetHeight, PAD = 12;
+          const W = swimlanesContainer.offsetWidth, H = swimlanesContainer.offsetHeight;
           const o = { left: 0, top: 0, right: 0, bottom: 0 };
           const take = (el, pad) => {
             const b = containerBox(el);
@@ -4977,16 +5351,14 @@
             o.right = Math.max(o.right, b.x + b.w + pad - W);
             o.bottom = Math.max(o.bottom, b.y + b.h + pad - H);
           };
-          if (notesLayer) [...notesLayer.children].forEach(c => { if (c.classList.contains('show')) take(c, PAD); });   // on show: all, or a free note
           edgeLabelsGroup.querySelectorAll('.edge-label.has-label').forEach(l => take(l, OUTER_CLEAR));
           return o;
         },
         hasSelection() {
-          return !!(selectedNodeIds.size || selectedEdgeId || selectedNoteId || (selectedLaneId && chartData.lanes.length > 1));
+          return !!(selectedNodeIds.size || selectedEdgeId || (selectedLaneId && chartData.lanes.length > 1));
         },
         deleteSelection(anchorEl) {
-          if (selectedNoteId) removeNote(selectedNoteId);
-          else if (selectedNodeIds.size > 1) deleteNodes([...selectedNodeIds]);
+          if (selectedNodeIds.size > 1) deleteNodes([...selectedNodeIds]);
           else if (selectedNodeId) deleteNode(selectedNodeId);
           else if (selectedEdgeId) deleteEdge(selectedEdgeId);
           else if (selectedLaneId) confirmDeleteLane(selectedLaneId, anchorEl);

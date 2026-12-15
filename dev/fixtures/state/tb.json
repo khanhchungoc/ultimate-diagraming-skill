@@ -1,0 +1,56 @@
+{
+  "diagramType": "state",
+  "schemaVersion": 1,
+  "title": "Support Ticket Escalation (TB)",
+  "direction": "TB",
+  "showDetails": true,
+  "showNotes": false,
+  "colorKey": {
+    "1": "Intake",
+    "2": "Investigation",
+    "6": "Escalated",
+    "3": "Resolved"
+  },
+  "states": [
+    { "id": "start", "kind": "start" },
+    {
+      "id": "new_ticket",
+      "kind": "state",
+      "name": "New Ticket",
+      "color": "1",
+      "descriptions": ["entry / assign SLA timer", "do / auto-categorize"]
+    },
+    {
+      "id": "triage",
+      "kind": "state",
+      "name": "In Triage",
+      "color": "2",
+      "descriptions": ["entry / notify on-call"]
+    },
+    {
+      "id": "escalated",
+      "kind": "state",
+      "name": "Escalated to Tier 2",
+      "color": "6",
+      "descriptions": ["entry / page engineering", "exit / log root cause"]
+    },
+    {
+      "id": "resolved",
+      "kind": "state",
+      "name": "Resolved",
+      "color": "3",
+      "descriptions": ["entry / send CSAT survey"]
+    },
+    { "id": "end", "kind": "end" }
+  ],
+  "transitions": [
+    { "id": "t1", "from": "start", "to": "new_ticket" },
+    { "id": "t2", "from": "new_ticket", "to": "triage", "label": "acknowledge" },
+    { "id": "t3", "from": "triage", "to": "escalated", "label": "[severity >= P2]" },
+    { "id": "t4", "from": "triage", "to": "resolved", "label": "[fix verified]" },
+    { "id": "t5", "from": "escalated", "to": "resolved", "label": "patch deployed" },
+    { "id": "t6", "from": "resolved", "to": "triage", "label": "customer reopen" },
+    { "id": "t7", "from": "resolved", "to": "end" }
+  ],
+  "notes": []
+}

@@ -35,7 +35,7 @@ Decide once, before writing anything:
 
 1. Call `Artifact` with `action: "read"` on `url` **without** `path`. This reads the tiny `index.html` and satisfies the overwrite gate. Reading single files by `path` or listing files (`Artifact` with `action: "list"` and `scope: "files"`) does **not** satisfy the overwrite gate.
 2. Call `Artifact` with `action: "read"` on `url` with `path: "diagram.json"` right before editing so you have the user's latest saved data and its `layout` map.
-   The read of step 1 returns the page inline and saves no file. Write that page text to `<scratch>/<title-slug>/index.html` and keep `diagram.json` in the same folder: `--layout` reads a stored theme (`<script id="diagram-theme">`) from the `index.html` next to `diagram.json`, and without it the rebuilt page silently loses the theme.
+   Write the page text from step 1 to `<scratch>/<title-slug>/index.html` next to `diagram.json` so `--layout` preserves any stored theme (`<script id="diagram-theme">`).
 3. Extract the Mermaid and edit it (text, label, colour, attribute or structural edits alike; never edit `diagram.json` by hand):
    ```shell
    python "<skill-dir>/scripts/layout_engine.py" --extract <scratch>/<title-slug>/diagram.json -o <scratch>/edit.mmd
@@ -51,7 +51,7 @@ Decide once, before writing anything:
 
 When only the tool changed and you want to update the same artifact `url`:
 
-1. Call `Artifact` with `action: "read"` on `url` **without** `path` (satisfies the overwrite gate) and `Artifact` with `action: "read"` on `url` with `path: "diagram.json"`. Write the page text from the first read to `index.html` in the same folder as `diagram.json`: that is where `--layout` finds a stored theme (`<script id="diagram-theme">`); without it the rebuilt page loses the theme.
+1. Call `Artifact` with `action: "read"` on `url` **without** `path` (satisfies the overwrite gate) and `Artifact` with `action: "read"` on `url` with `path: "diagram.json"`. Save both files into the same scratch folder as in *Update in place* step 2 so `--layout` preserves any stored theme.
 2. Run:
    ```shell
    python "<skill-dir>/scripts/layout_engine.py" --layout <diagram.json> --keep-layout --target artifact -o <scratch>/<title-slug>
@@ -61,7 +61,7 @@ When only the tool changed and you want to update the same artifact `url`:
 
 ## Legacy single-file artifacts
 
-Old single-file artifacts keep all CSS, JS, and `<script id="diagram-data">` in one ~350 KB HTML page with no separate `diagram.json`. The `Artifact` overwrite gate requires reading every line of that saved file (~150k tokens, which usually overflows context) unless this conversation created it with no in-browser Save since.
+Old single-file artifacts bundle all CSS, JS, and `<script id="diagram-data">` into one HTML file, so reading the whole file to satisfy the overwrite gate usually overflows context unless this conversation created it with no in-browser Save since.
 
 Do not read a whole single-file page by default. Instead:
 

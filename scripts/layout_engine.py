@@ -30,6 +30,7 @@ from typing import Any, Dict, List, Optional, Set, Tuple
 from audit_c4 import C4Audit
 from audit_erd import ErdAudit
 from audit_gantt import GanttAudit
+from audit_state import StateAudit
 from audit_sequence import SequenceAudit
 from audit_usecase import UsecaseAudit
 from disk_format import (DISK_CODECS, SUPPORTED_TYPES, authoring_json, color_kind, format_json, free_notes, from_disk,  # noqa: F401 (DISK_CODECS: registry)
@@ -48,7 +49,7 @@ from version_check import REPO as GITHUB_REPO, start_async_check as start_versio
 REPO_URL = f"https://github.com/{GITHUB_REPO}"
 
 
-DEFAULT_COL_WIDTH = 200
+DEFAULT_COL_WIDTH = 220
 START_X = 56
 
 # Complexity budget (a diagram beyond these is too dense to read at Fit zoom on a 1920px screen)
@@ -57,10 +58,10 @@ SCHEMA_VERSION = 1
 ERD_SCHEMA_VERSION = 3  # ERD layout v3 (disk_format.ERD_SCHEMA_VERSION)
 
 # Zero budget limits: diagrams can be as large as the user requires.
-DEFAULT_NODE_WIDTH = 144
-DEFAULT_NODE_HEIGHT = 64
-DECISION_NODE_HEIGHT = 96
-LANE_MIN_HEIGHT = 192
+DEFAULT_NODE_WIDTH = 164
+DEFAULT_NODE_HEIGHT = 74
+DECISION_NODE_HEIGHT = 104
+LANE_MIN_HEIGHT = 204
 LANE_BOTTOM_PADDING = 36
 
 # Direction choice for a flowchart whose JSON leaves "direction" out (choose_flowchart_direction). The screen the page
@@ -94,8 +95,8 @@ class FlowchartAudit:
         # Node x/y are in flow terms (x along the flow, y across the lane) in both directions; a top-to-bottom
         # diagram ("direction": "TB") has its own sizes in those terms (engine.js LE_PROFILES.TB)
         if data.get("direction") == "TB":
-            self.node_w, self.base_h, self.dec_h = 96, 144, 144
-            self.lane_min, self.bottom_pad, self.col_w = 240, 32, 136
+            self.node_w, self.base_h, self.dec_h = 104, 164, 164
+            self.lane_min, self.bottom_pad, self.col_w = 260, 32, 148
         else:
             self.node_w, self.base_h, self.dec_h = DEFAULT_NODE_WIDTH, DEFAULT_NODE_HEIGHT, DECISION_NODE_HEIGHT
             self.lane_min, self.bottom_pad, self.col_w = LANE_MIN_HEIGHT, LANE_BOTTOM_PADDING, DEFAULT_COL_WIDTH
@@ -335,7 +336,7 @@ class FlowchartAudit:
         max_x = max((float(n.get("x", 0)) for n in self.nodes), default=float(START_X))
         column_count = int(round((max_x - START_X) / self.col_w)) + 1
         budget_warnings: List[str] = (self._node_type_warnings() + self._connector_warnings() + self._lane_icon_warnings() + self._lane_color_warnings()
-                                      + self._outcome_label_warnings() + self._note_warnings()
+                                      + self._outcome_label_warnings() + self._spec_warnings()
                                       + self._long_arrow_warnings(long_arrows))
 
         return {
@@ -464,34 +465,36 @@ class FlowchartAudit:
             stray = stray[:limit] + [f"... and {len(stray) - limit} more edges labelled Yes/No that do not leave a decision."]
         return stray
 
-    NOTE_BUDGET = 140  # chars: about five lines of the 200px note card; keep in sync with references/types/flowchart.md
-
-    def _note_warnings(self) -> List[str]:
-        """Notes ("notes": [{id, text, nodes}]) add what labels cannot say. One linked to no existing step is never
-        drawn (unless it is free: no links and a "pos"); one that repeats its step's label adds nothing; one past the budget turns into a tall card that
-        covers the gaps the other notes are fitted into."""
-        warnings = []
-        notes = self.data.get("notes") or []
-        if not isinstance(notes, list):
-            return ["\"notes\" must be a list of {\"id\", \"text\", \"nodes\"} objects."]
-        for note in notes:
-            text = str(note.get("text", "")).strip() if isinstance(note, dict) else ""
-            nid = note.get("id", "?") if isinstance(note, dict) else "?"
-            if not text:
-                warnings.append(f"Note '{nid}' has no \"text\"; remove it.")
+    def _spec_warnings(self) -> List[str]:
+        """Validate `specs` on the root flow and any subprocess children: keys (other than '_overview') must match a
+        node ID in that flow, and values must be strings."""
+        warnings: List[str] = []
+        flows: List[Tuple[str, Dict[str, Any], Set[str]]] = [
+            ("", self.data, set(self.node_map.keys())),
+        ]
+        kids = self.data.get("children") or {}
+        if isinstance(kids, dict):
+            for slug in sub.child_order(self.data):
+                child = kids.get(slug)
+                if isinstance(child, dict):
+                    child_name = child.get("name") or slug
+                    child_ids = {
+                        n["id"] for n in (child.get("nodes") or [])
+                        if isinstance(n, dict) and "id" in n
+                    }
+                    flows.append((f"{child_name}: ", child, child_ids))
+        for prefix, flow, valid_ids in flows:
+            if "specs" not in flow or flow["specs"] is None:
                 continue
-            ids = note.get("nodes") or []
-            unknown = [i for i in ids if i not in self.node_map]
-            free = not ids and isinstance(note.get("pos"), dict)  # a free note: no links, an absolute "pos"
-            if (not ids and not free) or unknown:
-                what = "no step and has no \"pos\"" if not ids else "unknown node ids " + ", ".join(map(str, unknown))
-                warnings.append(f"Note '{nid}' links to {what}; \"nodes\" lists the ids of the steps it explains "
-                                f"(an empty list needs a \"pos\": a free note).")
-            if len(text) > self.NOTE_BUDGET:
-                warnings.append(f"Note '{nid}' is {len(text)} chars (budget {self.NOTE_BUDGET}). Keep the facts a reader needs; cut the rest.")
-            labels = [str(self.node_map[i].get("label", "")).strip() for i in ids if i in self.node_map]
-            if any(l and text.rstrip("?.!").lower() == l.rstrip("?.!").lower() for l in labels):
-                warnings.append(f"Note '{nid}' repeats its step's label. Remove the note, or say what the label cannot.")
+            specs = flow["specs"]
+            if not isinstance(specs, dict):
+                warnings.append(f'{prefix}"specs" must be an object mapping step IDs (or "_overview") to Markdown strings.')
+                continue
+            for key, val in specs.items():
+                if key != "_overview" and key not in valid_ids:
+                    warnings.append(f"{prefix}Spec key '{key}' does not match any step ID in this flow.")
+                if not isinstance(val, str):
+                    warnings.append(f"{prefix}Spec for '{key}' must be a string, got {type(val).__name__}.")
         return warnings
 
     def _long_arrows(self, polylines: Dict[str, List[Tuple[float, float]]]) -> List[Tuple[Dict[str, Any], float, int]]:
@@ -1278,9 +1281,19 @@ def _load_input(path: Path, force_from_disk: bool = False) -> Tuple[Dict[str, An
     sibling_index = path.with_name("index.html")
     html_text = sibling_index.read_text(encoding="utf-8") if path.name == "diagram.json" and sibling_index.is_file() else None
     kind = raw.get("diagramType") or DEFAULT_TYPE
-    is_disk = force_from_disk or "_readme" in raw or ("layout" in raw and kind != "sequence") or (kind == "erd" and "groups" in raw)
+    is_disk = (
+        force_from_disk
+        or "_readme" in raw
+        or ("layout" in raw and kind != "sequence")
+        or (kind == "erd" and "groups" in raw)
+        or (kind == "flowchart" and (
+            "notes" in raw
+            or "showNotes" in raw
+            or any(isinstance(c, dict) and ("notes" in c or "showNotes" in c) for c in (raw.get("children") or {}).values())
+        ))
+    )
     data = from_disk(kind, raw) if is_disk else raw
-    needs_engine = "_readme" in raw or ("layout" in raw and kind in ("erd", "usecase", "c4"))
+    needs_engine = "_readme" in raw or ("layout" in raw and kind in ("erd", "usecase", "c4", "state"))
     return data, html_text, False, needs_engine
 
 
@@ -1306,8 +1319,10 @@ def mermaid_kind(text: str) -> str:
         return "c4"
     if header == "gantt":
         return "gantt"
+    if header in ("stateDiagram-v2", "stateDiagram"):
+        return "state"
     sys.exit(f"[ERROR] Not a Mermaid diagram this tool reads: the first line is {header!r}. "
-             "Supported: flowchart / graph (use case: add `%% @type usecase`), sequenceDiagram, erDiagram, C4Context / C4Container / C4Component, gantt.")
+             "Supported: flowchart / graph (use case: add `%% @type usecase`), sequenceDiagram, erDiagram, C4Context / C4Container / C4Component, gantt, stateDiagram-v2.")
 
 
 def theme_palette(tokens: Dict[str, Any]) -> List[str]:
@@ -1319,7 +1334,7 @@ def item_ids(kind: str, data: Dict[str, Any]) -> Set[Tuple[str, Any]]:
     """The ids --keep-from compares: lanes and steps, subjects / actors / use cases, tables, participants. A sequence's
     messages have positional ids in Mermaid, so only their count counts."""
     keys = {"flowchart": ("lanes", "nodes"), "usecase": ("subjects", "actors", "useCases"), "erd": ("entities",),
-            "sequence": ("participants",), "c4": ("groups", "elements"), "gantt": ("items", "markers")}[kind]
+            "sequence": ("participants",), "c4": ("groups", "elements"), "gantt": ("items", "markers"), "state": ("states",)}[kind]
     ids = {(k, it["id"]) for k in keys for it in data.get(k) or []}
     ids |= {("nodes", n["id"]) for c in (data.get("children") or {}).values() for n in c.get("nodes") or []}
     if kind == "sequence":
@@ -1398,7 +1413,7 @@ def resolve_theme(theme_arg: Optional[str], page_html: Optional[str] = None) -> 
     return tokens, theme, note
 
 
-AUDITS = {"flowchart": FlowchartAudit, "sequence": SequenceAudit, "erd": ErdAudit, "usecase": UsecaseAudit, "c4": C4Audit, "gantt": GanttAudit}
+AUDITS = {"flowchart": FlowchartAudit, "sequence": SequenceAudit, "erd": ErdAudit, "usecase": UsecaseAudit, "c4": C4Audit, "gantt": GanttAudit, "state": StateAudit}
 
 
 # Where local icon packs (icons/<pack>.json) are looked for: set by main() (--icons, else next to the input, else ./icons), plus bundled logos
@@ -1850,6 +1865,11 @@ def layout_children(data: Dict[str, Any], report: Dict[str, Any], keep: bool, ti
     for slug in sub.child_order(data):
         name = data["children"][slug].get("name") or slug
         flat = sub.flat_tab(data, slug)
+        child_specs = data["children"][slug].get("specs")
+        if child_specs is not None:
+            flat["specs"] = copy.deepcopy(child_specs)
+        else:
+            flat.pop("specs", None)
         if not keep:
             flat, note = order_flowchart_lanes(flat, timeout, browser, tokens)
             if note:
@@ -2050,6 +2070,45 @@ def apply_erd_defaults(data: Dict[str, Any]) -> Tuple[Dict[str, Any], List[str]]
 LAYOUT_NOTE = "report it; do not change the JSON for it"
 
 
+def format_flowchart_specs_mermaid(data: Dict[str, Any]) -> str:
+    """Format flowchart `specs` (and child specs) as trailing `%% @spec <key>` comment blocks."""
+    blocks: List[str] = []
+    sources: List[Tuple[Optional[str], Dict[str, Any]]] = [(None, data)]
+    for slug in sub.child_order(data):
+        child = (data.get("children") or {}).get(slug)
+        if isinstance(child, dict):
+            sources.append((slug, child))
+    for slug, flow in sources:
+        specs = flow.get("specs")
+        if not isinstance(specs, dict):
+            continue
+        for key, md in specs.items():
+            if not isinstance(md, str) or not md.strip():
+                continue
+            spec_key = f"sub_{slug}" if (slug is not None and key == "_overview") else key
+            lines = [f"%% @spec {spec_key}"]
+            for ln in md.strip().splitlines():
+                lines.append(f"%% {ln}" if ln.strip() else "%%")
+            blocks.append("\n".join(lines))
+    return "\n\n".join(blocks)
+
+
+def _flatten_flowchart_specs(data: Dict[str, Any]) -> Dict[str, str]:
+    """Collect specs from root and children for surviving nodes after sub.flatten(data)."""
+    merged: Dict[str, str] = {}
+    if isinstance(data.get("specs"), dict):
+        for k, v in data["specs"].items():
+            if isinstance(v, str) and v.strip():
+                merged[k] = v.strip()
+    for slug in sub.child_order(data):
+        cs = ((data.get("children") or {}).get(slug) or {}).get("specs")
+        if isinstance(cs, dict):
+            for k, v in cs.items():
+                if k != "_overview" and k not in merged and isinstance(v, str) and v.strip():
+                    merged[k] = v.strip()
+    return merged
+
+
 def main():
     _ensure_utf8_output()
     parser = argparse.ArgumentParser(description="Multi-Swimlane Flowchart Layout & Verification Engine")
@@ -2121,9 +2180,22 @@ def main():
             if args.sub:
                 if args.sub not in data["children"]:
                     sys.exit(f"[ERROR] No subprocess flow {args.sub!r}. This file has: {', '.join(sub.child_order(data))}.")
+                child_specs = data["children"][args.sub].get("specs")
                 data = sub.flat_tab(data, args.sub)
+                if child_specs:
+                    data["specs"] = child_specs
+                else:
+                    data.pop("specs", None)
             elif args.flat:
+                flat_specs = _flatten_flowchart_specs(data)
                 data = sub.flatten(data)
+                keep_ids = {n["id"] for n in data.get("nodes") or [] if isinstance(n, dict) and "id" in n}
+                filtered_specs = {k: v for k, v in flat_specs.items() if k == "_overview" or k in keep_ids}
+                if filtered_specs:
+                    data["specs"] = filtered_specs
+                    data = authoring_json(kind, data)
+                else:
+                    data.pop("specs", None)
         ext_html_text = ext_p.read_text(encoding="utf-8") if ext_p.is_file() and ext_p.suffix.lower() in (".html", ".htm") else None
         if args.json:
             text, what = format_json(data), "Extracted data"
@@ -2146,6 +2218,10 @@ def main():
                 text = re.sub(r"(?m)^flowchart", "\n".join(head) + "\nflowchart", text, count=1)
             if free:
                 text += "\n%% Notes (free: they explain nothing in particular)\n" + "\n".join(free)
+            if kind == "flowchart" and not re.search(r"^\s*%%\s*@spec\b", text, re.M):
+                spec_blocks = format_flowchart_specs_mermaid(data)
+                if spec_blocks:
+                    text += "\n\n" + spec_blocks
         if ext_html_text is not None:
             handle_extract_html(ext_p, ext_html_text, no_helper=args.no_save_helper)
         update_note = version_check.result() if version_check else None
@@ -2173,7 +2249,7 @@ def main():
             print(note)
 
         data = normalize_diagram_type(data)
-        if (is_html or needs_engine) and data["diagramType"] in ("sequence", "erd", "usecase", "c4"):
+        if (is_html or needs_engine) and data["diagramType"] in ("sequence", "erd", "usecase", "c4", "state"):
             # A sequence page saves no positions and an ER or use case page no routes: run the engine, as the page does on load
             try:
                 data = run_layout(data["diagramType"], data, timeout=args.timeout, browser=args.browser, tokens=tokens)

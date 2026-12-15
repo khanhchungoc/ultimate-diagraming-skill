@@ -39,13 +39,15 @@ test('detects usecase via %% @type usecase', () => {
   assert.equal(mmdDetectType('```mermaid\n' + uc + '\n```').kind, 'usecase');
 });
 
-test('detects sequence, erd, c4, and gantt', () => {
+test('detects sequence, erd, c4, gantt, and state', () => {
   assert.equal(mmdDetectType('sequenceDiagram\n  A->>B: ping').kind, 'sequence');
   assert.equal(mmdDetectType('erDiagram\n  USER ||--o{ ORDER : places').kind, 'erd');
   assert.equal(mmdDetectType('C4Context\n  Person(u, "User")').kind, 'c4');
   assert.equal(mmdDetectType('C4Container\n  Container(a, "API", "Node")').kind, 'c4');
   assert.equal(mmdDetectType('C4Component\n  Component(c, "Auth", "TS")').kind, 'c4');
   assert.equal(mmdDetectType('gantt\n  title Roadmap\n  section Q1\n  Kickoff :2026-01-01, 5d').kind, 'gantt');
+  assert.equal(mmdDetectType('stateDiagram-v2\n  [*] --> Idle').kind, 'state');
+  assert.equal(mmdDetectType('stateDiagram\n  [*] --> Idle').kind, 'state');
 });
 
 test('skips YAML front-matter and leading %% comments', () => {
@@ -65,7 +67,6 @@ test('unwraps fenced block in result.text', () => {
 test('flags strict unsupported Mermaid headers', () => {
   for (const [sample, expected] of [
     ['classDiagram\n  class Animal', 'classDiagram'],
-    ['stateDiagram-v2\n  [*] --> Idle', 'stateDiagram-v2'],
     ['C4Dynamic\n  Rel(a, b, "calls")', 'C4Dynamic'],
     ['C4Deployment\n  Deployment_Node(n, "AWS")', 'C4Deployment'],
     ['gitGraph\n  commit', 'gitGraph'],

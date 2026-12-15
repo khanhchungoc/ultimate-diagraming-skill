@@ -1,2 +1,8 @@
   <!-- The flow tabs: shown only when the diagram has subprocess flows (renderTabs in flowchart.js). A connecting arrow shows no banner, so the canvas never shifts -->
   <div id="flow-tabs" class="flow-tabs" role="tablist" aria-label="Flows" data-overlay-top hidden></div>
+
+  <!-- Spec Mode sidebar: step and flow Markdown specification -->
+  <aside id="spec-sidebar" class="spec-sidebar" data-spec-view="all" data-export-skip hidden role="complementary" aria-label="Flowchart specification">
+    <div id="spec-splitter" class="spec-splitter" role="separator" aria-orientation="vertical" aria-label="Resize specification sidebar" tabindex="0" aria-valuemin="340" aria-valuemax="560" aria-valuenow="400"></div>
+    <div id="spec-body" class="spec-body" data-spec-view="all"></div>
+  </aside>
