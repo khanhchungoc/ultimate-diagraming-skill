@@ -52,7 +52,7 @@ try {
       await sleep(100);
     }
   }, '.html'))[0]?.[1] || '';
-  const exportMenu = (sel) => async () => { await t.clickOn('#btn-more'); await t.clickOn(sel); };
+  const exportMenu = (sel) => async () => { await t.clickOn('#btn-more'); await t.clickOn(`#more-menu ${sel}`); };
 
   // 1. The tab row
   await t.open(page);
