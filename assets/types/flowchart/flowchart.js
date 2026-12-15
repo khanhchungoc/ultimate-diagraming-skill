@@ -3690,15 +3690,22 @@
         pop.className = 'spec-link-pop';
         pop.setAttribute('role', 'dialog');
         pop.setAttribute('aria-label', 'Link spec to steps');
-        const heading = document.createElement('div');
-        heading.className = 'spec-link-pop-title';
-        heading.textContent = 'Link to steps';
+        const searchInput = document.createElement('input');
+        searchInput.type = 'search';
+        searchInput.className = 'spec-link-search';
+        searchInput.placeholder = 'Search steps...';
+        searchInput.setAttribute('aria-label', 'Search steps to link');
+        searchInput.autocomplete = 'off';
         const list = document.createElement('div');
         list.className = 'spec-link-pop-list';
 
         const steps = orderedFlowNodes();
+        const laneNames = new Map((chartData.lanes || []).map(l => [l.id, l.name || '']));
+        const showLaneHint = chartData.swimlanes !== false && (chartData.lanes || []).length >= 2;
         const linkedSet = new Set(specNodesOf(curKey, m[curKey]));
-        steps.forEach(n => {
+        const fold = (v) => String(v || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+
+        const rows = steps.map(n => {
           const row = document.createElement('label');
           row.className = 'spec-link-opt';
           const cb = document.createElement('input');
@@ -3715,7 +3722,67 @@
           lbl.className = 'spec-link-opt-label';
           lbl.textContent = n.label || 'Untitled step';
           row.append(cb, lbl);
+          const laneName = showLaneHint ? (laneNames.get(n.laneId) || '') : '';
+          if (laneName) {
+            const ln = document.createElement('span');
+            ln.className = 'spec-link-opt-lane';
+            ln.textContent = laneName;
+            row.appendChild(ln);
+          }
           list.appendChild(row);
+          return { row, cb, haystack: fold(`${n.label || ''} ${laneName}`) };
+        });
+
+        const emptyMsg = document.createElement('div');
+        emptyMsg.className = 'spec-link-empty';
+        emptyMsg.textContent = 'No matching steps';
+        emptyMsg.hidden = true;
+        list.appendChild(emptyMsg);
+
+        let kbIdx = -1;
+        const visibleRows = () => rows.filter(r => !r.row.hidden);
+        const setKbIdx = (nextIdx) => {
+          const vis = visibleRows();
+          rows.forEach(r => r.row.classList.remove('is-kb-active'));
+          if (!vis.length || nextIdx < 0) { kbIdx = -1; return; }
+          kbIdx = ((nextIdx % vis.length) + vis.length) % vis.length;
+          vis[kbIdx].row.classList.add('is-kb-active');
+          vis[kbIdx].row.scrollIntoView({ block: 'nearest' });
+        };
+        const applyFilter = () => {
+          const q = fold(searchInput.value.trim());
+          let shown = 0;
+          rows.forEach(r => {
+            const match = !q || r.haystack.includes(q);
+            r.row.hidden = !match;
+            if (match) shown++;
+          });
+          emptyMsg.hidden = shown > 0;
+          setKbIdx(q && shown > 0 ? 0 : -1);
+        };
+        searchInput.addEventListener('input', applyFilter);
+        searchInput.addEventListener('keydown', (e) => {
+          if (e.key === 'ArrowDown') {
+            e.preventDefault();
+            setKbIdx(kbIdx < 0 ? 0 : kbIdx + 1);
+          } else if (e.key === 'ArrowUp') {
+            e.preventDefault();
+            const vis = visibleRows();
+            setKbIdx(kbIdx < 0 ? vis.length - 1 : kbIdx - 1);
+          } else if (e.key === 'Enter') {
+            const vis = visibleRows();
+            const pick = vis[kbIdx >= 0 ? kbIdx : 0];
+            if (pick) {
+              e.preventDefault();
+              pick.cb.click();
+            }
+          } else if (e.key === 'Escape' && searchInput.value) {
+            e.preventDefault();
+            e.stopImmediatePropagation();
+            e.stopPropagation();
+            searchInput.value = '';
+            applyFilter();
+          }
         });
 
         const sep = document.createElement('div');
@@ -3726,17 +3793,18 @@
         delBtn.textContent = 'Delete spec';
         delBtn.addEventListener('click', () => deleteSpecKey(curKey));
 
-        pop.append(heading, list, sep, delBtn);
+        pop.append(searchInput, list, sep, delBtn);
         document.body.appendChild(pop);
 
         const r = anchorBtn.getBoundingClientRect();
-        const pw = pop.offsetWidth || 230;
-        const ph = pop.offsetHeight || 220;
+        const pw = pop.offsetWidth || 240;
+        const ph = pop.offsetHeight || 240;
         const left = Math.max(12, Math.min(window.innerWidth - pw - 12, r.right - pw));
         const top = (r.bottom + 6 + ph <= window.innerHeight - 12) ? (r.bottom + 6) : Math.max(12, r.top - ph - 6);
         pop.style.left = `${Math.round(left)}px`;
         pop.style.top = `${Math.round(top)}px`;
         anchorBtn.setAttribute('aria-expanded', 'true');
+        setTimeout(() => searchInput.focus(), 0);
 
         const onDocDown = (e) => {
           if (pop.contains(e.target) || anchorBtn.contains(e.target)) return;
@@ -3744,6 +3812,7 @@
         };
         const onKey = (e) => {
           if (e.key === 'Escape') {
+            if (e.target === searchInput && searchInput.value) return;
             e.preventDefault();
             e.stopImmediatePropagation();
             e.stopPropagation();

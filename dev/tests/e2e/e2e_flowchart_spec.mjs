@@ -241,7 +241,17 @@ try {
   t.check('Diagram overview renders as a non-collapsible parent header', ovNotCollapsible);
   await t.clickOn(`.spec-card[data-spec-key="${tableStep}"] .spec-link-btn`);
   await sleep(100);
-  const secondStep = await t.ev(`document.querySelector('.flow-node:not([data-node-id="${tableStep}"]):not(.type-connector)')?.dataset.nodeId || ''`);
+  const secondInfo = await t.ev(`(() => {
+    const n = document.querySelector('.flow-node:not([data-node-id="${tableStep}"]):not(.type-connector)');
+    return { id: n?.dataset.nodeId || '', label: (n?.querySelector('.node-label')?.textContent || '').trim() };
+  })()`);
+  const secondStep = secondInfo.id;
+  await t.type(secondInfo.label.slice(0, 6));
+  await sleep(80);
+  const filteredVisible = await t.ev(`[...document.querySelectorAll('.spec-link-pop .spec-link-opt')].filter(el => !el.hidden).length`);
+  t.check('typeahead search in link popover filters matching steps live',
+    filteredVisible >= 1 && filteredVisible < await t.ev(`document.querySelectorAll('.spec-link-pop .spec-link-opt').length`),
+    `visible=${filteredVisible}`);
   await t.clickOn(`.spec-link-pop input[data-link-node-id="${secondStep}"]`);
   await sleep(120);
   await t.press('Escape');
