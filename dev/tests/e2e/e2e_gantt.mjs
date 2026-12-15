@@ -772,7 +772,7 @@ try {
   await cdp.section('theme-and-present', async () => {
     await cdp.open(pagePath, baseQuery);
 
-    await cdp.clickOn('#btn-theme');
+    await cdp.clickOn('#btn-more'); await cdp.clickOn('#more-menu [data-more="theme"]');
     await cdp.settle();
     const theme = await cdp.ev(`document.documentElement.getAttribute('data-theme')`);
     cdp.check('theme: toggling #btn-theme switches [data-theme="dark"]', theme === 'dark', `got=${theme}`);
