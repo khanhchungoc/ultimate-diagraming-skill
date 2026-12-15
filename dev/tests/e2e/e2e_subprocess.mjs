@@ -52,7 +52,7 @@ try {
       await sleep(100);
     }
   }, '.html'))[0]?.[1] || '';
-  const exportMenu = (sel) => async () => { await t.clickOn('#btn-export'); await t.clickOn(sel); };
+  const exportMenu = (sel) => async () => { await t.clickOn('#btn-more'); await t.clickOn(`#more-menu ${sel}`); };
 
   // 1. The tab row
   await t.open(page);
@@ -202,7 +202,7 @@ try {
   // 12. Copy as Mermaid: one text with the sub_ blocks; a lane repeated in a block has its own id there (stock Mermaid merges repeats)
   await t.ev(`window.__copied = null; Object.defineProperty(navigator, 'clipboard', { value: { writeText: (s) => { window.__copied = s; return Promise.resolve(); } }, configurable: true })`);
   await t.ev(`document.querySelector('[data-copy="mermaid"]').hidden = false`);
-  await t.clickOn('#btn-export');
+  await t.clickOn('#btn-more');
   await t.clickOn('[data-copy="mermaid"]');
   await sleep(300);
   const mmd = await t.ev(`window.__copied`);

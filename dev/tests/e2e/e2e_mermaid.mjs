@@ -64,7 +64,7 @@ try {
     return t.ev(`window.__clip[0]`);
   };
   const openImport = async () => {
-    await t.clickOn('#btn-import-mermaid');
+    await t.clickOn('#btn-more'); await t.clickOn('#more-menu [data-more="import"]');
     await sleep(100);
   };
   // Opens the bubble, types the text into its box and presses Import; returns the error text ('' when none)

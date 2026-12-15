@@ -177,8 +177,8 @@ try {
     await t.clickOn('#btn-auto-tidy');
     await t.settle();
     for (const sel of ['[data-export="svg"]', '[data-export="png"]', '[data-copy="svg"]']) {
-      await t.clickOn('#btn-export');
-      await t.clickOn(sel);
+      await t.clickOn('#btn-more');
+      await t.clickOn(`#more-menu ${sel}`);
       await sleep(250);
     }
     t.check(`${id}: Fit, Tidy and every export work on the starter page (no errors, still not unsaved)`,
@@ -196,8 +196,8 @@ try {
 
     // Export > Copy > Mermaid
     await t.ev('window.__clip = []');
-    await t.clickOn('#btn-export');
-    await t.clickOn('[data-copy="mermaid"]');
+    await t.clickOn('#btn-more');
+    await t.clickOn('#more-menu [data-copy="mermaid"]');
     await t.waitFor('window.__clip.length > 0', { timeout: 2000 });
     const clip = await t.ev('window.__clip.at(-1) || ""');
     const first = headLine(clip);
@@ -330,7 +330,7 @@ try {
 
   // 3. Cross-type paste to Gantt from ERD via header "Paste Mermaid" box -> auto-detects Gantt and switches
   const ganttSample = 'gantt\n  title Launch Plan\n  section Phase 1\n  Design spec :2026-06-01, 5d\n  Build prototype :2026-06-06, 7d';
-  await t.clickOn('#btn-import-mermaid');
+  await t.clickOn('#btn-more'); await t.clickOn('#more-menu [data-more="import"]');
   await t.waitFor('!!document.querySelector(".confirm-field")', { timeout: 2000 });
   await t.ev(`document.querySelector('.confirm-field').value = ${JSON.stringify(ganttSample)}`);
   await t.clickOn('.confirm-ok');

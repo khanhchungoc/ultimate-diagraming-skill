@@ -3031,7 +3031,9 @@
             moreMenu.appendChild(lbl);
           } else if (node.matches('button[role="menuitem"]')) {
             const iconName = node.dataset.export ? 'export' : null;
-            addItem(node.textContent, iconName, () => node.click());
+            const attr = node.dataset.export ? ['export', node.dataset.export]
+              : (node.dataset.copy ? ['copy', node.dataset.copy] : null);
+            addItem(node.textContent, iconName, () => node.click(), attr);
           }
         });
       }
