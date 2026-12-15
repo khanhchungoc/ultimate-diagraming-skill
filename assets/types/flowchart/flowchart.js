@@ -1934,6 +1934,7 @@
           els.path.classList.add('hl-' + kind);
           els.path.setAttribute('marker-end', `url(#arrowhead-${kind})`);
           if (els.label) els.label.classList.add('hl-' + kind);
+          if (edgeGroup.lastElementChild !== els.path) edgeGroup.append(els.hit, els.path);
         });
       }
 
