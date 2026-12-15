@@ -63,7 +63,10 @@
     #type-menu button,
     #more-menu button { display: flex; align-items: center; gap: var(--space-8); width: 100%; }
     #type-menu .menu-check { margin-left: auto; }
-    .more-wrap { display: none; }
+    /* Secondary utilities (theme, help, import, export) live inside the 3-dots #more-menu on desktop and mobile alike */
+    .toolbar-right .pill-secondary,
+    .toolbar-right .toolbar-sep { display: none; }
+    .more-wrap { display: inline-flex; }
     #more-menu { min-width: 196px; }
     #more-menu svg { flex: none; color: var(--text-soft); }
     /* Header buttons: universal glyphs (search, theme, help, import, export, more) match --ctrl-h and the bottom docks */
@@ -88,20 +91,16 @@
     }
     /* Progressive compaction:
        1) .is-compact: Present drops its label
-       2) .is-tight (or <= 900px): secondary utilities fold into the More (...) menu while Save stays labeled
-       3) .is-compact-save (or <= 560px): Save drops its label too */
+       2) .is-compact-save (or <= 560px): Save drops its label too */
     body:not(.presentation) header.is-compact .toolbar-right #btn-present .btn-label { display: none; }
     body:not(.presentation) header.is-compact .toolbar-right #btn-present {
       width: var(--ctrl-h);
       padding: 0;
       justify-content: center;
     }
-    body:not(.presentation) header.is-tight .toolbar-right .pill-secondary,
-    body:not(.presentation) header.is-tight .toolbar-right .toolbar-sep { display: none; }
-    body:not(.presentation) header.is-tight .toolbar-right .more-wrap { display: inline-flex; }
     body:not(.presentation) header.is-compact-save .toolbar-right #btn-save .btn-label { display: none; }
     body:not(.presentation) header.is-compact-save .toolbar-right #btn-save {
-      width: 32px;
+      width: var(--ctrl-h);
       padding: 0;
       justify-content: center;
     }

@@ -602,7 +602,7 @@ print('SAME' if (body_parity and full_parity) else f'DIFF body={body_parity} ful
       );
 
       // UI round-trip via #btn-import-mermaid
-      await t.clickOn('#btn-import-mermaid');
+      await t.clickOn('#btn-more'); await t.clickOn('#more-menu [data-more="import"]');
       await sleep(100);
       await t.ev(`document.querySelector('.confirm-field').focus()`);
       await t.type(mmd1);

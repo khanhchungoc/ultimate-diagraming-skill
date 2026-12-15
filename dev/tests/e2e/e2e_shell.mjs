@@ -769,16 +769,17 @@ try {
   await t.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false });
   await t.ev(`(() => { const h1 = document.getElementById('chart-title'); h1.textContent = 'Flow'; h1.dispatchEvent(new Event('dblclick')); h1.dispatchEvent(new Event('blur')); })()`);
   await sleep(60);
-  t.check('wide viewport + short title restores full right pill and labels',
-    await t.ev(`!document.querySelector('header').classList.contains('is-compact') && !document.querySelector('header').classList.contains('is-tight') && document.getElementById('btn-more').getClientRects().length === 0 && getComputedStyle(document.querySelector('#btn-present .btn-label')).display !== 'none' && getComputedStyle(document.querySelector('#btn-save .btn-label')).display !== 'none'`));
+  t.check('wide viewport + short title restores Present and Save labels while keeping secondary actions in #btn-more',
+    await t.ev(`!document.querySelector('header').classList.contains('is-compact') && document.getElementById('btn-more').getClientRects().length > 0 && document.getElementById('btn-theme').getClientRects().length === 0 && getComputedStyle(document.querySelector('#btn-present .btn-label')).display !== 'none' && getComputedStyle(document.querySelector('#btn-save .btn-label')).display !== 'none'`));
   await t.send('Emulation.clearDeviceMetricsOverride');
   await sleep(40);
   t.check('wide desktop (>1300px) keeps bottom edit dock centered',
     await t.ev(`(() => { const tc = document.querySelector('.toolbar-center').getBoundingClientRect(); return window.innerWidth > 1300 && Math.abs((tc.left + tc.right) / 2 - window.innerWidth / 2) <= 2; })()`));
-  await t.clickOn('#btn-export');
-  t.check('Export menu opens on click', !(await t.ev(`document.getElementById('export-menu').hidden`)));
+  await t.clickOn('#btn-more');
+  t.check('More menu opens on desktop click with theme, shortcuts, and export actions',
+    await t.ev(`!document.getElementById('more-menu').hidden && !![...document.querySelectorAll('#more-menu [role="menuitem"]')].find(b => /SVG image/.test(b.textContent))`));
   await t.ev(t.key('Escape'));
-  t.check('Escape closes the Export menu', await t.ev(`document.getElementById('export-menu').hidden`));
+  t.check('Escape closes the More menu', await t.ev(`document.getElementById('more-menu').hidden`));
   const themeNow = await t.ev(`document.documentElement.getAttribute('data-theme')`);
   t.check('#btn-theme aria-pressed follows the theme', await t.ev(`document.getElementById('btn-theme').getAttribute('aria-pressed')`) === String(themeNow === 'dark'));
   await t.ev(`document.getElementById('btn-theme').click()`);
@@ -800,7 +801,7 @@ try {
         && commentOk;
     })()`));
   await t.ev(`document.getElementById('help-close').click()`);
-  t.check('closing help returns focus to #btn-help', await t.ev(`document.activeElement.id === 'btn-help'`));
+  t.check('closing help returns focus to #btn-more', await t.ev(`document.activeElement.id === 'btn-more'`));
   t.check('no page errors in the header checks', t.errors.length === 0, t.errors.join(' | '));
 
   // 10b. The Present button toggles in place; only the zoom dock and the button stay; pan and zoom work; no edit gets through
