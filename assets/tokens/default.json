@@ -227,9 +227,9 @@
     "md": "6px",
     "lg": "8px",
     "xl": "10px",
-    "inner": "11px",
+    "inner": "8px",
     "2xl": "12px",
-    "3xl": "15px",
+    "3xl": "12px",
     "4xl": "16px",
     "pill": "999px",
     "round": "50%"
