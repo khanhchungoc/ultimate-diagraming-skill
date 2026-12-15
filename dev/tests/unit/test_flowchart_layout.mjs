@@ -135,5 +135,103 @@ function check(cond, msg) {
   check(byId.clarify.x < byId.hot_req.x, `expected clarify (${byId.clarify.x}) left of hot_req (${byId.hot_req.x})`);
 }
 
+// 4. Three same-target, same-direction TB loop-backs merge onto one shared trunk
+//    and keep labels on unmerged sections (never on the shared trunk).
+{
+  const nodes = [
+    { id: 'monitor', laneId: 'L0', type: 'task', label: 'Monitor Facility Compliance' },
+    { id: 'event', laneId: 'L0', type: 'decision', label: 'Servicing Event Type?' },
+    { id: 'assess', laneId: 'L0', type: 'task', label: 'Assess Further Advance' },
+    { id: 'outcome', laneId: 'L0', type: 'decision', label: 'Advance Approval Outcome?' },
+    { id: 'pay', laneId: 'L0', type: 'task', label: 'Instruct and Confirm Payment' },
+    { id: 'inlife', laneId: 'L0', type: 'decision', label: 'Already in In-Life Servicing?' },
+  ];
+  const edges = [
+    { id: 'f1', from: 'monitor', to: 'event', label: '' },
+    { id: 'f2', from: 'event', to: 'assess', label: 'PD report' },
+    { id: 'f3', from: 'assess', to: 'outcome', label: '' },
+    { id: 'f4', from: 'outcome', to: 'pay', label: 'Approved for payment' },
+    { id: 'f5', from: 'pay', to: 'inlife', label: '' },
+    { id: 'b1', from: 'outcome', to: 'monitor', label: 'No payment required', feedback: true },
+    { id: 'b2', from: 'pay', to: 'monitor', label: '', feedback: true },
+    { id: 'b3', from: 'inlife', to: 'monitor', label: 'Yes', feedback: true },
+  ];
+  const boxes = {
+    monitor: { x: 260, y: 20, w: 144, h: 64 },
+    event: { x: 260, y: 140, w: 144, h: 96 },
+    assess: { x: 100, y: 290, w: 144, h: 64 },
+    outcome: { x: 100, y: 410, w: 144, h: 96 },
+    pay: { x: 100, y: 560, w: 144, h: 64 },
+    inlife: { x: 100, y: 680, w: 144, h: 96 },
+  };
+  const routes = routeEdgesOrthogonal({
+    chartData: { nodes, edges },
+    tb: true,
+    boxes,
+    laneDividers: [],
+    loopSide: () => 'near',
+    outlineInset: () => 0,
+    labelMaxW: 140,
+  });
+  const xs = ['b1', 'b2', 'b3'].map((id) => {
+    const pts = routes[id]?.points || [];
+    const vSeg = pts.findIndex((p, i) => i < pts.length - 1 && Math.abs(p[0] - pts[i + 1][0]) < 1 && Math.abs(p[1] - pts[i + 1][1]) > 40);
+    return vSeg >= 0 ? pts[vSeg][0] : NaN;
+  });
+  check(xs.every(Number.isFinite), `expected vertical return legs for b1/b2/b3, got ${JSON.stringify(xs)}`);
+  check(Math.abs(xs[0] - xs[1]) < 1 && Math.abs(xs[1] - xs[2]) < 1,
+    `expected same-target loop-backs to merge onto one trunk X, got ${JSON.stringify(xs)}`);
+  // b1's entire vertical leg is shared with b2/b3, so its label must sit on its unmerged horizontal stub
+  const b1 = routes.b1;
+  const outcomeCy = boxes.outcome.y + boxes.outcome.h / 2;
+  check(Math.abs(b1.midY - outcomeCy) < 2,
+    `expected b1 label on unmerged exit stub (y~${outcomeCy}), got (${b1.midX.toFixed(1)}, ${b1.midY.toFixed(1)})`);
+  // b3's lower vertical stretch (below pay) is unmerged, so its label must stay below pay's join point
+  const b3 = routes.b3;
+  const payCy = boxes.pay.y + boxes.pay.h / 2;
+  check(b3.midY > payCy - 2,
+    `expected b3 label on unmerged section below pay (y>${payCy}), got (${b3.midX.toFixed(1)}, ${b3.midY.toFixed(1)})`);
+}
+
+// 5. Parallel same-direction loop-backs to DIFFERENT targets must NOT merge
+{
+  const nodes = [
+    { id: 't1', laneId: 'L0', type: 'task', label: 'Target 1' },
+    { id: 't2', laneId: 'L0', type: 'task', label: 'Target 2' },
+    { id: 's1', laneId: 'L0', type: 'task', label: 'Source 1' },
+    { id: 's2', laneId: 'L0', type: 'task', label: 'Source 2' },
+  ];
+  const edges = [
+    { id: 'f1', from: 't1', to: 't2', label: '' },
+    { id: 'f2', from: 't2', to: 's1', label: '' },
+    { id: 'f3', from: 's1', to: 's2', label: '' },
+    { id: 'd1', from: 's1', to: 't1', label: '', feedback: true },
+    { id: 'd2', from: 's2', to: 't2', label: '', feedback: true },
+  ];
+  const boxes = {
+    t1: { x: 140, y: 20, w: 144, h: 64 },
+    t2: { x: 140, y: 140, w: 144, h: 64 },
+    s1: { x: 140, y: 260, w: 144, h: 64 },
+    s2: { x: 140, y: 380, w: 144, h: 64 },
+  };
+  const routes = routeEdgesOrthogonal({
+    chartData: { nodes, edges },
+    tb: true,
+    boxes,
+    laneDividers: [],
+    loopSide: () => 'near',
+    outlineInset: () => 0,
+    labelMaxW: 140,
+  });
+  const xOf = (id) => {
+    const pts = routes[id]?.points || [];
+    const vSeg = pts.findIndex((p, i) => i < pts.length - 1 && Math.abs(p[0] - pts[i + 1][0]) < 1 && Math.abs(p[1] - pts[i + 1][1]) > 40);
+    return vSeg >= 0 ? pts[vSeg][0] : NaN;
+  };
+  const x1 = xOf('d1'), x2 = xOf('d2');
+  check(Number.isFinite(x1) && Number.isFinite(x2) && Math.abs(x1 - x2) >= 7.5,
+    `expected different-target loop-backs to stay separate, got x1=${x1}, x2=${x2}`);
+}
+
 if (failed) process.exit(2);
-console.log('[PASS] test_flowchart_layout (7 checks)');
+console.log('[PASS] test_flowchart_layout (12 checks)');

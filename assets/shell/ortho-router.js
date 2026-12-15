@@ -1224,11 +1224,12 @@
           });
         });
 
-        // 5a4. Arrows into one side of one step that run side by side a few px apart (e.g. a Z-shaped channel
-        // beside another arrow's straight leg) are one fan-in: snap the movable run onto the other so they share
-        // a single trunk and join, instead of reading as a doubled line. Port-attached first/last legs stay put.
+        // 5a4. Arrows into one side of one step that run side by side in the same direction (e.g. a Z-shaped
+        // channel or staggered loop-backs beside each other) are one fan-in: cluster nearby parallel runs and
+        // snap movable legs onto one shared trunk (preferring any port-attached leg, else the outermost track
+        // so exit stubs stay longest for labels). Port-attached first/last legs stay put.
         {
-          const NEAR = 18;
+          const NEAR = 22;
           const runs = [];
           validEdges.forEach(e => {
             const pts = edgePolylines[e.id], p = edgePorts[e.id];
@@ -1237,24 +1238,69 @@
               const a = pts[i], b = pts[i + 1];
               const k = Math.abs(a[0] - b[0]) < 1 ? 0 : Math.abs(a[1] - b[1]) < 1 ? 1 : -1;
               if (k < 0) continue;
-              runs.push({ e, i, k, pos: a[k], lo: Math.min(a[1 - k], b[1 - k]), hi: Math.max(a[1 - k], b[1 - k]), first: i === 0, to: p.toPort });
+              const dir = Math.sign(b[1 - k] - a[1 - k]);
+              if (!dir) continue;
+              runs.push({ e, i, k, dir, pos: a[k], lo: Math.min(a[1 - k], b[1 - k]), hi: Math.max(a[1 - k], b[1 - k]), first: i === 0, to: p.toPort });
             }
           });
-          runs.forEach(m => {
-            if (m.first) return;                                  // attached to its source: it is the one others join
-            const pts = edgePolylines[m.e.id];
-            const t = runs.find(o => o.e.to === m.e.to && o.e.id !== m.e.id && o.to === m.to && o.k === m.k &&
-              Math.abs(o.pos - m.pos) >= 1 && Math.abs(o.pos - m.pos) < NEAR && Math.min(o.hi, m.hi) - Math.max(o.lo, m.lo) > 24 &&
-              (o.first || o.e.id < m.e.id));
-            if (!t) return;
-            const k = m.k, old = m.pos, ids = [m.e.from, m.e.to];
-            pts[m.i][k] = pts[m.i + 1][k] = t.pos;
-            // the legs either side must stay clear of other steps and keep their direction
-            const legOk = (j) => segmentClear(pts[j][0], pts[j][1], pts[j + 1][0], pts[j + 1][1], ids);
-            const ok = legOk(m.i - 1) && legOk(m.i) && legOk(m.i + 1) &&
-              Math.sign(t.pos - pts[m.i - 1][k]) === Math.sign(old - pts[m.i - 1][k]) &&
-              Math.sign(pts[m.i + 2][k] - t.pos) === Math.sign(pts[m.i + 2][k] - old);
-            if (!ok) pts[m.i][k] = pts[m.i + 1][k] = old;
+          const parent = runs.map((_, idx) => idx);
+          const find = (x) => (parent[x] === x ? x : (parent[x] = find(parent[x])));
+          for (let a = 0; a < runs.length; a++) {
+            for (let b = a + 1; b < runs.length; b++) {
+              const A = runs[a], B = runs[b];
+              if (A.e.id === B.e.id || A.e.to !== B.e.to || A.to !== B.to || A.k !== B.k || A.dir !== B.dir) continue;
+              if (Math.abs(A.pos - B.pos) >= NEAR) continue;
+              if (Math.min(A.hi, B.hi) - Math.max(A.lo, B.lo) <= 24) continue;
+              parent[find(a)] = find(b);
+            }
+          }
+          const clusters = {};
+          runs.forEach((r, idx) => { (clusters[find(idx)] = clusters[find(idx)] || []).push(r); });
+          Object.values(clusters).forEach(cl => {
+            if (cl.length < 2) return;
+            const k = cl[0].k;
+            const firstRuns = cl.filter(r => r.first).sort((a, b) => (a.e.id < b.e.id ? -1 : a.e.id > b.e.id ? 1 : 0));
+            const uniquePos = (list) => {
+              const out = [];
+              list.forEach(p => { if (!out.some(q => Math.abs(q - p) < 0.5)) out.push(p); });
+              return out;
+            };
+            let candidates;
+            if (firstRuns.length) {
+              candidates = uniquePos(firstRuns.map(r => r.pos));
+            } else {
+              let dPrevSum = 0;
+              cl.forEach(r => { dPrevSum += Math.sign(r.pos - edgePolylines[r.e.id][r.i - 1][k]); });
+              const raw = uniquePos(cl.map(r => r.pos));
+              // Outermost track in the exit-stub direction first: clearest of nodes and longest unmerged stubs
+              raw.sort((a, b) => (dPrevSum > 0 ? b - a : a - b));
+              candidates = raw;
+            }
+            const canSnap = (m, targetPos) => {
+              if (m.first) return Math.abs(m.pos - targetPos) < 1;
+              if (Math.abs(m.pos - targetPos) < 1) return true;
+              const pts = edgePolylines[m.e.id], old = pts[m.i][k], ids = [m.e.from, m.e.to];
+              pts[m.i][k] = pts[m.i + 1][k] = targetPos;
+              const legOk = (j) => segmentClear(pts[j][0], pts[j][1], pts[j + 1][0], pts[j + 1][1], ids);
+              const ok = legOk(m.i - 1) && legOk(m.i) && legOk(m.i + 1) && ownBodyClear(pts, m.e) &&
+                Math.sign(targetPos - pts[m.i - 1][k]) === Math.sign(old - pts[m.i - 1][k]) &&
+                Math.sign(pts[m.i + 2][k] - targetPos) === Math.sign(pts[m.i + 2][k] - old);
+              pts[m.i][k] = pts[m.i + 1][k] = old;
+              return ok;
+            };
+            let bestPos = null, bestMembers = [];
+            for (const cand of candidates) {
+              const members = cl.filter(m => canSnap(m, cand));
+              if (members.length > bestMembers.length) { bestPos = cand; bestMembers = members; }
+            }
+            if (bestPos !== null && bestMembers.length >= 2) {
+              bestMembers.forEach(m => {
+                if (m.first) return;
+                const pts = edgePolylines[m.e.id];
+                pts[m.i][k] = pts[m.i + 1][k] = bestPos;
+                m.pos = bestPos;
+              });
+            }
           });
         }
 
@@ -1436,7 +1482,8 @@
               const isV = Math.abs(a[0] - b[0]) < 1;
               const isH = Math.abs(a[1] - b[1]) < 1;
               if (orient === 'v' ? !isV : !isH) continue;
-              segs.push({ e, p, i, pos: a[k], lo: Math.min(a[m], b[m]), hi: Math.max(a[m], b[m]), srcDec, dstDec });
+              const dir = Math.sign(b[m] - a[m]);
+              segs.push({ e, p, i, pos: a[k], dir, lo: Math.min(a[m], b[m]), hi: Math.max(a[m], b[m]), srcDec, dstDec });
             }
           });
           const sameDecisionSide = (A, B) =>
@@ -1448,6 +1495,7 @@
             for (let b = a + 1; b < segs.length; b++) {
               const A = segs[a], B = segs[b];
               if (A.e.id === B.e.id || !sameDecisionSide(A, B)) continue;
+              if (A.dstDec && A.e.to === B.e.to && A.p.toPort === B.p.toPort && A.dir && A.dir === B.dir && Math.abs(A.pos - B.pos) < 1) continue;
               const pairGap = ((A.e.label || '').trim() && (B.e.label || '').trim()) ? DECISION_LABELLED_TRACK_GAP : DECISION_TRACK_GAP;
               if (Math.abs(A.pos - B.pos) >= pairGap - 0.5) continue;
               if (Math.min(A.hi, B.hi) - Math.max(A.lo, B.lo) <= 2) continue;
@@ -1962,6 +2010,24 @@
             const len = Math.abs(q[0] - p[0]) + Math.abs(q[1] - p[1]);
             if (len >= 26 && len < 56) candidates.push({ x: (p[0] + q[0]) / 2, y: (p[1] + q[1]) / 2, pad: -2 });
           }
+          // Also try placing the label on the unmerged source exit stub flush clear of the source node box,
+          // so wider labels stay on their own branch instead of drifting onto the shared trunk.
+          if (points.length >= 3) {
+            const p0 = points[0], p1 = points[1];
+            const stubH = Math.abs(p0[1] - p1[1]) < 1, stubV = Math.abs(p0[0] - p1[0]) < 1;
+            const stubLen = Math.abs(p1[0] - p0[0]) + Math.abs(p1[1] - p0[1]);
+            const stubShared = sharedStretches.some(st => (stubH && st.h === 0 && Math.abs(st.y - p0[1]) < 2 && Math.min(Math.max(p0[0], p1[0]), st.x + st.w) - Math.max(Math.min(p0[0], p1[0]), st.x) > 2)
+              || (stubV && st.w === 0 && Math.abs(st.x - p0[0]) < 2 && Math.min(Math.max(p0[1], p1[1]), st.y + st.h) - Math.max(Math.min(p0[1], p1[1]), st.y) > 2));
+            if (!stubShared && stubLen >= 16) {
+              if (stubH) {
+                const dirX = Math.sign(p1[0] - p0[0]);
+                candidates.push({ x: p0[0] + dirX * (lw / 2 + 6), y: p0[1], pad: 0 });
+              } else if (stubV) {
+                const dirY = Math.sign(p1[1] - p0[1]);
+                candidates.push({ x: p0[0], y: p0[1] + dirY * (lh / 2 + 6), pad: 0 });
+              }
+            }
+          }
         }
 
         function BoxOverlap(bx, by, bw, bh, ox, oy, ow, oh, pad) {
@@ -2024,9 +2090,15 @@
             const sh = Math.abs(d[1] - c[1]);
             if (BoxOverlap(bx, by, lw, lh, sx, sy, sw, sh, 6)) penalty += 10;
           }
+          let sharedPenalty = 0;
           for (const st of sharedStretches) {
-            if (BoxOverlap(bx, by, lw, lh, st.x, st.y, st.w, st.h, 2)) { penalty += 600; break; }
+            if (cand.x >= st.x - 4 && cand.x <= st.x + st.w + 4 && cand.y >= st.y - 4 && cand.y <= st.y + st.h + 4) {
+              sharedPenalty = 2500;
+              break;
+            }
+            if (BoxOverlap(bx, by, lw, lh, st.x, st.y, st.w, st.h, 2)) sharedPenalty = 600;
           }
+          penalty += sharedPenalty;
           if (penalty === 0) return { x: cand.x, y: cand.y, w: lw, h: lh, wrapped: lw < singleLineWidth };
           if (!fallback || penalty < fallback.penalty) fallback = { cand, penalty };
         }
