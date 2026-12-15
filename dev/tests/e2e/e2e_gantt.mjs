@@ -202,6 +202,47 @@ try {
     cdp.check('sidebar: hovering row dot shows hover card with legend row', dotLegend.open && dotLegend.legVisible, JSON.stringify(dotLegend));
     cdp.check('legend: expanded Legend button has opaque background', dotLegend.opaque, JSON.stringify(dotLegend));
 
+    const labelUx = await cdp.ev(`(() => {
+      const lbl = document.querySelector('#gantt-tree .gantt-tree-row .gantt-tree-label');
+      lbl.dispatchEvent(new PointerEvent('pointerover', { bubbles: true }));
+      const tip = document.querySelector('.gantt-hover-tip');
+      const titleEl = tip ? tip.querySelector('.gantt-hover-tip-title') : null;
+      const metaEl = tip ? tip.querySelector('.gantt-hover-tip-meta') : null;
+      const legEl = tip ? tip.querySelector('.gantt-hover-tip-legend') : null;
+      const hoverState = {
+        nativeTitle: lbl.getAttribute('title'),
+        open: !!(tip && tip.classList.contains('is-open')),
+        titleHidden: !!(titleEl && (titleEl.hidden || getComputedStyle(titleEl).display === 'none')),
+        legHidden: !!(legEl && (legEl.hidden || getComputedStyle(legEl).display === 'none')),
+        metaText: metaEl ? metaEl.textContent.trim() : '',
+      };
+      lbl.dispatchEvent(new PointerEvent('pointerout', { bubbles: true }));
+      lbl.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+      const editCursor = getComputedStyle(lbl).cursor;
+      const editing = lbl.classList.contains('is-editing');
+      lbl.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      const bar = document.querySelector('#gantt-bars .gantt-bar');
+      bar.dispatchEvent(new PointerEvent('pointerover', { bubbles: true }));
+      const barNativeTitle = bar.getAttribute('title');
+      bar.dispatchEvent(new PointerEvent('pointerout', { bubbles: true }));
+      bar.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }));
+      window.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, button: 0 }));
+      const hasActionBar = !!document.querySelector('.gantt-actionbar');
+      bar.dispatchEvent(new PointerEvent('pointerover', { bubbles: true }));
+      const tipOverActionBar = !!(tip && tip.classList.contains('is-open'));
+      bar.dispatchEvent(new PointerEvent('pointerout', { bubbles: true }));
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      return { ...hoverState, editing, editCursor, barNativeTitle, hasActionBar, tipOverActionBar };
+    })()`);
+    cdp.check(
+      'sidebar: hovering task name shows only task length and no native title',
+      labelUx.open && labelUx.titleHidden && labelUx.legHidden && /\(\d+d\)/.test(labelUx.metaText) && !labelUx.nativeTitle,
+      JSON.stringify(labelUx)
+    );
+    cdp.check('sidebar: editing task name uses text cursor', labelUx.editing && labelUx.editCursor === 'text', JSON.stringify(labelUx));
+    cdp.check('timeline: hovering bar sets no native title attribute', !labelUx.barNativeTitle, JSON.stringify(labelUx));
+    cdp.check('timeline: hovering selected bar hides hover tooltip while action bar is open', labelUx.hasActionBar && !labelUx.tipOverActionBar, JSON.stringify(labelUx));
+
     cdp.check('initial: #gantt-root rendered', state.hasRoot);
     cdp.check('initial: sidebar #gantt-tree has rows', state.rowCount >= 15, `rows=${state.rowCount}`);
     cdp.check('initial: no drag grip handle rendered', state.grips === 0, `grips=${state.grips}`);
@@ -350,9 +391,42 @@ try {
     );
     cdp.check('collapse: re-expanding clears compact bar state', !expanded.platCompact && expanded.platSegs === 0, `compact=${expanded.platCompact} segs=${expanded.platSegs}`);
 
-    // Collapse all button renders compact bars on every collapsed phase (including gaps on discovery/foundations)
-    await cdp.clickOn('#btn-toggle-all');
-    await cdp.settle();
+    // Separate collapse/expand buttons step one hierarchy level at a time
+    const readLevelState = () => cdp.ev(`(() => {
+      const colBtn = document.getElementById('btn-collapse-level');
+      const expBtn = document.getElementById('btn-expand-level');
+      const rows = [...document.querySelectorAll('#gantt-tree .gantt-tree-row')];
+      const maxLevel = rows.reduce((m, r) => Math.max(m, Number(r.getAttribute('aria-level') || 1)), 0);
+      return {
+        colDisabled: !!(colBtn && colBtn.disabled),
+        expDisabled: !!(expBtn && expBtn.disabled),
+        rowCount: rows.length,
+        maxLevel,
+      };
+    })()`);
+    const lvStart = await readLevelState();
+    cdp.check('collapse-level: starts with collapse enabled and expand disabled', !lvStart.colDisabled && lvStart.expDisabled, JSON.stringify(lvStart));
+
+    let collapseClicks = 0;
+    let prevMaxLevel = lvStart.maxLevel;
+    let steppedByOne = true;
+    while (collapseClicks < 5) {
+      const st = await readLevelState();
+      if (st.colDisabled) break;
+      await cdp.clickOn('#btn-collapse-level');
+      await cdp.settle();
+      collapseClicks++;
+      const after = await readLevelState();
+      if (after.maxLevel !== prevMaxLevel - 1) steppedByOne = false;
+      prevMaxLevel = after.maxLevel;
+    }
+    const lvCollapsed = await readLevelState();
+    cdp.check(
+      'collapse-level: steps down one level per click until root level',
+      collapseClicks >= 1 && steppedByOne && lvCollapsed.maxLevel === 1 && lvCollapsed.colDisabled && !lvCollapsed.expDisabled,
+      JSON.stringify({ collapseClicks, steppedByOne, lvStart, lvCollapsed })
+    );
+
     const allCollapsed = await cdp.ev(`(() => {
       const compactBars = [...document.querySelectorAll('#gantt-bars .gantt-bar.is-collapsed-compact')];
       const gaps = document.querySelectorAll('#gantt-bars .gantt-compact-gap').length;
@@ -362,17 +436,35 @@ try {
       return { compactCount: compactBars.length, gaps, overlaps, parentCount: parents.length, allRegular };
     })()`);
     cdp.check(
-      'collapse-all: renders compact child bars with gaps and overlaps across collapsed phases',
+      'collapse-level: renders compact child bars with gaps and overlaps across collapsed phases',
       allCollapsed.compactCount >= 6 && allCollapsed.gaps >= 2 && allCollapsed.overlaps >= 2,
       JSON.stringify(allCollapsed)
     );
     cdp.check(
-      'collapse-all: all parents at same level use regular weight (400)',
+      'collapse-level: all parents at same level use regular weight (400)',
       allCollapsed.allRegular,
       JSON.stringify(allCollapsed)
     );
-    await cdp.clickOn('#btn-toggle-all');
-    await cdp.settle();
+
+    let expandClicks = 0;
+    prevMaxLevel = lvCollapsed.maxLevel;
+    let expandedByOne = true;
+    while (expandClicks < 5) {
+      const st = await readLevelState();
+      if (st.expDisabled) break;
+      await cdp.clickOn('#btn-expand-level');
+      await cdp.settle();
+      expandClicks++;
+      const after = await readLevelState();
+      if (after.maxLevel !== prevMaxLevel + 1) expandedByOne = false;
+      prevMaxLevel = after.maxLevel;
+    }
+    const lvExpanded = await readLevelState();
+    cdp.check(
+      'expand-level: steps up one level per click until fully expanded',
+      expandClicks === collapseClicks && expandedByOne && lvExpanded.rowCount === lvStart.rowCount && lvExpanded.expDisabled && !lvExpanded.colDisabled,
+      JSON.stringify({ expandClicks, collapseClicks, expandedByOne, lvStart, lvExpanded })
+    );
     checkNoErrors('collapse-expand');
   });
 

@@ -48,7 +48,8 @@
   const btnAddMarker = document.getElementById('btn-add-marker');
   const btnAddNote = document.getElementById('btn-add-note');
   const btnAddInline = document.getElementById('btn-add-inline');
-  const btnToggleAll = document.getElementById('btn-toggle-all');
+  const btnCollapseLevel = document.getElementById('btn-collapse-level');
+  const btnExpandLevel = document.getElementById('btn-expand-level');
   const btnNotes = document.getElementById('btn-notes');
   const btnDeps = document.getElementById('btn-deps');
   const btnWeekends = document.getElementById('btn-weekends');
@@ -976,10 +977,14 @@
     }
 
     // Kind indicator dot / diamond
-    row.appendChild(htmlEl('span', `gantt-tree-dot is-${it.kind || 'task'}`));
+    const dot = htmlEl('span', `gantt-tree-dot is-${it.kind || 'task'}`);
+    dot.dataset.noTip = '';
+    row.appendChild(dot);
 
     // Label
-    row.appendChild(htmlEl('span', 'gantt-tree-label'));
+    const lbl = htmlEl('span', 'gantt-tree-label');
+    lbl.dataset.noTip = '';
+    row.appendChild(lbl);
 
     // Quick + subtask button on hover
     if (edit && it.kind !== 'milestone') {
@@ -1038,8 +1043,8 @@
       if (!lbl.isContentEditable) setText(lbl, name);
       const mismatch = spanMismatchText(it);
       row.classList.toggle('has-span-mismatch', Boolean(mismatch));
-      const lblTip = mismatch ? `${name}\nOut of step: ${mismatch}` : name;
-      if (lbl.dataset.tip !== lblTip) lbl.dataset.tip = lblTip;
+      if (lbl.dataset.tip !== undefined) delete lbl.dataset.tip;
+      if (lbl.dataset.noTip === undefined) lbl.dataset.noTip = '';
       if (lbl.hasAttribute('title')) lbl.removeAttribute('title');
       let fit = row.querySelector(':scope > .gantt-row-fit');
       if (mismatch && edit && !fit) {
@@ -1167,7 +1172,10 @@
       }
       compactNote = `\nCollapsed: ${parts.join(' · ')}`;
     }
-    setTip(el, (isMs ? `${it.label || it.id} · ${formatShortDate(it._start)}` : formatBarTip(it)) + planNote + compactNote);
+    const barTip = (isMs ? `${it.label || it.id} · ${formatShortDate(it._start)}` : formatBarTip(it)) + planNote + compactNote;
+    if (el.dataset.tip !== barTip) el.dataset.tip = barTip;
+    if (el.dataset.noTip === undefined) el.dataset.noTip = '';
+    if (el.hasAttribute('title')) el.removeAttribute('title');
   }
 
   // Render full-height inline child bars, overlap hatch zones, gap zones, and child milestones inside a collapsed parent bar.
@@ -1209,7 +1217,7 @@
       const gapMeta = `${g.days} ${g.days === 1 ? 'day' : 'days'} · ${formatShortDate(g.start)} – ${formatShortDate(g.end)}`;
       gapEl.dataset.hoverTitle = 'Gap';
       gapEl.dataset.hoverMeta = gapMeta;
-      setTip(gapEl, `Gap · ${gapMeta}`);
+      gapEl.dataset.noTip = '';
       track.appendChild(gapEl);
     });
 
@@ -1231,7 +1239,7 @@
       seg.dataset.hoverTitle = c.label;
       seg.dataset.hoverMeta = meta;
       seg.dataset.hoverColor = color || '';
-      setTip(seg, `${c.label}\n${meta}`);
+      seg.dataset.noTip = '';
 
       // Compute uncovered width (outside overlap zones) so labels never collide with overlap hatches or truncate to 2-letter stubs
       let overlapPx = 0;
@@ -1271,7 +1279,7 @@
       ms.dataset.hoverTitle = c.label;
       ms.dataset.hoverMeta = meta;
       ms.dataset.hoverColor = cColors[idx] || '';
-      setTip(ms, `${c.label} · ${meta}`);
+      ms.dataset.noTip = '';
       track.appendChild(ms);
     });
   }
@@ -1369,8 +1377,9 @@
       setSwatch(flag, m.color || '4');
       line.classList.toggle('selected', selMarkerId === m.id);
       flag.classList.toggle('selected', selMarkerId === m.id);
-      const tip = `${m.label || 'Milestone'} · ${formatShortDate(m.date)}`;
-      if (flag.dataset.tip !== tip) flag.dataset.tip = tip;
+      if (flag.dataset.tip !== undefined) delete flag.dataset.tip;
+      if (flag.dataset.noTip === undefined) flag.dataset.noTip = '';
+      if (flag.hasAttribute('title')) flag.removeAttribute('title');
       seen.add(m.id);
       lines.push(line);
       flags.push(flag);
@@ -2030,21 +2039,18 @@
       : 'Weekends show in Day and Week views';
   }
 
-  function parentItems() {
-    return itemsList().filter((it) => it && (it._hasChildren || it.kind === 'group'));
+  function visibleParents() {
+    return visibleItems().filter((it) => it && (it._hasChildren || it.kind === 'group'));
   }
 
-  function syncToggleAllButton() {
-    const btn = btnToggleAll || document.getElementById('btn-toggle-all');
-    if (!btn) return;
-    const parents = parentItems();
-    btn.disabled = parents.length === 0;
-    const anyExpanded = parents.some((it) => !it.collapsed);
-    const label = anyExpanded ? 'Collapse all' : 'Expand all';
-    btn.title = label;
-    btn.setAttribute('aria-label', label);
-    btn.setAttribute('aria-expanded', String(anyExpanded));
-    btn.innerHTML = ui.icon(anyExpanded ? 'chevron-up' : 'chevron-down', { size: 'xs', bold: true });
+  function syncLevelButtons() {
+    const btnCol = btnCollapseLevel || document.getElementById('btn-collapse-level');
+    const btnExp = btnExpandLevel || document.getElementById('btn-expand-level');
+    const visParents = visibleParents();
+    const canCollapse = visParents.some((it) => !it.collapsed);
+    const canExpand = visParents.some((it) => Boolean(it.collapsed));
+    if (btnCol) btnCol.disabled = !canCollapse;
+    if (btnExp) btnExp.disabled = !canExpand;
   }
 
   // --- BIG-PLAN UX: VIEW FILTER, MORPH, STICKY PHASE, OFF-SCREEN PILLS & IN-VIEW HINT ---
@@ -2663,7 +2669,7 @@
     renderColorKey();
     updateNotesButton();
     syncWeekendsButton();
-    syncToggleAllButton();
+    syncLevelButtons();
     syncViewFilterUi();
     renderFilterBar(visItems);
     renderEmptyFilterState(visItems);
@@ -2920,6 +2926,7 @@
 
   function renderActionBar() {
     removeActionBar();
+    hideHoverTip();
     if (presenting() || activeDrag) return;
 
     let anchor = null;
@@ -3280,14 +3287,26 @@
     if (!presenting()) updateStatus(true);
   }
 
-  function toggleCollapseAll() {
-    const parents = parentItems();
-    if (!parents.length) return;
+  function collapseOneLevel() {
+    const expanded = visibleParents().filter((it) => !it.collapsed);
+    if (!expanded.length) return;
+    const targetDepth = expanded.reduce((max, it) => Math.max(max, it._depth || 0), 0);
     const oldRects = motion.enabled() ? captureBarRects() : null;
-    const anyExpanded = parents.some((it) => !it.collapsed);
-    parents.forEach((it) => {
-      if (anyExpanded) it.collapsed = true;
-      else delete it.collapsed;
+    expanded.forEach((it) => {
+      if ((it._depth || 0) === targetDepth) it.collapsed = true;
+    });
+    render();
+    if (oldRects) playZoomMorph(oldRects);
+    if (!presenting()) updateStatus(true);
+  }
+
+  function expandOneLevel() {
+    const collapsed = visibleParents().filter((it) => Boolean(it.collapsed));
+    if (!collapsed.length) return;
+    const targetDepth = collapsed.reduce((min, it) => Math.min(min, it._depth || 0), Infinity);
+    const oldRects = motion.enabled() ? captureBarRects() : null;
+    collapsed.forEach((it) => {
+      if ((it._depth || 0) === targetDepth) delete it.collapsed;
     });
     render();
     if (oldRects) playZoomMorph(oldRects);
@@ -3996,6 +4015,9 @@
     hoverTipLegend.style.display = 'none';
     hoverTipEl.append(hoverTipTitle, hoverTipMeta, hoverTipLegend);
     document.body.appendChild(hoverTipEl);
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && hoverTipEl && hoverTipEl.classList.contains('is-open')) hideHoverTip();
+    });
     return hoverTipEl;
   }
 
@@ -4004,8 +4026,20 @@
     if (hoverTipEl) hoverTipEl.classList.remove('is-open');
   }
 
+  function rectsOverlap(a, b) {
+    return a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+  }
+
   function showHoverTip(anchor, opts) {
     if (!anchor || activeDrag || connectState) { hideHoverTip(); return; }
+    if (actionBarEl && (!treeEl || !treeEl.contains(anchor))) {
+      const hostItem = anchor.dataset.itemId || (anchor.closest && anchor.closest('[data-item-id]') && anchor.closest('[data-item-id]').dataset.itemId);
+      const hostMarker = anchor.dataset.markerId;
+      if ((hostItem && selItems.has(hostItem)) || (hostMarker && selMarkerId === hostMarker)) {
+        hideHoverTip();
+        return;
+      }
+    }
     let title = '';
     let meta = '';
     let color = '';
@@ -4031,11 +4065,12 @@
       }
       color = effectiveColor(it);
     }
-    if (!title) { hideHoverTip(); return; }
+    if (!title && !meta) { hideHoverTip(); return; }
 
     const tip = ensureHoverTip();
     hoverTipTarget = anchor;
     setText(hoverTipText, title);
+    hoverTipTitle.hidden = !title;
     setText(hoverTipMeta, meta);
     hoverTipMeta.hidden = !meta;
     hoverTipDot.hidden = !color;
@@ -4063,6 +4098,20 @@
     const left = Math.max(8, Math.min(window.innerWidth - tr.width - 8, Math.round(cx - tr.width / 2)));
     let top = Math.round(rect.top - tr.height - 8);
     if (top < 8) top = Math.round(rect.bottom + 8);
+    if (actionBarEl) {
+      const abRect = actionBarEl.getBoundingClientRect();
+      const tipBox = { left, top, right: left + tr.width, bottom: top + tr.height };
+      if (rectsOverlap(tipBox, abRect)) {
+        const altTop = Math.round(rect.bottom + 8);
+        const altBox = { left, top: altTop, right: left + tr.width, bottom: altTop + tr.height };
+        if (!rectsOverlap(altBox, abRect) && altBox.bottom <= window.innerHeight - 8) {
+          top = altTop;
+        } else {
+          hideHoverTip();
+          return;
+        }
+      }
+    }
     tip.style.left = `${left}px`;
     tip.style.top = `${top}px`;
   }
@@ -4138,6 +4187,20 @@
         const it = row ? itemById(row.dataset.itemId) : null;
         if (!it) { hideHoverTip(); return; }
         if (target === hoverTipTarget) return;
+        if (target.classList.contains('gantt-tree-label')) {
+          let lengthText = '';
+          if (it._start && it._end) {
+            if (it.kind === 'milestone' && !it._hasChildren) {
+              lengthText = formatShortDate(it._start);
+            } else {
+              const dur = Math.max(1, ganttDiffDays(it._start, it._end) + 1);
+              lengthText = `${formatShortDate(it._start)} – ${formatShortDate(it._end)} (${dur}d)`;
+            }
+          }
+          if (!lengthText) { hideHoverTip(); return; }
+          showHoverTip(target, { title: '', meta: lengthText, color: '' });
+          return;
+        }
         let meta = '';
         const mismatch = row.classList.contains('has-span-mismatch') ? spanMismatchText(it) : '';
         if (mismatch) {
@@ -5105,7 +5168,8 @@
   });
 
   if (btnAddInline) btnAddInline.addEventListener('click', () => addTask(null));
-  if (btnToggleAll) btnToggleAll.addEventListener('click', () => toggleCollapseAll());
+  if (btnCollapseLevel) btnCollapseLevel.addEventListener('click', () => collapseOneLevel());
+  if (btnExpandLevel) btnExpandLevel.addEventListener('click', () => expandOneLevel());
   if (btnNotes) btnNotes.addEventListener('click', () => toggleShowNotes());
   if (btnDeps) {
     btnDeps.addEventListener('click', () => {
