@@ -3518,7 +3518,7 @@ top: calc(58px + env(safe-area-inset-top, 0px));
 right: calc(var(--dock-inset, 12px) + env(safe-area-inset-right, 0px));
 bottom: calc(var(--dock-inset, 12px) + env(safe-area-inset-bottom, 0px));
 width: var(--spec-sidebar-w, 400px);
-min-width: 340px;
+min-width: 240px;
 max-width: min(560px, calc(100vw - 24px));
 z-index: 90;
 display: flex;
@@ -3530,7 +3530,7 @@ border-radius: var(--radius-3xl);
 box-shadow: var(--shadow-md);
 color: var(--text-main);
 font-family: var(--font-ui);
-font-size: var(--text-md);
+font-size: var(--text-rem-sm);
 line-height: var(--leading-normal);
 transform: translateX(calc(100% + var(--space-24)));
 transition: transform var(--dur-layout) var(--curve-out), top var(--dur-base) var(--curve-out);
@@ -3690,13 +3690,13 @@ background: var(--card-bg);
 overflow: clip;
 }
 .spec-body[data-spec-view="all"] .spec-card:not(.spec-card-overview) .spec-md h2 {
-font-size: var(--text-xl);
+font-size: var(--text-rem-lg);
 }
 .spec-body[data-spec-view="all"] .spec-card:not(.spec-card-overview) .spec-md h3 {
-font-size: var(--text-lg);
+font-size: var(--text-rem-md);
 }
 .spec-body[data-spec-view="all"] .spec-card:not(.spec-card-overview) .spec-md h4 {
-font-size: var(--text-md);
+font-size: var(--text-rem-sm);
 }
 .spec-body[data-spec-view="all"] .spec-card.is-active {
 --head-bg: color-mix(in srgb, var(--primary) 10%, var(--card-bg));
@@ -3717,7 +3717,7 @@ padding: var(--space-4) var(--space-4) var(--space-8);
 background: transparent;
 }
 .spec-body[data-spec-view="all"] .spec-card.spec-card-overview .spec-card-title {
-font-size: var(--text-2xl);
+font-size: var(--text-rem-xl);
 }
 .spec-body[data-spec-view="all"] .spec-card.spec-card-overview .spec-editor-host,
 .spec-body[data-spec-view="all"] .spec-card.spec-card-overview .spec-empty-inline {
@@ -4005,7 +4005,7 @@ min-width: 0;
 overflow: hidden;
 text-overflow: ellipsis;
 white-space: nowrap;
-font-size: var(--text-lg);
+font-size: var(--text-rem-md);
 font-weight: var(--weight-semibold);
 line-height: var(--leading-snug);
 color: var(--text-main);
@@ -4035,13 +4035,13 @@ background: var(--bg-hover);
 flex: none;
 display: inline-flex;
 align-items: center;
-max-width: 148px;
+max-width: min(120px, 42%);
 padding: var(--space-2) var(--space-8);
 border: 0;
 border-radius: var(--radius-pill);
 background: var(--sw-pill-bg, var(--bg-soft));
 color: var(--sw-pill-ink, var(--text-soft));
-font-size: var(--text-xs);
+font-size: var(--text-rem-xs);
 font-weight: var(--weight-semibold);
 line-height: var(--leading-tight);
 overflow: hidden;
@@ -4219,7 +4219,7 @@ gap: var(--space-4);
 min-width: 0;
 color: var(--text-main);
 font-family: var(--font-ui);
-font-size: var(--text-lg);
+font-size: var(--text-rem-sm);
 line-height: var(--leading-normal);
 }
 .spec-ed-surface,
@@ -4259,7 +4259,7 @@ border-color var(--dur-micro) var(--curve-out);
 .spec-ed.is-focused .spec-ed-toolbar,
 .spec-ed:focus-within .spec-ed-toolbar,
 .spec-ed.is-raw .spec-ed-toolbar {
-max-height: 48px;
+max-height: 80px;
 min-height: 34px;
 padding: var(--space-2);
 margin-block-start: var(--space-4);
@@ -4418,7 +4418,7 @@ border-radius: var(--radius-lg);
 background: var(--bg-input);
 color: var(--text-main);
 font-family: var(--font-mono);
-font-size: var(--text-md);
+font-size: var(--text-rem-sm);
 line-height: var(--leading-normal);
 resize: vertical;
 outline: none;
@@ -4429,7 +4429,7 @@ display: none;
 .spec-md {
 color: var(--text-main);
 font-family: var(--font-ui);
-font-size: var(--text-lg);
+font-size: var(--text-rem-sm);
 line-height: var(--leading-normal);
 overflow-wrap: break-word;
 }
@@ -4448,15 +4448,15 @@ font-weight: var(--weight-semibold);
 line-height: var(--leading-snug);
 }
 .spec-md h2 {
-font-size: var(--text-2xl);
+font-size: var(--text-rem-xl);
 padding-bottom: var(--space-2);
 border-bottom: 1px solid var(--border-color);
 }
 .spec-md h3 {
-font-size: var(--text-xl);
+font-size: var(--text-rem-lg);
 }
 .spec-md h4 {
-font-size: var(--text-lg);
+font-size: var(--text-rem-md);
 }
 .spec-md p {
 margin: 0 0 var(--space-8);
@@ -4473,7 +4473,7 @@ border-radius: var(--radius-xs);
 background: var(--bg-soft);
 color: var(--text-main);
 font-family: var(--font-mono);
-font-size: var(--text-md);
+font-size: var(--text-rem-sm);
 }
 .spec-md pre {
 margin: 0 0 var(--space-8);
@@ -4491,6 +4491,7 @@ background: transparent;
 color: var(--primary);
 text-decoration: underline;
 text-underline-offset: 2px;
+cursor: pointer;
 }
 .spec-md a:hover {
 color: var(--primary-hover);
@@ -4610,16 +4611,16 @@ background: var(--bg-panel);
 .spec-md-table {
 width: 100%;
 border-collapse: collapse;
-font-size: var(--text-md);
+font-size: var(--text-rem-sm);
 line-height: var(--leading-snug);
 }
 .spec-md-table th,
 .spec-md-table td {
-min-width: 72px;
+min-width: 60px;
 padding: var(--space-4) var(--space-8);
 border-right: 1px solid var(--border-color);
 border-bottom: 1px solid var(--border-color);
-font-size: var(--text-md);
+font-size: var(--text-rem-sm);
 text-align: left;
 vertical-align: top;
 outline: none;
@@ -5016,7 +5017,7 @@ display: none;
 
   <!-- Spec Mode sidebar: step and flow Markdown specification -->
   <aside id="spec-sidebar" class="spec-sidebar" data-spec-view="all" data-export-skip hidden role="complementary" aria-label="Flowchart specification">
-    <div id="spec-splitter" class="spec-splitter" role="separator" aria-orientation="vertical" aria-label="Resize specification sidebar" tabindex="0" aria-valuemin="340" aria-valuemax="560" aria-valuenow="400"></div>
+    <div id="spec-splitter" class="spec-splitter" role="separator" aria-orientation="vertical" aria-label="Resize specification sidebar" tabindex="0" aria-valuemin="240" aria-valuemax="560" aria-valuenow="400"></div>
     <div id="spec-body" class="spec-body" data-spec-view="all"></div>
   </aside>
 
@@ -11544,7 +11545,7 @@ return depth ? LE.LOOP_ROOM + (depth - 1) * LE.LOOP_STEP : 0;
 return { far: room(spans.far), near: room(spans.near) };
 }
 function useDirection(data) {
-Object.assign(LE, LE_PROFILES[data && data.direction === 'TB' ? 'TB' : 'LR']);
+Object.assign(LE, LE_PROFILES[flowDir(data) === 'TB' ? 'TB' : 'LR']);
 }
 const pyRound = (x) => {
 const f = Math.floor(x), d = x - f;
@@ -12701,6 +12702,7 @@ if (nodes.every(m => m === n || m.laneId !== n.laneId || Math.abs(newX - m.x) >=
 }
 }
 const flowView = (data) => data.view || ((data.lanes || []).length < 2 ? 'boxes' : 'swimlanes');
+const flowDir = (data) => (data && data.direction) || (flowView(data || {}) === 'boxes' ? 'TB' : 'LR');
 function layoutDiagram(data) {
 if (flowView(data) === 'boxes') {
 layoutBoxes(data);
@@ -13051,7 +13053,7 @@ return { rank, back, fwd };
 function layoutBoxes(data) {
 const { steps, edges } = boxSteps(data);
 if (!steps.length) return;
-const tb = data.direction === 'TB';
+const tb = flowDir(data) === 'TB';
 const { rank, back, fwd } = boxRanks(steps, edges);
 const items = {}, layers = [], up = {}, down = {};
 const put = (it) => { items[it.id] = it; (layers[it.r] = layers[it.r] || []).push(it); up[it.id] = []; down[it.id] = []; };
@@ -13116,7 +13118,7 @@ n.by = Math.round(tb ? a0 : c0);
 }
 function routeBoxes(data) {
 const { steps, edges } = boxSteps(data);
-const tb = data.direction === 'TB';
+const tb = flowDir(data) === 'TB';
 const box = {}, boxes = {};
 steps.forEach(n => {
 const s = boxSize(n), x = typeof n.bx === 'number' ? n.bx : 0, y = typeof n.by === 'number' ? n.by : 0;
@@ -13125,7 +13127,7 @@ o.aE = o.aS + o.la; o.cE = o.cS + o.lc; o.ca = o.aS + o.la / 2; o.cc = o.cS + o.
 box[n.id] = o;
 boxes[n.id] = { x, y, w: s.w, h: s.h };
 });
-const rec = {}, ports = {};
+const rec = {};
 const live = edges.filter(e => box[e.from] && box[e.to]);
 live.forEach(e => {
 const A = box[e.from], B = box[e.to];
@@ -13135,14 +13137,6 @@ else if (B.aS - A.aE >= 8) { kind = 'fwd'; sa = 'after'; sb = 'before'; }
 else if (A.aS - B.aE >= 8) { kind = 'back'; sa = sb = 'lo'; }
 else { kind = 'cross'; if (B.cc >= A.cc) { sa = 'hi'; sb = 'lo'; } else { sa = 'lo'; sb = 'hi'; } }
 rec[e.id] = { e, A, B, kind, sa, sb, wps: [] };
-(ports[`${A.id}|${sa}`] = ports[`${A.id}|${sa}`] || []).push({ id: e.id, end: 'from', other: B });
-(ports[`${B.id}|${sb}`] = ports[`${B.id}|${sb}`] || []).push({ id: e.id, end: 'to', other: A });
-});
-Object.keys(ports).forEach(k => {
-const side = k.split('|')[1], list = ports[k];
-if (side === 'after' || side === 'before') list.sort((p, q) => p.other.cc - q.other.cc);
-else list.sort((p, q) => q.other.ca - p.other.ca);
-list.forEach((p, i) => { rec[p.id][p.end === 'from' ? 'ta' : 'tb'] = list.length === 1 ? 0 : ((i + 1) / (list.length + 1)) * 2 - 1; rec[p.id][p.end === 'from' ? 'na' : 'nb'] = list.length; });
 });
 const lim = (o) => (o.dec ? 0.5 : 0.8);
 const portAt = (o, side, t) => {
@@ -13158,23 +13152,113 @@ const tt = Math.min(1, Math.abs(c - o.cc) / (o.lc / 2));
 const inset = o.dec ? (o.la / 2) * tt : 0;
 return [side === 'after' ? o.aE - inset : o.aS + inset, c];
 };
+const assignPorts = () => {
+const ports = {};
+live.forEach(e => {
+const r = rec[e.id];
+(ports[`${r.A.id}|${r.sa}`] = ports[`${r.A.id}|${r.sa}`] || []).push({ id: e.id, end: 'from', other: r.B });
+(ports[`${r.B.id}|${r.sb}`] = ports[`${r.B.id}|${r.sb}`] || []).push({ id: e.id, end: 'to', other: r.A });
+});
+Object.keys(ports).forEach(k => {
+const side = k.split('|')[1], list = ports[k];
+if (side === 'after' || side === 'before') list.sort((p, q) => p.other.cc - q.other.cc || String(p.id).localeCompare(String(q.id)));
+else list.sort((p, q) => p.other.ca - q.other.ca || String(p.id).localeCompare(String(q.id)));
+list.forEach((p, i) => {
+rec[p.id][p.end === 'from' ? 'ta' : 'tb'] = list.length === 1 ? 0 : ((i + 1) / (list.length + 1)) * 2 - 1;
+rec[p.id][p.end === 'from' ? 'na' : 'nb'] = list.length;
+});
+});
+live.forEach(e => {
+const r = rec[e.id];
+if (r.straight) return;
+r.p0 = portAt(r.A, r.sa, r.ta);
+r.p1 = portAt(r.B, r.sb, r.tb);
+});
+};
+assignPorts();
+const NORM = { after: [1, 0], before: [-1, 0], lo: [0, -1], hi: [0, 1] };
+const erdK = (p0, p1) => Math.min(160, Math.max(40, Math.hypot(p1[0] - p0[0], p1[1] - p0[1]) / 2.5));
+const erdCurve = (p0, sa, k1, p1, sb, k2) => {
+const na = NORM[sa], nb = NORM[sb];
+return [p0, [p0[0] + na[0] * k1, p0[1] + na[1] * k1], [p1[0] + nb[0] * k2, p1[1] + nb[1] * k2], p1];
+};
 const cubic = (p0, c1, c2, p1, t) => {
 const u = 1 - t;
 return [0, 1].map(i => u * u * u * p0[i] + 3 * u * u * t * c1[i] + 3 * u * t * t * c2[i] + t * t * t * p1[i]);
 };
 const sCurve = (p, q) => { const m = (p[0] + q[0]) / 2; return [p, [m, p[1]], [m, q[1]], q]; };
+const sampleSeg = (s, n = 24) => {
+const pts = [];
+for (let k = 0; k <= n; k++) pts.push(cubic(s[0], s[1], s[2], s[3], k / n));
+return pts;
+};
 const sample = (knots, n = 24) => {
 const pts = [];
 for (let i = 0; i + 1 < knots.length; i++) { const s = sCurve(knots[i], knots[i + 1]); for (let k = 0; k <= n; k++) pts.push(cubic(s[0], s[1], s[2], s[3], k / n)); }
 return pts;
 };
-const hitBox = (pts, o) => pts.some(p => p[0] > o.aS - BX.CLEAR && p[0] < o.aE + BX.CLEAR && p[1] > o.cS - BX.CLEAR && p[1] < o.cE + BX.CLEAR);
+const hitBox = (pts, o, pad = BX.CLEAR) => pts.some(p => p[0] > o.aS - pad && p[0] < o.aE + pad && p[1] > o.cS - pad && p[1] < o.cE + pad);
+const hitsAny = (pts, r, pad = BX.CLEAR) => all.some(o => o !== r.A && o !== r.B && hitBox(pts, o, pad));
 const all = Object.values(box);
-const reqs = [];
+const findClearErd = (r, lockSides) => {
+const crossPref = r.B.cc >= r.A.cc ? 'hi' : 'lo';
+const crossOpp = crossPref === 'hi' ? 'lo' : 'hi';
+const pairs = lockSides
+? [{ sa: r.sa, sb: r.sb, pen: 0 }]
+: [
+{ sa: 'after', sb: 'before', pen: 0 },
+{ sa: 'after', sb: crossOpp, pen: 1 },
+{ sa: crossPref, sb: 'before', pen: 1 },
+{ sa: 'lo', sb: 'lo', pen: 1.5 },
+{ sa: 'hi', sb: 'hi', pen: 1.5 },
+{ sa: 'after', sb: crossPref, pen: 2 },
+{ sa: crossOpp, sb: 'before', pen: 2 },
+{ sa: crossPref, sb: crossOpp, pen: 2.5 },
+];
+let best = null;
+for (let pi = 0; pi < pairs.length; pi++) {
+const { sa, sb, pen } = pairs[pi];
+if (best && pen > best.pen + 1.5) continue;
+const p0 = (lockSides || sa === r.sa) ? r.p0 : portAt(r.A, sa, 0);
+const p1 = (lockSides || sb === r.sb) ? r.p1 : portAt(r.B, sb, 0);
+const kDef = erdK(p0, p1);
+const da = Math.abs(p1[0] - p0[0]), dc = Math.abs(p1[1] - p0[1]);
+const ks = [];
+if (sa === sb) {
+const dir = sa === 'hi' ? 1 : -1;
+const base = sa === 'hi' ? Math.max(p0[1], p1[1]) : Math.min(p0[1], p1[1]);
+[48, 84, 128, 180, 240, 320, 420].forEach(d => {
+const out = base + dir * d;
+ks.push([Math.abs(out - p0[1]), Math.abs(out - p1[1])]);
+});
+} else if ((sa === 'after' || sa === 'before') !== (sb === 'after' || sb === 'before')) {
+const b1 = (sa === 'after' || sa === 'before') ? da : dc;
+const b2 = (sb === 'after' || sb === 'before') ? da : dc;
+[[0.55, 0.55], [0.75, 0.45], [0.45, 0.75], [0.95, 0.3], [0.3, 0.95], [1.1, 1.1]].forEach(([f1, f2]) => {
+ks.push([Math.min(520, Math.max(36, b1 * f1)), Math.min(520, Math.max(36, b2 * f2))]);
+});
+} else {
+const big = Math.min(560, Math.max(200, da * 0.85));
+[[kDef, kDef], [da * 0.65, da * 0.35], [da * 0.35, da * 0.65], [da * 0.8, da * 0.2], [da * 0.2, da * 0.8], [40, big], [big, 40]]
+.forEach(pair => ks.push(pair));
+}
+for (let ki = 0; ki < ks.length; ki++) {
+const k1 = ks[ki][0], k2 = ks[ki][1];
+const c = erdCurve(p0, sa, k1, p1, sb, k2);
+const pts = sampleSeg(c, 32);
+if (hitsAny(pts, r, BX.CLEAR)) continue;
+const len = Math.hypot(c[1][0] - c[0][0], c[1][1] - c[0][1]) + Math.hypot(c[2][0] - c[1][0], c[2][1] - c[1][1]) + Math.hypot(c[3][0] - c[2][0], c[3][1] - c[2][1]);
+if (!best || pen < best.pen - 0.1 || (Math.abs(pen - best.pen) <= 0.1 && len < best.len)) {
+best = { sa, sb, k1, k2, pen, len, c };
+}
+}
+}
+return best;
+};
+let sidesChanged = false;
+const needCorridor = [];
 live.forEach(e => {
 const r = rec[e.id];
-if (r.kind === 'back') return;
-r.p0 = portAt(r.A, r.sa, r.ta); r.p1 = portAt(r.B, r.sb, r.tb);
 if (r.kind !== 'fwd') return;
 const between = all.filter(o => o !== r.A && o !== r.B && o.ca > r.p0[0] && o.ca < r.p1[0]);
 if (r.na === 1 && r.nb === 1) {
@@ -13187,13 +13271,50 @@ const lp = []; for (let k = 0; k <= 30; k++) lp.push([line[0][0] + (line[1][0] -
 if (!between.some(o => hitBox(lp, o))) { r.p0 = portAtC(r.A, 'after', c); r.p1 = portAtC(r.B, 'before', c); r.straight = true; return; }
 }
 }
+const kDef = erdK(r.p0, r.p1);
+const defCurve = erdCurve(r.p0, r.sa, kDef, r.p1, r.sb, kDef);
+if (!hitsAny(sampleSeg(defCurve, 28), r)) {
+r.k1 = kDef; r.k2 = kDef;
+return;
+}
+const pick = findClearErd(r, false);
+if (pick) {
+if (pick.sa !== r.sa || pick.sb !== r.sb) sidesChanged = true;
+r.sa = pick.sa; r.sb = pick.sb; r.k1 = pick.k1; r.k2 = pick.k2; r.alt = true;
+return;
+}
+needCorridor.push(r);
+});
+if (sidesChanged) {
+assignPorts();
+live.forEach(e => {
+const r = rec[e.id];
+if (r.kind !== 'fwd' || r.straight || needCorridor.includes(r)) return;
+const k1 = r.k1 != null ? r.k1 : erdK(r.p0, r.p1);
+const k2 = r.k2 != null ? r.k2 : erdK(r.p0, r.p1);
+const c = erdCurve(r.p0, r.sa, k1, r.p1, r.sb, k2);
+if (!hitsAny(sampleSeg(c, 28), r, BX.CLEAR - 2)) {
+r.k1 = k1; r.k2 = k2;
+return;
+}
+const refined = findClearErd(r, true);
+if (refined) { r.k1 = refined.k1; r.k2 = refined.k2; return; }
+r.sa = 'after'; r.sb = 'before'; r.alt = false;
+needCorridor.push(r);
+});
+if (needCorridor.some(r => r.alt === false)) assignPorts();
+}
+const reqs = [];
+needCorridor.forEach(r => {
+const between = all.filter(o => o !== r.A && o !== r.B && o.ca > r.p0[0] && o.ca < r.p1[0]);
 const pts = sample([r.p0, r.p1]);
 const hits = between.filter(o => hitBox(pts, o));
 if (!hits.length) return;
-const buckets = {};
-between.forEach(o => { (buckets[Math.round(o.ca / 8)] = buckets[Math.round(o.ca / 8)] || []).push(o); });
-Object.keys(buckets).forEach(bk => {
-const rep = buckets[bk][0];
+const allBuckets = {};
+between.forEach(o => { (allBuckets[Math.round(o.ca / 8)] = allBuckets[Math.round(o.ca / 8)] || []).push(o); });
+const buildRuns = (bucketKeys) => {
+const rankReqs = [...bucketKeys].map(bk => {
+const rep = allBuckets[bk][0];
 const layer = all.filter(o => Math.abs(o.ca - rep.ca) <= 8).sort((p, q) => p.cS - q.cS);
 const aIn = Math.min(...layer.map(o => o.aS)) - 6, aOut = Math.max(...layer.map(o => o.aE)) + 6, aMid = (aIn + aOut) / 2;
 const ref = r.p0[1] + (r.p1[1] - r.p0[1]) * ((aMid - r.p0[0]) / ((r.p1[0] - r.p0[0]) || 1));
@@ -13201,23 +13322,90 @@ const gaps = [{ lo: -Infinity, hi: layer[0].cS }];
 for (let i = 0; i + 1 < layer.length; i++) if (layer[i + 1].cS - layer[i].cE >= 2 * BX.CLEAR + 4) gaps.push({ lo: layer[i].cE, hi: layer[i + 1].cS });
 gaps.push({ lo: layer[layer.length - 1].cE, hi: Infinity });
 let best = null, bestD = Infinity;
-gaps.forEach((g, gi) => {
+gaps.forEach((g) => {
 const d = ref < g.lo ? g.lo - ref : ref > g.hi ? ref - g.hi : 0;
 const dd = d * 1000 + Math.abs(ref - (isFinite(g.lo + g.hi) ? (g.lo + g.hi) / 2 : isFinite(g.lo) ? g.lo : g.hi));
-if (dd < bestD) { bestD = dd; best = { g, gi }; }
+if (dd < bestD) { bestD = dd; best = g; }
 });
-reqs.push({ r, key: `${bk}|${best.gi}`, g: best.g, aIn, aOut, ref });
+return { lo: best.lo, hi: best.hi, aIn, aOut, aMid, ref };
+}).sort((p, q) => p.aMid - q.aMid);
+const merged = [];
+rankReqs.forEach(q => {
+const prev = merged[merged.length - 1];
+if (prev) {
+const ilo = Math.max(prev.lo, q.lo), ihi = Math.min(prev.hi, q.hi);
+if (ihi - ilo >= 2 * BX.CLEAR + 4) {
+prev.lo = ilo; prev.hi = ihi; prev.aOut = Math.max(prev.aOut, q.aOut);
+prev.refSum += q.ref; prev.count++;
+return;
+}
+}
+merged.push({ lo: q.lo, hi: q.hi, aIn: q.aIn, aOut: q.aOut, refSum: q.ref, count: 1 });
 });
+return merged.map(run => {
+const aIn = Math.max(run.aIn, r.p0[0] + 8), aOut = Math.min(run.aOut, r.p1[0] - 8);
+if (aIn >= aOut) return null;
+const ref = run.refSum / run.count;
+let cPref;
+if (!isFinite(run.lo)) cPref = run.hi - 24;
+else if (!isFinite(run.hi)) cPref = run.lo + 24;
+else {
+const pad = Math.min(24, (run.hi - run.lo) / 2);
+cPref = Math.max(run.lo + pad, Math.min(run.hi - pad, ref));
+}
+return { r, lo: run.lo, hi: run.hi, aIn, aOut, ref, cPref };
+}).filter(Boolean);
+};
+const activeBuckets = new Set(hits.map(o => String(Math.round(o.ca / 8))));
+let runs = [];
+for (let iter = 0; iter <= Object.keys(allBuckets).length; iter++) {
+runs = buildRuns(activeBuckets);
+const testKnots = [r.p0];
+runs.forEach(q => { testKnots.push([q.aIn, q.cPref], [q.aOut, q.cPref]); });
+testKnots.push(r.p1);
+const testPts = sample(testKnots, 24);
+let added = false;
+between.forEach(o => {
+const bk = String(Math.round(o.ca / 8));
+if (!activeBuckets.has(bk) && hitBox(testPts, o)) { activeBuckets.add(bk); added = true; }
 });
-const groups = {};
-reqs.forEach(q => { (groups[q.key] = groups[q.key] || []).push(q); });
-Object.values(groups).forEach(list => {
-list.sort((p, q) => p.ref - q.ref);
-list.forEach((q, i) => {
-const g = q.g, m = list.length;
-const c = isFinite(g.lo) && isFinite(g.hi) ? g.lo + ((i + 1) / (m + 1)) * (g.hi - g.lo)
-: !isFinite(g.lo) ? g.hi - 24 - 14 * (m - 1 - i) : g.lo + 24 + 14 * i;
-q.r.wps.push([q.aIn, c], [q.aOut, c]);
+if (!added) break;
+}
+runs.forEach(run => reqs.push(run));
+});
+const seen = new Set();
+reqs.forEach((seed, si) => {
+if (seen.has(si)) return;
+const cluster = [], queue = [si];
+seen.add(si);
+for (let k = 0; k < queue.length; k++) {
+const u = reqs[queue[k]];
+cluster.push(u);
+reqs.forEach((v, vi) => {
+if (seen.has(vi)) return;
+if (u.aIn < v.aOut && v.aIn < u.aOut && Math.max(u.lo, v.lo) < Math.min(u.hi, v.hi) && Math.abs(u.cPref - v.cPref) < 14) {
+seen.add(vi); queue.push(vi);
+}
+});
+}
+cluster.sort((p, q) => p.ref - q.ref || p.r.p0[1] - q.r.p0[1] || String(p.r.e.id).localeCompare(String(q.r.e.id)));
+const cLo = Math.max(...cluster.map(x => x.lo)), cHi = Math.min(...cluster.map(x => x.hi)), m = cluster.length;
+if (m === 1) {
+cluster[0].c = cluster[0].cPref;
+} else if (!isFinite(cLo)) {
+cluster.forEach((x, i) => { x.c = cHi - 24 - 14 * (m - 1 - i); });
+} else if (!isFinite(cHi)) {
+cluster.forEach((x, i) => { x.c = cLo + 24 + 14 * i; });
+} else if (cHi - cLo >= 14 * (m + 1)) {
+const avg = cluster.reduce((s, x) => s + x.cPref, 0) / m;
+const halfSpan = 14 * (m - 1) / 2;
+const center = Math.max(cLo + 14 + halfSpan, Math.min(cHi - 14 - halfSpan, avg));
+cluster.forEach((x, i) => { x.c = center - halfSpan + 14 * i; });
+} else {
+cluster.forEach((x, i) => { x.c = cLo + ((i + 1) / (m + 1)) * (cHi - cLo); });
+}
+cluster.forEach(q => {
+q.r.wps.push([q.aIn, q.c], [q.aOut, q.c]);
 });
 });
 const backs = live.filter(e => rec[e.id].kind === 'back')
@@ -13236,30 +13424,66 @@ const fmt = (p) => { const s = S(p); return `${f1(s[0])} ${f1(s[1])}`; };
 const routes = {};
 let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
 const grow = (x, y) => { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); };
-Object.values(boxes).forEach(b => { grow(b.x, b.y); grow(b.x + b.w, b.y + b.h); });
+const screenBoxes = Object.values(boxes);
+screenBoxes.forEach(b => { grow(b.x, b.y); grow(b.x + b.w, b.y + b.h); });
+const placedLabels = [];
+const overlapsRect = (a, b, pad = 0) => a.x < b.x + b.w + pad && a.x + a.w + pad > b.x && a.y < b.y + b.h + pad && a.y + a.h + pad > b.y;
+const evalPath = (segs, u) => {
+const idx = Math.min(segs.length - 1, Math.floor(u * segs.length));
+const localU = Math.min(1, Math.max(0, u * segs.length - idx));
+const s = segs[idx];
+return cubic(s[0], s[1], s[2], s[3], localU);
+};
 live.forEach(e => {
 const r = rec[e.id];
 let segs;
 if (r.kind === 'back') segs = [[r.p0, [r.p0[0], r.p0[1] - r.k], [r.p1[0], r.p1[1] - r.k], r.p1]];
-else if (r.kind === 'cross') { const m = (r.p0[1] + r.p1[1]) / 2; segs = [[r.p0, [r.p0[0], m], [r.p1[0], m], r.p1]]; }
-else {
+else if (r.kind === 'cross') {
+const k = erdK(r.p0, r.p1);
+segs = [erdCurve(r.p0, r.sa, k, r.p1, r.sb, k)];
+} else if (r.wps.length) {
 const knots = [r.p0, ...r.wps.sort((p, q) => p[0] - q[0]), r.p1];
 segs = []; for (let i = 0; i + 1 < knots.length; i++) segs.push(sCurve(knots[i], knots[i + 1]));
+} else {
+const k1 = r.k1 != null ? r.k1 : erdK(r.p0, r.p1);
+const k2 = r.k2 != null ? r.k2 : erdK(r.p0, r.p1);
+segs = [erdCurve(r.p0, r.sa, k1, r.p1, r.sb, k2)];
 }
 let d = `M ${fmt(segs[0][0])}`;
 segs.forEach(s => {
-if (r.straight || (s[0][1] === s[3][1] && s[1][1] === s[0][1])) d += ` L ${fmt(s[3])}`;
+if (r.straight || (s[0][1] === s[3][1] && s[1][1] === s[0][1] && s[2][1] === s[0][1])) d += ` L ${fmt(s[3])}`;
 else d += ` C ${fmt(s[1])} ${fmt(s[2])} ${fmt(s[3])}`;
 });
-const first = segs[0];
-let at = cubic(first[0], first[1], first[2], first[3], 0.5);
-if (r.kind === 'fwd' && e.label) {
-const half = (tb ? 22 : String(e.label).length * BX.LABEL_CHAR + BX.LABEL_PAD) / 2;
-const want = Math.min(r.p0[0] + Math.max(44, half + 22), (first[0][0] + first[3][0]) / 2);
-let bd = Infinity;
-for (let k = 0; k <= 40; k++) { const p = cubic(first[0], first[1], first[2], first[3], k / 40); if (Math.abs(p[0] - want) < bd) { bd = Math.abs(p[0] - want); at = p; } }
+let lp = S(evalPath(segs, 0.5));
+if (e.label) {
+const lw = Math.min(140, Math.ceil(String(e.label).length * BX.LABEL_CHAR) + BX.LABEL_PAD);
+const lh = 22;
+let best = null;
+const us = r.kind === 'fwd' ? [0.5, 0.35, 0.65, 0.24, 0.76, 0.16, 0.84] : [0.5, 0.38, 0.62, 0.26, 0.74];
+for (let ui = 0; ui < us.length; ui++) {
+const u = us[ui];
+const pt = S(evalPath(segs, u));
+const pA = S(evalPath(segs, Math.max(0, u - 0.02))), pB = S(evalPath(segs, Math.min(1, u + 0.02)));
+const tx = pB[0] - pA[0], ty = pB[1] - pA[1], tl = Math.hypot(tx, ty) || 1;
+const nrm = [-ty / tl, tx / tl];
+for (const o of [0, 14, -14, 28, -28]) {
+const cx = pt[0] + nrm[0] * o, cy = pt[1] + nrm[1] * o;
+const rect = { x: cx - lw / 2, y: cy - lh / 2, w: lw, h: lh };
+let score = Math.abs(o) * 0.05 + Math.abs(u - 0.5) * 15;
+if (screenBoxes.some(b => overlapsRect(rect, b, 2))) score += 1000;
+if (placedLabels.some(pl => overlapsRect(rect, pl, 4))) score += 500;
+if (!best || score < best.score) best = { pt: [cx, cy], rect, score };
+if (score === 0) break;
 }
-const lp = S(at);
+if (best && best.score === 0) break;
+}
+if (best) {
+lp = best.pt;
+placedLabels.push(best.rect);
+grow(best.rect.x, best.rect.y);
+grow(best.rect.x + best.rect.w, best.rect.y + best.rect.h);
+}
+}
 segs.forEach(s => { for (let k = 0; k <= 16; k++) { const p = S(cubic(s[0], s[1], s[2], s[3], k / 16)); grow(p[0], p[1]); } });
 routes[e.id] = { d, lx: f1(lp[0]), ly: f1(lp[1]), kind: r.kind };
 });
@@ -14181,6 +14405,9 @@ if (!trimmed) return '';
 if (trimmed.charAt(0) === '#') return trimmed;
 var compact = trimmed.replace(/[\s\u0000-\u0020\u007F]+/g, '');
 if (/^[/\\]{2}/.test(compact)) return '';
+if (/^www\.[a-z0-9-]+(?:\.[a-z0-9-]+)+(?:[/:?#][^\s]*)?$/i.test(trimmed)) {
+return 'https://' + trimmed;
+}
 var colonIdx = compact.indexOf(':');
 if (colonIdx === -1) return '';
 var scheme = compact.slice(0, colonIdx).toLowerCase();
@@ -14325,6 +14552,29 @@ return;
 }
 el.innerHTML = clean;
 }
+function splitUrlTrailing(rawUrl) {
+var url = String(rawUrl || '');
+var trail = '';
+while (url.length > 0) {
+var last = url.charAt(url.length - 1);
+if (/[.,;:!?'"]/.test(last) || last === ']') {
+trail = last + trail;
+url = url.slice(0, -1);
+} else if (last === ')') {
+var opens = (url.match(/\(/g) || []).length;
+var closes = (url.match(/\)/g) || []).length;
+if (closes > opens) {
+trail = last + trail;
+url = url.slice(0, -1);
+} else {
+break;
+}
+} else {
+break;
+}
+}
+return { url: url, trail: trail };
+}
 function renderInline(text, options) {
 var opts = options || {};
 var str = String(text == null ? '' : text);
@@ -14361,7 +14611,7 @@ out += str.charAt(i);
 i++;
 }
 out = out.replace(/<br\s*\/?>/gi, function () { return hold('<br>'); });
-out = out.replace(/\[([^\]]+)\]\(([^)\r\n]+)\)/g, function (_m, label, rawHref) {
+out = out.replace(/\[([^\]]+)\]\(((?:[^()\r\n]|\([^()\r\n]*\))+)\)/g, function (_m, label, rawHref) {
 var safeHref = sanitizeLinkHref(rawHref);
 var innerHtml = formatInlineEmphasis(escapeHtml(label));
 if (!safeHref) {
@@ -14369,6 +14619,19 @@ return hold(innerHtml);
 }
 var targetAttrs = isExternalHttpUrl(safeHref) ? ' target="_blank" rel="noopener noreferrer"' : '';
 return hold('<a href="' + escapeHtml(safeHref) + '"' + targetAttrs + '>' + innerHtml + '</a>');
+});
+out = out.replace(/<((?:https?:\/\/|mailto:)[^\s<>]+)>/gi, function (_m, rawHref) {
+var safeHref = sanitizeLinkHref(rawHref);
+if (!safeHref) return escapeHtml(_m);
+var targetAttrs = isExternalHttpUrl(safeHref) ? ' target="_blank" rel="noopener noreferrer"' : '';
+return hold('<a href="' + escapeHtml(safeHref) + '"' + targetAttrs + '>' + escapeHtml(rawHref) + '</a>');
+});
+out = out.replace(/(^|[\s(>\[])((?:https?:\/\/|www\.)[^\s<>\r\n"']+)/gi, function (_m, lead, rawUrl) {
+var parts = splitUrlTrailing(rawUrl);
+var safeHref = sanitizeLinkHref(parts.url);
+if (!safeHref) return lead + rawUrl;
+var targetAttrs = isExternalHttpUrl(safeHref) ? ' target="_blank" rel="noopener noreferrer"' : '';
+return lead + hold('<a href="' + escapeHtml(safeHref) + '"' + targetAttrs + '>' + escapeHtml(parts.url) + '</a>') + parts.trail;
 });
 out = escapeHtml(out);
 out = formatInlineEmphasis(out);
@@ -15140,6 +15403,7 @@ var lastCommittedMd = currentMd;
 var isRaw = false;
 var destroyed = false;
 var savedRange = null;
+var editingAnchor = null;
 var activeTableMenu = null;
 var cleanups = [];
 function listen(target, type, fn, capture) {
@@ -15208,7 +15472,8 @@ linkTextInput.className = 'spec-ed-link-input spec-ed-link-text';
 linkTextInput.placeholder = 'Link label';
 linkTextInput.setAttribute('aria-label', 'Link label');
 var linkUrlInput = document.createElement('input');
-linkUrlInput.type = 'url';
+linkUrlInput.type = 'text';
+linkUrlInput.inputMode = 'url';
 linkUrlInput.className = 'spec-ed-link-input spec-ed-link-url';
 linkUrlInput.placeholder = 'https://example.com';
 linkUrlInput.setAttribute('aria-label', 'Link URL');
@@ -15802,22 +16067,67 @@ placeCaretAtEnd(firstTh);
 }
 emitCommit(false);
 }
+function createLinkEl(safeHref, label) {
+var a = document.createElement('a');
+a.href = safeHref;
+if (isExternalHttpUrl(safeHref)) {
+a.target = '_blank';
+a.rel = 'noopener noreferrer';
+}
+a.textContent = label;
+return a;
+}
+function openSafeHref(rawHref) {
+var safeHref = sanitizeLinkHref(rawHref);
+if (!safeHref) return false;
+if (isExternalHttpUrl(safeHref)) {
+if (typeof window !== 'undefined' && typeof window.open === 'function') {
+var win = window.open(safeHref, '_blank', 'noopener,noreferrer');
+if (win) win.opener = null;
+}
+return true;
+}
+if (/^mailto:/i.test(safeHref) && typeof window !== 'undefined' && window.location) {
+window.location.href = safeHref;
+return true;
+}
+if (safeHref.charAt(0) === '#' && typeof document !== 'undefined') {
+var targetId = safeHref.slice(1);
+var targetEl = targetId ? document.getElementById(targetId) : null;
+if (targetEl && typeof targetEl.scrollIntoView === 'function') {
+targetEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+return true;
+}
+return false;
+}
 function openLinkPopover() {
 if (readOnly || isRaw) return;
 var sel = window.getSelection();
+editingAnchor = null;
 if (sel && sel.rangeCount > 0 && surfaceEl.contains(sel.anchorNode)) {
 savedRange = sel.getRangeAt(0).cloneRange();
+var anchorEl = sel.anchorNode.nodeType === 1 ? sel.anchorNode : sel.anchorNode.parentElement;
+var existing = anchorEl && anchorEl.closest ? anchorEl.closest('a') : null;
+if (existing && surfaceEl.contains(existing)) {
+editingAnchor = existing;
+linkTextInput.value = existing.textContent || '';
+linkUrlInput.value = existing.getAttribute('href') || '';
+} else {
 linkTextInput.value = sel.toString() || '';
+linkUrlInput.value = '';
+}
 } else {
 savedRange = null;
 linkTextInput.value = '';
-}
 linkUrlInput.value = '';
+}
 linkBarEl.hidden = false;
-(linkTextInput.value ? linkUrlInput : linkTextInput).focus();
+(linkTextInput.value && !linkUrlInput.value ? linkUrlInput : (linkUrlInput.value ? linkUrlInput : linkTextInput)).focus();
 }
 function closeLinkPopover(restoreFocus) {
 linkBarEl.hidden = true;
+editingAnchor = null;
 if (restoreFocus && !readOnly) {
 surfaceEl.focus();
 if (savedRange) {
@@ -15833,20 +16143,27 @@ function applyLinkFromPopover() {
 var rawUrl = linkUrlInput.value.trim();
 var safeHref = sanitizeLinkHref(rawUrl);
 if (!safeHref) {
-linkUrlInput.setCustomValidity('Enter an http, https, mailto, or # link.');
+linkUrlInput.setCustomValidity('Enter an http, https, mailto, www., or # link.');
 if (typeof linkUrlInput.reportValidity === 'function') linkUrlInput.reportValidity();
 return;
 }
 linkUrlInput.setCustomValidity('');
 var label = linkTextInput.value.trim() || safeHref;
+var targetAnchor = editingAnchor && surfaceEl.contains(editingAnchor) ? editingAnchor : null;
 closeLinkPopover(true);
-var a = document.createElement('a');
-a.href = safeHref;
+if (targetAnchor) {
+targetAnchor.href = safeHref;
 if (isExternalHttpUrl(safeHref)) {
-a.target = '_blank';
-a.rel = 'noopener noreferrer';
+targetAnchor.target = '_blank';
+targetAnchor.rel = 'noopener noreferrer';
+} else {
+targetAnchor.removeAttribute('target');
+targetAnchor.removeAttribute('rel');
 }
-a.textContent = label;
+targetAnchor.textContent = label;
+placeCaretAtEnd(targetAnchor);
+} else {
+var a = createLinkEl(safeHref, label);
 var sel = window.getSelection();
 if (sel && sel.rangeCount > 0 && surfaceEl.contains(sel.anchorNode)) {
 var r = sel.getRangeAt(0);
@@ -15860,6 +16177,7 @@ sel.addRange(r);
 var p = document.createElement('p');
 p.appendChild(a);
 surfaceEl.appendChild(p);
+}
 }
 emitCommit(false);
 }
@@ -16181,6 +16499,32 @@ var idx = rawIdx != null && rawIdx !== '' ? parseInt(rawIdx, 10) : NaN;
 if (kind === 'row') insertRowAt(wrap, idx);
 else if (kind === 'col') insertColAt(wrap, idx);
 }
+function replaceTextMatchWithLink(textNode, matchStart, matchEnd, safeHref, label, trailingText, caretOffset) {
+var parent = textNode.parentNode;
+if (!parent) return null;
+var beforeText = textNode.textContent.slice(0, matchStart);
+var afterText = trailingText + textNode.textContent.slice(matchEnd);
+var a = createLinkEl(safeHref, label);
+var frag = document.createDocumentFragment();
+if (beforeText) frag.appendChild(document.createTextNode(beforeText));
+frag.appendChild(a);
+var afterNode = document.createTextNode(afterText || '\u200B');
+frag.appendChild(afterNode);
+parent.replaceChild(frag, textNode);
+var pos = trailingText ? trailingText.length : (afterText ? 0 : 1);
+if (typeof caretOffset === 'number') pos = Math.max(0, Math.min(afterNode.textContent.length, caretOffset));
+if (typeof document.createRange === 'function') {
+var r = document.createRange();
+r.setStart(afterNode, pos);
+r.collapse(true);
+var sel = window.getSelection();
+if (sel) {
+sel.removeAllRanges();
+sel.addRange(r);
+}
+}
+return { node: afterNode, offset: pos };
+}
 function tryLiveTypingTrigger() {
 var sel = window.getSelection();
 if (!sel || !sel.isCollapsed || sel.rangeCount === 0) return false;
@@ -16188,10 +16532,49 @@ var range = sel.getRangeAt(0);
 var node = range.startContainer;
 if (!node || node.nodeType !== 3 || !surfaceEl.contains(node)) return false;
 var el = node.parentElement;
-if (!el || el.closest('.spec-ed-table-wrap') || el.closest('code') || el.closest('pre')) return false;
+if (!el || el.closest('code') || el.closest('pre')) return false;
+var beforeCaret = node.textContent.slice(0, range.startOffset);
+if (!el.closest('a')) {
+var converted = false;
+while (beforeCaret) {
+var mdRe = /\[([^\[\]\r\n]+)\]\(((?:[^()\s\r\n]|\([^()\r\n]*\))+)\)/g;
+var mdPick = null;
+var mdM;
+while ((mdM = mdRe.exec(beforeCaret)) !== null) {
+var safeMd = sanitizeLinkHref(mdM[2]);
+if (safeMd) {
+mdPick = { index: mdM.index, end: mdM.index + mdM[0].length, href: safeMd, label: mdM[1], trail: '' };
+break;
+}
+}
+var webRe = /(^|[\s(])((?:https?:\/\/|www\.)[^\s<>"'\u00A0]+)([\s\u00A0])/g;
+var webPick = null;
+var webM;
+while ((webM = webRe.exec(beforeCaret)) !== null) {
+var parts = splitUrlTrailing(webM[2]);
+var safeWeb = sanitizeLinkHref(parts.url);
+if (safeWeb) {
+var uStart = webM.index + webM[1].length;
+var uEnd = webM.index + webM[0].length;
+webPick = { index: uStart, end: uEnd, href: safeWeb, label: parts.url, trail: parts.trail + webM[3] };
+break;
+}
+}
+var pick = mdPick && webPick ? (mdPick.index <= webPick.index ? mdPick : webPick) : (mdPick || webPick);
+if (!pick) break;
+var remainingBefore = beforeCaret.slice(pick.end);
+var nextPos = pick.trail.length + remainingBefore.length;
+var res = replaceTextMatchWithLink(node, pick.index, pick.end, pick.href, pick.label, pick.trail, nextPos);
+if (!res) break;
+converted = true;
+node = res.node;
+beforeCaret = node.textContent.slice(0, res.offset);
+}
+if (converted) return true;
+}
+if (el.closest('.spec-ed-table-wrap')) return false;
 var block = el.closest('p, div, li');
 if (!block || block === surfaceEl) return false;
-var beforeCaret = node.textContent.slice(0, range.startOffset);
 if (block.tagName === 'LI') {
 if (!hasClass(block, 'spec-md-task')) {
 var taskTrig = beforeCaret.match(/^\[([ xX]?)\][\s\u00A0]$/);
@@ -16451,9 +16834,68 @@ handleInsertButton(lWrap._tblInsertBtn);
 return;
 }
 var anchor = e.target.closest ? e.target.closest('a') : null;
-if (anchor && !readOnly && !e.metaKey && !e.ctrlKey) {
+if (anchor) {
+var safeAnchorHref = sanitizeLinkHref(anchor.getAttribute('href') || '');
+if (!readOnly) {
+e.preventDefault();
+if (safeAnchorHref) openSafeHref(safeAnchorHref);
+} else if (!safeAnchorHref) {
 e.preventDefault();
 }
+}
+});
+listen(surfaceEl, 'paste', function (e) {
+if (readOnly || !e.clipboardData) return;
+var plain = e.clipboardData.getData ? (e.clipboardData.getData('text/plain') || '') : '';
+var html = e.clipboardData.getData ? (e.clipboardData.getData('text/html') || '') : '';
+var sel = window.getSelection();
+if (!sel || sel.rangeCount === 0 || !surfaceEl.contains(sel.anchorNode)) return;
+var trimmedPlain = plain.trim();
+if (!sel.isCollapsed && trimmedPlain && !/\s/.test(trimmedPlain)) {
+var selHref = sanitizeLinkHref(trimmedPlain);
+if (selHref) {
+e.preventDefault();
+var a = createLinkEl(selHref, sel.toString());
+var rSel = sel.getRangeAt(0);
+rSel.deleteContents();
+rSel.insertNode(a);
+rSel.setStartAfter(a);
+rSel.collapse(true);
+sel.removeAllRanges();
+sel.addRange(rSel);
+updateEmptyState();
+emitCommit(false);
+return;
+}
+}
+var hasPlainLink = /\[([^\]]+)\]\(((?:[^()\r\n]|\([^()\r\n]*\))+)\)|(?:https?:\/\/|www\.)[^\s<>]+/i.test(plain);
+var insertHtml = '';
+if (hasPlainLink && (!html || !/<a\b/i.test(html))) {
+insertHtml = sanitizeHtml(renderInline(plain, { allowLineBreaks: true }));
+} else if (html) {
+insertHtml = sanitizeHtml(html);
+}
+if (!insertHtml) return;
+e.preventDefault();
+var range = sel.getRangeAt(0);
+range.deleteContents();
+var temp = document.createElement('div');
+setSafeHtml(temp, insertHtml);
+var frag = document.createDocumentFragment();
+var lastNode = null;
+while (temp.firstChild) {
+lastNode = temp.firstChild;
+frag.appendChild(lastNode);
+}
+if (lastNode) {
+range.insertNode(frag);
+range.setStartAfter(lastNode);
+range.collapse(true);
+sel.removeAllRanges();
+sel.addRange(range);
+}
+updateEmptyState();
+emitCommit(false);
 });
 listen(surfaceEl, 'input', function () {
 if (readOnly) return;
@@ -16648,7 +17090,7 @@ const NODE_WIDTH = LE_PROFILES.LR.NODE_W;
 const NODE_HEIGHT = LE_PROFILES.LR.NODE_H;
 const DECISION_WIDTH = LE_PROFILES.LR.NODE_W;
 const DECISION_HEIGHT = LE_PROFILES.LR.DEC_H;
-const isTB = () => chartData.direction === 'TB';
+const isTB = () => flowDir(chartData) === 'TB';
 const nodeScreenH = (n) => (isConnector(n) ? CONN.SIZE : n.type === 'decision' ? DECISION_HEIGHT : NODE_HEIGHT);
 const flowInset = (n) => (isTB() && !isConnector(n) ? (DECISION_HEIGHT - nodeScreenH(n)) / 2 : 0);
 const crossSize = (n) => (isConnector(n) ? CONN.SIZE : isTB() ? NODE_WIDTH : nodeScreenH(n));
@@ -19475,8 +19917,10 @@ if (btnDirection) btnDirection.addEventListener('click', () => {
 const prevLanes = laneBoxes();
 let nextLanes = null;
 withMotion(() => {
-if (isTB()) delete chartData.direction;
-else chartData.direction = 'TB';
+if (isTB()) {
+if (isBoxes()) chartData.direction = 'LR';
+else delete chartData.direction;
+} else chartData.direction = 'TB';
 if (isBoxes()) chartData._swimStale = true;
 selectedEdgeId = null;
 layoutDiagram(chartData);
@@ -19532,7 +19976,7 @@ specThumbTimer = setTimeout(() => specThumb.classList.remove('is-visible'), 900)
 specBody.addEventListener('scroll', () => updateSpecThumb(true), { passive: true });
 specBody.addEventListener('mouseenter', () => updateSpecThumb(true));
 if (window.ResizeObserver) new ResizeObserver(() => updateSpecThumb(false)).observe(specBody);
-const SPEC_MIN_W = 340;
+const SPEC_MIN_W = 240;
 const SPEC_MAX_W = 560;
 const SPEC_CLOSE_MS = 230;
 const SPEC_DIRTY_DEBOUNCE_MS = 600;
@@ -19979,7 +20423,7 @@ return ed;
 function buildSpecPreviewLine(md) {
 const line = String(md || '')
 .split(/\r?\n/)
-.map(l => l.replace(/^#{1,6}\s+/, '').replace(/^[-*+]\s+(\[[ xX]\]\s+)?/, '').replace(/^\d+\.\s+/, '').replace(/[`*_~]/g, '').trim())
+.map(l => l.replace(/^#{1,6}\s+/, '').replace(/^[-*+]\s+(\[[ xX]\]\s+)?/, '').replace(/^\d+\.\s+/, '').replace(/\[([^\]]+)\]\([^)]+\)/g, '$1').replace(/[`*_~]/g, '').trim())
 .find(Boolean) || '';
 return line.length > 96 ? `${line.slice(0, 95)}…` : line;
 }
@@ -20177,7 +20621,7 @@ openSpecLinkPop(key, linkBtn);
 const card = createSpecCard(key, headBtn, linkBtn, isActive, stepTitle);
 card.dataset.specNodes = linked.join(',');
 card.addEventListener('click', (e) => {
-if (e.target.closest('.spec-collapse-btn, .spec-card-title-btn, .spec-link-btn, .spec-link-chip-rm')) return;
+if (e.target.closest('.spec-collapse-btn, .spec-card-title-btn, .spec-link-btn, .spec-link-chip-rm, .spec-md a')) return;
 if (!linked.length) return;
 const same = selectedNodeIds.size === linked.length && linked.every(id => selectedNodeIds.has(id));
 if (!same) selectSpecNodes(linked, false);
