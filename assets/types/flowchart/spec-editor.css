@@ -8,7 +8,7 @@
   min-width: 0;
   color: var(--text-main);
   font-family: var(--font-ui);
-  font-size: var(--text-lg);
+  font-size: var(--text-rem-sm);
   line-height: var(--leading-normal);
 }
 
@@ -52,7 +52,7 @@
 .spec-ed.is-focused .spec-ed-toolbar,
 .spec-ed:focus-within .spec-ed-toolbar,
 .spec-ed.is-raw .spec-ed-toolbar {
-  max-height: 48px;
+  max-height: 80px;
   min-height: 34px;
   padding: var(--space-2);
   margin-block-start: var(--space-4);
@@ -234,7 +234,7 @@
   background: var(--bg-input);
   color: var(--text-main);
   font-family: var(--font-mono);
-  font-size: var(--text-md);
+  font-size: var(--text-rem-sm);
   line-height: var(--leading-normal);
   resize: vertical;
   outline: none;
@@ -248,7 +248,7 @@
 .spec-md {
   color: var(--text-main);
   font-family: var(--font-ui);
-  font-size: var(--text-lg);
+  font-size: var(--text-rem-sm);
   line-height: var(--leading-normal);
   overflow-wrap: break-word;
 }
@@ -271,17 +271,17 @@
 }
 
 .spec-md h2 {
-  font-size: var(--text-2xl);
+  font-size: var(--text-rem-xl);
   padding-bottom: var(--space-2);
   border-bottom: 1px solid var(--border-color);
 }
 
 .spec-md h3 {
-  font-size: var(--text-xl);
+  font-size: var(--text-rem-lg);
 }
 
 .spec-md h4 {
-  font-size: var(--text-lg);
+  font-size: var(--text-rem-md);
 }
 
 .spec-md p {
@@ -302,7 +302,7 @@
   background: var(--bg-soft);
   color: var(--text-main);
   font-family: var(--font-mono);
-  font-size: var(--text-md);
+  font-size: var(--text-rem-sm);
 }
 
 .spec-md pre {
@@ -468,17 +468,17 @@
 .spec-md-table {
   width: 100%;
   border-collapse: collapse;
-  font-size: var(--text-md);
+  font-size: var(--text-rem-sm);
   line-height: var(--leading-snug);
 }
 
 .spec-md-table th,
 .spec-md-table td {
-  min-width: 72px;
+  min-width: 60px;
   padding: var(--space-4) var(--space-8);
   border-right: 1px solid var(--border-color);
   border-bottom: 1px solid var(--border-color);
-  font-size: var(--text-md);
+  font-size: var(--text-rem-sm);
   text-align: left;
   vertical-align: top;
   outline: none;

@@ -912,7 +912,7 @@
       right: calc(var(--dock-inset, 12px) + env(safe-area-inset-right, 0px));
       bottom: calc(var(--dock-inset, 12px) + env(safe-area-inset-bottom, 0px));
       width: var(--spec-sidebar-w, 400px);
-      min-width: 340px;
+      min-width: 240px;
       max-width: min(560px, calc(100vw - 24px));
       z-index: 90;
       display: flex;
@@ -924,7 +924,7 @@
       box-shadow: var(--shadow-md);
       color: var(--text-main);
       font-family: var(--font-ui);
-      font-size: var(--text-md);
+      font-size: var(--text-rem-sm);
       line-height: var(--leading-normal);
       transform: translateX(calc(100% + var(--space-24)));
       transition: transform var(--dur-layout) var(--curve-out), top var(--dur-base) var(--curve-out);
@@ -1092,13 +1092,13 @@
       overflow: clip;                      /* rounds the corners without becoming a scroll parent (keeps the sticky header) */
     }
     .spec-body[data-spec-view="all"] .spec-card:not(.spec-card-overview) .spec-md h2 {
-      font-size: var(--text-xl);
+      font-size: var(--text-rem-lg);
     }
     .spec-body[data-spec-view="all"] .spec-card:not(.spec-card-overview) .spec-md h3 {
-      font-size: var(--text-lg);
+      font-size: var(--text-rem-md);
     }
     .spec-body[data-spec-view="all"] .spec-card:not(.spec-card-overview) .spec-md h4 {
-      font-size: var(--text-md);
+      font-size: var(--text-rem-sm);
     }
     .spec-body[data-spec-view="all"] .spec-card.is-active {
       --head-bg: color-mix(in srgb, var(--primary) 10%, var(--card-bg));
@@ -1120,7 +1120,7 @@
       background: transparent;
     }
     .spec-body[data-spec-view="all"] .spec-card.spec-card-overview .spec-card-title {
-      font-size: var(--text-2xl);
+      font-size: var(--text-rem-xl);
     }
     .spec-body[data-spec-view="all"] .spec-card.spec-card-overview .spec-editor-host,
     .spec-body[data-spec-view="all"] .spec-card.spec-card-overview .spec-empty-inline {
@@ -1412,7 +1412,7 @@
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
-      font-size: var(--text-lg);
+      font-size: var(--text-rem-md);
       font-weight: var(--weight-semibold);
       line-height: var(--leading-snug);
       color: var(--text-main);
@@ -1443,13 +1443,13 @@
       flex: none;
       display: inline-flex;
       align-items: center;
-      max-width: 148px;
+      max-width: min(120px, 42%);
       padding: var(--space-2) var(--space-8);
       border: 0;
       border-radius: var(--radius-pill);
       background: var(--sw-pill-bg, var(--bg-soft));
       color: var(--sw-pill-ink, var(--text-soft));
-      font-size: var(--text-xs);
+      font-size: var(--text-rem-xs);
       font-weight: var(--weight-semibold);
       line-height: var(--leading-tight);
       overflow: hidden;
