@@ -1,6 +1,6 @@
 ---
 name: ultimate-diagram
-version: 1.11.4
+version: 1.12.0
 description: "Create, edit, and read interactive HTML/Artifact diagrams (swimlane flowcharts, sequence, ERD, UML use case, C4, Gantt, state). To read/explain a diagram-data .html, run --extract; never open it whole."
 ---
 
