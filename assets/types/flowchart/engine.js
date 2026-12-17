@@ -60,9 +60,9 @@
         };
         return { far: room(spans.far), near: room(spans.near) };
       }
-      // Switch LE to the profile for `data.direction` (anything but "TB" is left-to-right)
+      // Switch LE to the profile for `data.direction` (Boxes defaults to TB; Swimlanes defaults to LR)
       function useDirection(data) {
-        Object.assign(LE, LE_PROFILES[data && data.direction === 'TB' ? 'TB' : 'LR']);
+        Object.assign(LE, LE_PROFILES[flowDir(data) === 'TB' ? 'TB' : 'LR']);
       }
       // Python-style rounding (half to even) so scores tie-break identically in both engines
       const pyRound = (x) => {
@@ -1351,6 +1351,7 @@
       // The view a flowchart opens in: its own "view" when it has one, else plain Boxes for a diagram with no lanes or one
       // lane (there is no who-does-what to show), else Swimlanes. Only a view that differs from this default is stored.
       const flowView = (data) => data.view || ((data.lanes || []).length < 2 ? 'boxes' : 'swimlanes');
+      const flowDir = (data) => (data && data.direction) || (flowView(data || {}) === 'boxes' ? 'TB' : 'LR');
 
       // Entry point shared by every diagram type: lay out `data` in place (no DOM access).
       // Called by the page's Auto-Tidy button and by scripts/run_engine.mjs.
@@ -1791,7 +1792,7 @@
       function layoutBoxes(data) {
         const { steps, edges } = boxSteps(data);
         if (!steps.length) return;
-        const tb = data.direction === 'TB';
+        const tb = flowDir(data) === 'TB';
         const { rank, back, fwd } = boxRanks(steps, edges);
         const items = {}, layers = [], up = {}, down = {};
         const put = (it) => { items[it.id] = it; (layers[it.r] = layers[it.r] || []).push(it); up[it.id] = []; down[it.id] = []; };
@@ -1858,12 +1859,12 @@
         });
       }
 
-      // Arrows: a forward arrow leaves the far side of its box and enters the near side of the next (an S-curve, or a
-      // straight line when the two boxes line up); a loop-back arcs over the top (left in TB); boxes side by side across the
-      // flow join on their facing sides. Arrows sharing a box side fan out along it, so no two start or end at one point.
+      // Arrows: ERD-style single cubic Beziers leaving each box side at right angles (straight when aligned; a loop-back
+      // arcs over the top / left in TB). When a direct curve hits an intermediate box, try clean single-cubic detours
+      // across the four box sides (C-arc, L-curve, or shifted S-curve) before falling back to a merged corridor.
       function routeBoxes(data) {
         const { steps, edges } = boxSteps(data);
-        const tb = data.direction === 'TB';
+        const tb = flowDir(data) === 'TB';
         const box = {}, boxes = {};
         steps.forEach(n => {
           const s = boxSize(n), x = typeof n.bx === 'number' ? n.bx : 0, y = typeof n.by === 'number' ? n.by : 0;
@@ -1872,7 +1873,7 @@
           box[n.id] = o;
           boxes[n.id] = { x, y, w: s.w, h: s.h };
         });
-        const rec = {}, ports = {};
+        const rec = {};
         const live = edges.filter(e => box[e.from] && box[e.to]);
         live.forEach(e => {
           const A = box[e.from], B = box[e.to];
@@ -1882,15 +1883,6 @@
           else if (A.aS - B.aE >= 8) { kind = 'back'; sa = sb = 'lo'; }
           else { kind = 'cross'; if (B.cc >= A.cc) { sa = 'hi'; sb = 'lo'; } else { sa = 'lo'; sb = 'hi'; } }
           rec[e.id] = { e, A, B, kind, sa, sb, wps: [] };
-          (ports[`${A.id}|${sa}`] = ports[`${A.id}|${sa}`] || []).push({ id: e.id, end: 'from', other: B });
-          (ports[`${B.id}|${sb}`] = ports[`${B.id}|${sb}`] || []).push({ id: e.id, end: 'to', other: A });
-        });
-        // Slot of each arrow end on its side: t in [-1, 1] along the side; one arrow sits in the middle
-        Object.keys(ports).forEach(k => {
-          const side = k.split('|')[1], list = ports[k];
-          if (side === 'after' || side === 'before') list.sort((p, q) => p.other.cc - q.other.cc);
-          else list.sort((p, q) => q.other.ca - p.other.ca);
-          list.forEach((p, i) => { rec[p.id][p.end === 'from' ? 'ta' : 'tb'] = list.length === 1 ? 0 : ((i + 1) / (list.length + 1)) * 2 - 1; rec[p.id][p.end === 'from' ? 'na' : 'nb'] = list.length; });
         });
         const lim = (o) => (o.dec ? 0.5 : 0.8);
         // A diamond's side is its slanted edge: an arrow offset from the middle meets it nearer the centre
@@ -1907,25 +1899,119 @@
           const inset = o.dec ? (o.la / 2) * tt : 0;
           return [side === 'after' ? o.aE - inset : o.aS + inset, c];
         };
+        const assignPorts = () => {
+          const ports = {};
+          live.forEach(e => {
+            const r = rec[e.id];
+            (ports[`${r.A.id}|${r.sa}`] = ports[`${r.A.id}|${r.sa}`] || []).push({ id: e.id, end: 'from', other: r.B });
+            (ports[`${r.B.id}|${r.sb}`] = ports[`${r.B.id}|${r.sb}`] || []).push({ id: e.id, end: 'to', other: r.A });
+          });
+          Object.keys(ports).forEach(k => {
+            const side = k.split('|')[1], list = ports[k];
+            if (side === 'after' || side === 'before') list.sort((p, q) => p.other.cc - q.other.cc || String(p.id).localeCompare(String(q.id)));
+            else list.sort((p, q) => p.other.ca - q.other.ca || String(p.id).localeCompare(String(q.id)));
+            list.forEach((p, i) => {
+              rec[p.id][p.end === 'from' ? 'ta' : 'tb'] = list.length === 1 ? 0 : ((i + 1) / (list.length + 1)) * 2 - 1;
+              rec[p.id][p.end === 'from' ? 'na' : 'nb'] = list.length;
+            });
+          });
+          live.forEach(e => {
+            const r = rec[e.id];
+            if (r.straight) return;
+            r.p0 = portAt(r.A, r.sa, r.ta);
+            r.p1 = portAt(r.B, r.sb, r.tb);
+          });
+        };
+        assignPorts();
+
+        const NORM = { after: [1, 0], before: [-1, 0], lo: [0, -1], hi: [0, 1] };
+        const erdK = (p0, p1) => Math.min(160, Math.max(40, Math.hypot(p1[0] - p0[0], p1[1] - p0[1]) / 2.5));
+        const erdCurve = (p0, sa, k1, p1, sb, k2) => {
+          const na = NORM[sa], nb = NORM[sb];
+          return [p0, [p0[0] + na[0] * k1, p0[1] + na[1] * k1], [p1[0] + nb[0] * k2, p1[1] + nb[1] * k2], p1];
+        };
         const cubic = (p0, c1, c2, p1, t) => {
           const u = 1 - t;
           return [0, 1].map(i => u * u * u * p0[i] + 3 * u * u * t * c1[i] + 3 * u * t * t * c2[i] + t * t * t * p1[i]);
         };
         const sCurve = (p, q) => { const m = (p[0] + q[0]) / 2; return [p, [m, p[1]], [m, q[1]], q]; };
+        const sampleSeg = (s, n = 24) => {
+          const pts = [];
+          for (let k = 0; k <= n; k++) pts.push(cubic(s[0], s[1], s[2], s[3], k / n));
+          return pts;
+        };
         const sample = (knots, n = 24) => {
           const pts = [];
           for (let i = 0; i + 1 < knots.length; i++) { const s = sCurve(knots[i], knots[i + 1]); for (let k = 0; k <= n; k++) pts.push(cubic(s[0], s[1], s[2], s[3], k / n)); }
           return pts;
         };
-        const hitBox = (pts, o) => pts.some(p => p[0] > o.aS - BX.CLEAR && p[0] < o.aE + BX.CLEAR && p[1] > o.cS - BX.CLEAR && p[1] < o.cE + BX.CLEAR);
+        const hitBox = (pts, o, pad = BX.CLEAR) => pts.some(p => p[0] > o.aS - pad && p[0] < o.aE + pad && p[1] > o.cS - pad && p[1] < o.cE + pad);
+        const hitsAny = (pts, r, pad = BX.CLEAR) => all.some(o => o !== r.A && o !== r.B && hitBox(pts, o, pad));
         const all = Object.values(box);
-        const reqs = [];
+
+        // ERD-style single-cubic search across box sides (after/before/lo/hi) and handle lengths (k1, k2)
+        const findClearErd = (r, lockSides) => {
+          const crossPref = r.B.cc >= r.A.cc ? 'hi' : 'lo';
+          const crossOpp = crossPref === 'hi' ? 'lo' : 'hi';
+          const pairs = lockSides
+            ? [{ sa: r.sa, sb: r.sb, pen: 0 }]
+            : [
+                { sa: 'after', sb: 'before', pen: 0 },
+                { sa: 'after', sb: crossOpp, pen: 1 },
+                { sa: crossPref, sb: 'before', pen: 1 },
+                { sa: 'lo', sb: 'lo', pen: 1.5 },
+                { sa: 'hi', sb: 'hi', pen: 1.5 },
+                { sa: 'after', sb: crossPref, pen: 2 },
+                { sa: crossOpp, sb: 'before', pen: 2 },
+                { sa: crossPref, sb: crossOpp, pen: 2.5 },
+              ];
+          let best = null;
+          for (let pi = 0; pi < pairs.length; pi++) {
+            const { sa, sb, pen } = pairs[pi];
+            if (best && pen > best.pen + 1.5) continue;
+            const p0 = (lockSides || sa === r.sa) ? r.p0 : portAt(r.A, sa, 0);
+            const p1 = (lockSides || sb === r.sb) ? r.p1 : portAt(r.B, sb, 0);
+            const kDef = erdK(p0, p1);
+            const da = Math.abs(p1[0] - p0[0]), dc = Math.abs(p1[1] - p0[1]);
+            const ks = [];
+            if (sa === sb) {
+              const dir = sa === 'hi' ? 1 : -1;
+              const base = sa === 'hi' ? Math.max(p0[1], p1[1]) : Math.min(p0[1], p1[1]);
+              [48, 84, 128, 180, 240, 320, 420].forEach(d => {
+                const out = base + dir * d;
+                ks.push([Math.abs(out - p0[1]), Math.abs(out - p1[1])]);
+              });
+            } else if ((sa === 'after' || sa === 'before') !== (sb === 'after' || sb === 'before')) {
+              const b1 = (sa === 'after' || sa === 'before') ? da : dc;
+              const b2 = (sb === 'after' || sb === 'before') ? da : dc;
+              [[0.55, 0.55], [0.75, 0.45], [0.45, 0.75], [0.95, 0.3], [0.3, 0.95], [1.1, 1.1]].forEach(([f1, f2]) => {
+                ks.push([Math.min(520, Math.max(36, b1 * f1)), Math.min(520, Math.max(36, b2 * f2))]);
+              });
+            } else {
+              const big = Math.min(560, Math.max(200, da * 0.85));
+              [[kDef, kDef], [da * 0.65, da * 0.35], [da * 0.35, da * 0.65], [da * 0.8, da * 0.2], [da * 0.2, da * 0.8], [40, big], [big, 40]]
+                .forEach(pair => ks.push(pair));
+            }
+            for (let ki = 0; ki < ks.length; ki++) {
+              const k1 = ks[ki][0], k2 = ks[ki][1];
+              const c = erdCurve(p0, sa, k1, p1, sb, k2);
+              const pts = sampleSeg(c, 32);
+              if (hitsAny(pts, r, BX.CLEAR)) continue;
+              const len = Math.hypot(c[1][0] - c[0][0], c[1][1] - c[0][1]) + Math.hypot(c[2][0] - c[1][0], c[2][1] - c[1][1]) + Math.hypot(c[3][0] - c[2][0], c[3][1] - c[2][1]);
+              if (!best || pen < best.pen - 0.1 || (Math.abs(pen - best.pen) <= 0.1 && len < best.len)) {
+                best = { sa, sb, k1, k2, pen, len, c };
+              }
+            }
+          }
+          return best;
+        };
+
+        let sidesChanged = false;
+        const needCorridor = [];
         live.forEach(e => {
           const r = rec[e.id];
-          if (r.kind === 'back') return;
-          r.p0 = portAt(r.A, r.sa, r.ta); r.p1 = portAt(r.B, r.sb, r.tb);
           if (r.kind !== 'fwd') return;
-          const between = all.filter(o => o !== r.A && o !== r.B && o.ca > r.p0[0] && o.ca < r.p1[0]);   // ranks are centred on their middle
+          const between = all.filter(o => o !== r.A && o !== r.B && o.ca > r.p0[0] && o.ca < r.p1[0]);
           // Both ends alone on their side and the boxes overlap across the flow: one straight line
           if (r.na === 1 && r.nb === 1) {
             const span = (o) => (o.dec ? [o.cc - 3, o.cc + 3] : [o.cS + BX.STRAIGHT_EDGE, o.cE - BX.STRAIGHT_EDGE]);
@@ -1937,41 +2023,147 @@
               if (!between.some(o => hitBox(lp, o))) { r.p0 = portAtC(r.A, 'after', c); r.p1 = portAtC(r.B, 'before', c); r.straight = true; return; }
             }
           }
+          const kDef = erdK(r.p0, r.p1);
+          const defCurve = erdCurve(r.p0, r.sa, kDef, r.p1, r.sb, kDef);
+          if (!hitsAny(sampleSeg(defCurve, 28), r)) {
+            r.k1 = kDef; r.k2 = kDef;
+            return;
+          }
+          const pick = findClearErd(r, false);
+          if (pick) {
+            if (pick.sa !== r.sa || pick.sb !== r.sb) sidesChanged = true;
+            r.sa = pick.sa; r.sb = pick.sb; r.k1 = pick.k1; r.k2 = pick.k2; r.alt = true;
+            return;
+          }
+          needCorridor.push(r);
+        });
+
+        if (sidesChanged) {
+          assignPorts();
+          live.forEach(e => {
+            const r = rec[e.id];
+            if (r.kind !== 'fwd' || r.straight || needCorridor.includes(r)) return;
+            const k1 = r.k1 != null ? r.k1 : erdK(r.p0, r.p1);
+            const k2 = r.k2 != null ? r.k2 : erdK(r.p0, r.p1);
+            const c = erdCurve(r.p0, r.sa, k1, r.p1, r.sb, k2);
+            if (!hitsAny(sampleSeg(c, 28), r, BX.CLEAR - 2)) {
+              r.k1 = k1; r.k2 = k2;
+              return;
+            }
+            const refined = findClearErd(r, true);
+            if (refined) { r.k1 = refined.k1; r.k2 = refined.k2; return; }
+            r.sa = 'after'; r.sb = 'before'; r.alt = false;
+            needCorridor.push(r);
+          });
+          if (needCorridor.some(r => r.alt === false)) assignPorts();
+        }
+
+        // Corridor fallback only when no single ERD cubic clears every intermediate box
+        const reqs = [];
+        needCorridor.forEach(r => {
+          const between = all.filter(o => o !== r.A && o !== r.B && o.ca > r.p0[0] && o.ca < r.p1[0]);
           const pts = sample([r.p0, r.p1]);
           const hits = between.filter(o => hitBox(pts, o));
           if (!hits.length) return;
-          // Skipping boxes: pass every rank in between through its free gap nearest the direct line (the gap the layout reserved)
-          const buckets = {};
-          between.forEach(o => { (buckets[Math.round(o.ca / 8)] = buckets[Math.round(o.ca / 8)] || []).push(o); });
-          Object.keys(buckets).forEach(bk => {
-            const rep = buckets[bk][0];
-            const layer = all.filter(o => Math.abs(o.ca - rep.ca) <= 8).sort((p, q) => p.cS - q.cS);
-            const aIn = Math.min(...layer.map(o => o.aS)) - 6, aOut = Math.max(...layer.map(o => o.aE)) + 6, aMid = (aIn + aOut) / 2;
-            const ref = r.p0[1] + (r.p1[1] - r.p0[1]) * ((aMid - r.p0[0]) / ((r.p1[0] - r.p0[0]) || 1));
-            const gaps = [{ lo: -Infinity, hi: layer[0].cS }];
-            for (let i = 0; i + 1 < layer.length; i++) if (layer[i + 1].cS - layer[i].cE >= 2 * BX.CLEAR + 4) gaps.push({ lo: layer[i].cE, hi: layer[i + 1].cS });
-            gaps.push({ lo: layer[layer.length - 1].cE, hi: Infinity });
-            let best = null, bestD = Infinity;
-            gaps.forEach((g, gi) => {
-              const d = ref < g.lo ? g.lo - ref : ref > g.hi ? ref - g.hi : 0;
-              const dd = d * 1000 + Math.abs(ref - (isFinite(g.lo + g.hi) ? (g.lo + g.hi) / 2 : isFinite(g.lo) ? g.lo : g.hi));
-              if (dd < bestD) { bestD = dd; best = { g, gi }; }
+          const allBuckets = {};
+          between.forEach(o => { (allBuckets[Math.round(o.ca / 8)] = allBuckets[Math.round(o.ca / 8)] || []).push(o); });
+          const buildRuns = (bucketKeys) => {
+            const rankReqs = [...bucketKeys].map(bk => {
+              const rep = allBuckets[bk][0];
+              const layer = all.filter(o => Math.abs(o.ca - rep.ca) <= 8).sort((p, q) => p.cS - q.cS);
+              const aIn = Math.min(...layer.map(o => o.aS)) - 6, aOut = Math.max(...layer.map(o => o.aE)) + 6, aMid = (aIn + aOut) / 2;
+              const ref = r.p0[1] + (r.p1[1] - r.p0[1]) * ((aMid - r.p0[0]) / ((r.p1[0] - r.p0[0]) || 1));
+              const gaps = [{ lo: -Infinity, hi: layer[0].cS }];
+              for (let i = 0; i + 1 < layer.length; i++) if (layer[i + 1].cS - layer[i].cE >= 2 * BX.CLEAR + 4) gaps.push({ lo: layer[i].cE, hi: layer[i + 1].cS });
+              gaps.push({ lo: layer[layer.length - 1].cE, hi: Infinity });
+              let best = null, bestD = Infinity;
+              gaps.forEach((g) => {
+                const d = ref < g.lo ? g.lo - ref : ref > g.hi ? ref - g.hi : 0;
+                const dd = d * 1000 + Math.abs(ref - (isFinite(g.lo + g.hi) ? (g.lo + g.hi) / 2 : isFinite(g.lo) ? g.lo : g.hi));
+                if (dd < bestD) { bestD = dd; best = g; }
+              });
+              return { lo: best.lo, hi: best.hi, aIn, aOut, aMid, ref };
+            }).sort((p, q) => p.aMid - q.aMid);
+            const merged = [];
+            rankReqs.forEach(q => {
+              const prev = merged[merged.length - 1];
+              if (prev) {
+                const ilo = Math.max(prev.lo, q.lo), ihi = Math.min(prev.hi, q.hi);
+                if (ihi - ilo >= 2 * BX.CLEAR + 4) {
+                  prev.lo = ilo; prev.hi = ihi; prev.aOut = Math.max(prev.aOut, q.aOut);
+                  prev.refSum += q.ref; prev.count++;
+                  return;
+                }
+              }
+              merged.push({ lo: q.lo, hi: q.hi, aIn: q.aIn, aOut: q.aOut, refSum: q.ref, count: 1 });
             });
-            reqs.push({ r, key: `${bk}|${best.gi}`, g: best.g, aIn, aOut, ref });
+            return merged.map(run => {
+              const aIn = Math.max(run.aIn, r.p0[0] + 8), aOut = Math.min(run.aOut, r.p1[0] - 8);
+              if (aIn >= aOut) return null;
+              const ref = run.refSum / run.count;
+              let cPref;
+              if (!isFinite(run.lo)) cPref = run.hi - 24;
+              else if (!isFinite(run.hi)) cPref = run.lo + 24;
+              else {
+                const pad = Math.min(24, (run.hi - run.lo) / 2);
+                cPref = Math.max(run.lo + pad, Math.min(run.hi - pad, ref));
+              }
+              return { r, lo: run.lo, hi: run.hi, aIn, aOut, ref, cPref };
+            }).filter(Boolean);
+          };
+          const activeBuckets = new Set(hits.map(o => String(Math.round(o.ca / 8))));
+          let runs = [];
+          for (let iter = 0; iter <= Object.keys(allBuckets).length; iter++) {
+            runs = buildRuns(activeBuckets);
+            const testKnots = [r.p0];
+            runs.forEach(q => { testKnots.push([q.aIn, q.cPref], [q.aOut, q.cPref]); });
+            testKnots.push(r.p1);
+            const testPts = sample(testKnots, 24);
+            let added = false;
+            between.forEach(o => {
+              const bk = String(Math.round(o.ca / 8));
+              if (!activeBuckets.has(bk) && hitBox(testPts, o)) { activeBuckets.add(bk); added = true; }
+            });
+            if (!added) break;
+          }
+          runs.forEach(run => reqs.push(run));
+        });
+        const seen = new Set();
+        reqs.forEach((seed, si) => {
+          if (seen.has(si)) return;
+          const cluster = [], queue = [si];
+          seen.add(si);
+          for (let k = 0; k < queue.length; k++) {
+            const u = reqs[queue[k]];
+            cluster.push(u);
+            reqs.forEach((v, vi) => {
+              if (seen.has(vi)) return;
+              if (u.aIn < v.aOut && v.aIn < u.aOut && Math.max(u.lo, v.lo) < Math.min(u.hi, v.hi) && Math.abs(u.cPref - v.cPref) < 14) {
+                seen.add(vi); queue.push(vi);
+              }
+            });
+          }
+          cluster.sort((p, q) => p.ref - q.ref || p.r.p0[1] - q.r.p0[1] || String(p.r.e.id).localeCompare(String(q.r.e.id)));
+          const cLo = Math.max(...cluster.map(x => x.lo)), cHi = Math.min(...cluster.map(x => x.hi)), m = cluster.length;
+          if (m === 1) {
+            cluster[0].c = cluster[0].cPref;
+          } else if (!isFinite(cLo)) {
+            cluster.forEach((x, i) => { x.c = cHi - 24 - 14 * (m - 1 - i); });
+          } else if (!isFinite(cHi)) {
+            cluster.forEach((x, i) => { x.c = cLo + 24 + 14 * i; });
+          } else if (cHi - cLo >= 14 * (m + 1)) {
+            const avg = cluster.reduce((s, x) => s + x.cPref, 0) / m;
+            const halfSpan = 14 * (m - 1) / 2;
+            const center = Math.max(cLo + 14 + halfSpan, Math.min(cHi - 14 - halfSpan, avg));
+            cluster.forEach((x, i) => { x.c = center - halfSpan + 14 * i; });
+          } else {
+            cluster.forEach((x, i) => { x.c = cLo + ((i + 1) / (m + 1)) * (cHi - cLo); });
+          }
+          cluster.forEach(q => {
+            q.r.wps.push([q.aIn, q.c], [q.aOut, q.c]);
           });
         });
-        // Arrows through the same gap share it, spaced out in the order they come
-        const groups = {};
-        reqs.forEach(q => { (groups[q.key] = groups[q.key] || []).push(q); });
-        Object.values(groups).forEach(list => {
-          list.sort((p, q) => p.ref - q.ref);
-          list.forEach((q, i) => {
-            const g = q.g, m = list.length;
-            const c = isFinite(g.lo) && isFinite(g.hi) ? g.lo + ((i + 1) / (m + 1)) * (g.hi - g.lo)
-              : !isFinite(g.lo) ? g.hi - 24 - 14 * (m - 1 - i) : g.lo + 24 + 14 * i;
-            q.r.wps.push([q.aIn, c], [q.aOut, c]);   // level across the whole rank, so the arrow clears every box in it
-          });
-        });
+
         // Loop-backs: arcs over the top, wider ones higher
         const backs = live.filter(e => rec[e.id].kind === 'back')
           .sort((p, q) => (Math.abs(rec[q.id].A.ca - rec[q.id].B.ca) - Math.abs(rec[p.id].A.ca - rec[p.id].B.ca)) * -1);
@@ -1983,38 +2175,74 @@
           const L = top - BX.ARC_BASE - BX.ARC_STEP * idx;
           r.k = Math.max(30, ((r.p0[1] + r.p1[1]) / 2 - L) / 0.75);
         });
-        // Paths
+
+        // Paths + ERD-style label placement (slide along curve until clear of boxes and placed labels)
         const S = tb ? (p) => [p[1], p[0]] : (p) => p;
         const f1 = (v) => Math.round(v * 10) / 10;
         const fmt = (p) => { const s = S(p); return `${f1(s[0])} ${f1(s[1])}`; };
         const routes = {};
         let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
         const grow = (x, y) => { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); };
-        Object.values(boxes).forEach(b => { grow(b.x, b.y); grow(b.x + b.w, b.y + b.h); });
+        const screenBoxes = Object.values(boxes);
+        screenBoxes.forEach(b => { grow(b.x, b.y); grow(b.x + b.w, b.y + b.h); });
+        const placedLabels = [];
+        const overlapsRect = (a, b, pad = 0) => a.x < b.x + b.w + pad && a.x + a.w + pad > b.x && a.y < b.y + b.h + pad && a.y + a.h + pad > b.y;
+        const evalPath = (segs, u) => {
+          const idx = Math.min(segs.length - 1, Math.floor(u * segs.length));
+          const localU = Math.min(1, Math.max(0, u * segs.length - idx));
+          const s = segs[idx];
+          return cubic(s[0], s[1], s[2], s[3], localU);
+        };
         live.forEach(e => {
           const r = rec[e.id];
           let segs;   // cubic segments, in flow terms
           if (r.kind === 'back') segs = [[r.p0, [r.p0[0], r.p0[1] - r.k], [r.p1[0], r.p1[1] - r.k], r.p1]];
-          else if (r.kind === 'cross') { const m = (r.p0[1] + r.p1[1]) / 2; segs = [[r.p0, [r.p0[0], m], [r.p1[0], m], r.p1]]; }
-          else {
+          else if (r.kind === 'cross') {
+            const k = erdK(r.p0, r.p1);
+            segs = [erdCurve(r.p0, r.sa, k, r.p1, r.sb, k)];
+          } else if (r.wps.length) {
             const knots = [r.p0, ...r.wps.sort((p, q) => p[0] - q[0]), r.p1];
             segs = []; for (let i = 0; i + 1 < knots.length; i++) segs.push(sCurve(knots[i], knots[i + 1]));
+          } else {
+            const k1 = r.k1 != null ? r.k1 : erdK(r.p0, r.p1);
+            const k2 = r.k2 != null ? r.k2 : erdK(r.p0, r.p1);
+            segs = [erdCurve(r.p0, r.sa, k1, r.p1, r.sb, k2)];
           }
           let d = `M ${fmt(segs[0][0])}`;
           segs.forEach(s => {
-            if (r.straight || (s[0][1] === s[3][1] && s[1][1] === s[0][1])) d += ` L ${fmt(s[3])}`;
+            if (r.straight || (s[0][1] === s[3][1] && s[1][1] === s[0][1] && s[2][1] === s[0][1])) d += ` L ${fmt(s[3])}`;
             else d += ` C ${fmt(s[1])} ${fmt(s[2])} ${fmt(s[3])}`;
           });
-          // The label sits on the arrow just past its source (past the middle for a loop-back or a side join)
-          const first = segs[0];
-          let at = cubic(first[0], first[1], first[2], first[3], 0.5);
-          if (r.kind === 'fwd' && e.label) {
-            const half = (tb ? 22 : String(e.label).length * BX.LABEL_CHAR + BX.LABEL_PAD) / 2;
-            const want = Math.min(r.p0[0] + Math.max(44, half + 22), (first[0][0] + first[3][0]) / 2);
-            let bd = Infinity;
-            for (let k = 0; k <= 40; k++) { const p = cubic(first[0], first[1], first[2], first[3], k / 40); if (Math.abs(p[0] - want) < bd) { bd = Math.abs(p[0] - want); at = p; } }
+          let lp = S(evalPath(segs, 0.5));
+          if (e.label) {
+            const lw = Math.min(140, Math.ceil(String(e.label).length * BX.LABEL_CHAR) + BX.LABEL_PAD);
+            const lh = 22;
+            let best = null;
+            const us = r.kind === 'fwd' ? [0.5, 0.35, 0.65, 0.24, 0.76, 0.16, 0.84] : [0.5, 0.38, 0.62, 0.26, 0.74];
+            for (let ui = 0; ui < us.length; ui++) {
+              const u = us[ui];
+              const pt = S(evalPath(segs, u));
+              const pA = S(evalPath(segs, Math.max(0, u - 0.02))), pB = S(evalPath(segs, Math.min(1, u + 0.02)));
+              const tx = pB[0] - pA[0], ty = pB[1] - pA[1], tl = Math.hypot(tx, ty) || 1;
+              const nrm = [-ty / tl, tx / tl];
+              for (const o of [0, 14, -14, 28, -28]) {
+                const cx = pt[0] + nrm[0] * o, cy = pt[1] + nrm[1] * o;
+                const rect = { x: cx - lw / 2, y: cy - lh / 2, w: lw, h: lh };
+                let score = Math.abs(o) * 0.05 + Math.abs(u - 0.5) * 15;
+                if (screenBoxes.some(b => overlapsRect(rect, b, 2))) score += 1000;
+                if (placedLabels.some(pl => overlapsRect(rect, pl, 4))) score += 500;
+                if (!best || score < best.score) best = { pt: [cx, cy], rect, score };
+                if (score === 0) break;
+              }
+              if (best && best.score === 0) break;
+            }
+            if (best) {
+              lp = best.pt;
+              placedLabels.push(best.rect);
+              grow(best.rect.x, best.rect.y);
+              grow(best.rect.x + best.rect.w, best.rect.y + best.rect.h);
+            }
           }
-          const lp = S(at);
           segs.forEach(s => { for (let k = 0; k <= 16; k++) { const p = S(cubic(s[0], s[1], s[2], s[3], k / 16)); grow(p[0], p[1]); } });
           routes[e.id] = { d, lx: f1(lp[0]), ly: f1(lp[1]), kind: r.kind };
         });

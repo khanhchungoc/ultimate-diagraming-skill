@@ -75,7 +75,7 @@ Conventions beyond standard Mermaid:
 
 - **Header**: Write a bare `flowchart` unless "Choosing the structure" calls for `flowchart TB` or `flowchart LR`.
 - **View**: Flows with 0 or 1 lane default to Boxes view, and flows with 2 or more lanes default to Swimlanes.
-  Write `%% @view boxes` or `%% @view swimlanes` to override the default.
+  Boxes view defaults to vertical (`TB`) when no direction is set. Write `%% @view boxes` or `%% @view swimlanes` to override the default.
 - **Lanes**: Write one top-level `subgraph lane_<slug>["Actor name"]` per lane, with its steps inside in any order (`--layout` orders them by the flow). Never nest subgraphs, except a child flow `sub_` block (rule 12), which may sit inside another `sub_` block. A diagram with one actor uses no `subgraph`. Optional lane lines: `class lane_x c3` (palette slot `c1` to `c8` gives related lanes the same colour, never copied from the source), `%% @icon lane_x user` (see Lane icons), and `%% @laneOrder fixed` (keep the written lane order).
 - **Steps**: Use short slugs of the label as IDs (`validate_policy`, not `n5`) so every edge reads clearly. Never use `end`, `class`, or `style` as an ID. Quote every label (`["Check (fast)"]`). Shapes follow rule 10.
 - **Start and end**: Both use a pill `(["..."])`. A pill with no outgoing edge is an end. Any other pill is a start. Open the flow with an explicit start pill (rule 1).
