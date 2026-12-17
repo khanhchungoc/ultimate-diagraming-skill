@@ -71,7 +71,7 @@ const FlowchartSpecEditor = (function () {
   }
 
   /**
-   * Allows ONLY http:, https:, mailto:, and # fragment URLs.
+   * Allows ONLY http:, https:, mailto:, # fragment, and www. web URLs.
    * Rejects javascript:, vbscript:, data:, file:, protocol-relative //, etc. with ''.
    */
   function sanitizeLinkHref(url) {
@@ -80,6 +80,9 @@ const FlowchartSpecEditor = (function () {
     if (trimmed.charAt(0) === '#') return trimmed;
     var compact = trimmed.replace(/[\s\u0000-\u0020\u007F]+/g, '');
     if (/^[/\\]{2}/.test(compact)) return '';
+    if (/^www\.[a-z0-9-]+(?:\.[a-z0-9-]+)+(?:[/:?#][^\s]*)?$/i.test(trimmed)) {
+      return 'https://' + trimmed;
+    }
     var colonIdx = compact.indexOf(':');
     if (colonIdx === -1) return '';
     var scheme = compact.slice(0, colonIdx).toLowerCase();
@@ -236,6 +239,30 @@ const FlowchartSpecEditor = (function () {
     el.innerHTML = clean;
   }
 
+  function splitUrlTrailing(rawUrl) {
+    var url = String(rawUrl || '');
+    var trail = '';
+    while (url.length > 0) {
+      var last = url.charAt(url.length - 1);
+      if (/[.,;:!?'"]/.test(last) || last === ']') {
+        trail = last + trail;
+        url = url.slice(0, -1);
+      } else if (last === ')') {
+        var opens = (url.match(/\(/g) || []).length;
+        var closes = (url.match(/\)/g) || []).length;
+        if (closes > opens) {
+          trail = last + trail;
+          url = url.slice(0, -1);
+        } else {
+          break;
+        }
+      } else {
+        break;
+      }
+    }
+    return { url: url, trail: trail };
+  }
+
   function renderInline(text, options) {
     var opts = options || {};
     var str = String(text == null ? '' : text);
@@ -277,8 +304,8 @@ const FlowchartSpecEditor = (function () {
     // 2. Preserve <br> tags before escaping HTML
     out = out.replace(/<br\s*\/?>/gi, function () { return hold('<br>'); });
 
-    // 3. Extract Markdown links [label](url) before escaping/italic so URLs with _ or * are never mangled
-    out = out.replace(/\[([^\]]+)\]\(([^)\r\n]+)\)/g, function (_m, label, rawHref) {
+    // 3. Extract Markdown links [label](url), <url> autolinks, and bare weblinks before escaping/italic so URLs with _ or * are never mangled
+    out = out.replace(/\[([^\]]+)\]\(((?:[^()\r\n]|\([^()\r\n]*\))+)\)/g, function (_m, label, rawHref) {
       var safeHref = sanitizeLinkHref(rawHref);
       var innerHtml = formatInlineEmphasis(escapeHtml(label));
       if (!safeHref) {
@@ -286,6 +313,19 @@ const FlowchartSpecEditor = (function () {
       }
       var targetAttrs = isExternalHttpUrl(safeHref) ? ' target="_blank" rel="noopener noreferrer"' : '';
       return hold('<a href="' + escapeHtml(safeHref) + '"' + targetAttrs + '>' + innerHtml + '</a>');
+    });
+    out = out.replace(/<((?:https?:\/\/|mailto:)[^\s<>]+)>/gi, function (_m, rawHref) {
+      var safeHref = sanitizeLinkHref(rawHref);
+      if (!safeHref) return escapeHtml(_m);
+      var targetAttrs = isExternalHttpUrl(safeHref) ? ' target="_blank" rel="noopener noreferrer"' : '';
+      return hold('<a href="' + escapeHtml(safeHref) + '"' + targetAttrs + '>' + escapeHtml(rawHref) + '</a>');
+    });
+    out = out.replace(/(^|[\s(>\[])((?:https?:\/\/|www\.)[^\s<>\r\n"']+)/gi, function (_m, lead, rawUrl) {
+      var parts = splitUrlTrailing(rawUrl);
+      var safeHref = sanitizeLinkHref(parts.url);
+      if (!safeHref) return lead + rawUrl;
+      var targetAttrs = isExternalHttpUrl(safeHref) ? ' target="_blank" rel="noopener noreferrer"' : '';
+      return lead + hold('<a href="' + escapeHtml(safeHref) + '"' + targetAttrs + '>' + escapeHtml(parts.url) + '</a>') + parts.trail;
     });
 
     // 4. Escape remaining raw HTML and apply bold/italic/strikethrough
@@ -1139,6 +1179,7 @@ const FlowchartSpecEditor = (function () {
     var isRaw = false;
     var destroyed = false;
     var savedRange = null;
+    var editingAnchor = null;
     var activeTableMenu = null;
     var cleanups = [];
 
@@ -1214,7 +1255,8 @@ const FlowchartSpecEditor = (function () {
     linkTextInput.placeholder = 'Link label';
     linkTextInput.setAttribute('aria-label', 'Link label');
     var linkUrlInput = document.createElement('input');
-    linkUrlInput.type = 'url';
+    linkUrlInput.type = 'text';
+    linkUrlInput.inputMode = 'url';
     linkUrlInput.className = 'spec-ed-link-input spec-ed-link-url';
     linkUrlInput.placeholder = 'https://example.com';
     linkUrlInput.setAttribute('aria-label', 'Link URL');
@@ -1868,23 +1910,70 @@ const FlowchartSpecEditor = (function () {
       emitCommit(false);
     }
 
+    function createLinkEl(safeHref, label) {
+      var a = document.createElement('a');
+      a.href = safeHref;
+      if (isExternalHttpUrl(safeHref)) {
+        a.target = '_blank';
+        a.rel = 'noopener noreferrer';
+      }
+      a.textContent = label;
+      return a;
+    }
+
+    function openSafeHref(rawHref) {
+      var safeHref = sanitizeLinkHref(rawHref);
+      if (!safeHref) return false;
+      if (isExternalHttpUrl(safeHref)) {
+        if (typeof window !== 'undefined' && typeof window.open === 'function') {
+          var win = window.open(safeHref, '_blank', 'noopener,noreferrer');
+          if (win) win.opener = null;
+        }
+        return true;
+      }
+      if (/^mailto:/i.test(safeHref) && typeof window !== 'undefined' && window.location) {
+        window.location.href = safeHref;
+        return true;
+      }
+      if (safeHref.charAt(0) === '#' && typeof document !== 'undefined') {
+        var targetId = safeHref.slice(1);
+        var targetEl = targetId ? document.getElementById(targetId) : null;
+        if (targetEl && typeof targetEl.scrollIntoView === 'function') {
+          targetEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        }
+        return true;
+      }
+      return false;
+    }
+
     function openLinkPopover() {
       if (readOnly || isRaw) return;
       var sel = window.getSelection();
+      editingAnchor = null;
       if (sel && sel.rangeCount > 0 && surfaceEl.contains(sel.anchorNode)) {
         savedRange = sel.getRangeAt(0).cloneRange();
-        linkTextInput.value = sel.toString() || '';
+        var anchorEl = sel.anchorNode.nodeType === 1 ? sel.anchorNode : sel.anchorNode.parentElement;
+        var existing = anchorEl && anchorEl.closest ? anchorEl.closest('a') : null;
+        if (existing && surfaceEl.contains(existing)) {
+          editingAnchor = existing;
+          linkTextInput.value = existing.textContent || '';
+          linkUrlInput.value = existing.getAttribute('href') || '';
+        } else {
+          linkTextInput.value = sel.toString() || '';
+          linkUrlInput.value = '';
+        }
       } else {
         savedRange = null;
         linkTextInput.value = '';
+        linkUrlInput.value = '';
       }
-      linkUrlInput.value = '';
       linkBarEl.hidden = false;
-      (linkTextInput.value ? linkUrlInput : linkTextInput).focus();
+      (linkTextInput.value && !linkUrlInput.value ? linkUrlInput : (linkUrlInput.value ? linkUrlInput : linkTextInput)).focus();
     }
 
     function closeLinkPopover(restoreFocus) {
       linkBarEl.hidden = true;
+      editingAnchor = null;
       if (restoreFocus && !readOnly) {
         surfaceEl.focus();
         if (savedRange) {
@@ -1901,33 +1990,41 @@ const FlowchartSpecEditor = (function () {
       var rawUrl = linkUrlInput.value.trim();
       var safeHref = sanitizeLinkHref(rawUrl);
       if (!safeHref) {
-        linkUrlInput.setCustomValidity('Enter an http, https, mailto, or # link.');
+        linkUrlInput.setCustomValidity('Enter an http, https, mailto, www., or # link.');
         if (typeof linkUrlInput.reportValidity === 'function') linkUrlInput.reportValidity();
         return;
       }
       linkUrlInput.setCustomValidity('');
       var label = linkTextInput.value.trim() || safeHref;
+      var targetAnchor = editingAnchor && surfaceEl.contains(editingAnchor) ? editingAnchor : null;
       closeLinkPopover(true);
-      var a = document.createElement('a');
-      a.href = safeHref;
-      if (isExternalHttpUrl(safeHref)) {
-        a.target = '_blank';
-        a.rel = 'noopener noreferrer';
-      }
-      a.textContent = label;
-      var sel = window.getSelection();
-      if (sel && sel.rangeCount > 0 && surfaceEl.contains(sel.anchorNode)) {
-        var r = sel.getRangeAt(0);
-        r.deleteContents();
-        r.insertNode(a);
-        r.setStartAfter(a);
-        r.collapse(true);
-        sel.removeAllRanges();
-        sel.addRange(r);
+      if (targetAnchor) {
+        targetAnchor.href = safeHref;
+        if (isExternalHttpUrl(safeHref)) {
+          targetAnchor.target = '_blank';
+          targetAnchor.rel = 'noopener noreferrer';
+        } else {
+          targetAnchor.removeAttribute('target');
+          targetAnchor.removeAttribute('rel');
+        }
+        targetAnchor.textContent = label;
+        placeCaretAtEnd(targetAnchor);
       } else {
-        var p = document.createElement('p');
-        p.appendChild(a);
-        surfaceEl.appendChild(p);
+        var a = createLinkEl(safeHref, label);
+        var sel = window.getSelection();
+        if (sel && sel.rangeCount > 0 && surfaceEl.contains(sel.anchorNode)) {
+          var r = sel.getRangeAt(0);
+          r.deleteContents();
+          r.insertNode(a);
+          r.setStartAfter(a);
+          r.collapse(true);
+          sel.removeAllRanges();
+          sel.addRange(r);
+        } else {
+          var p = document.createElement('p');
+          p.appendChild(a);
+          surfaceEl.appendChild(p);
+        }
       }
       emitCommit(false);
     }
@@ -2279,6 +2376,33 @@ const FlowchartSpecEditor = (function () {
       else if (kind === 'col') insertColAt(wrap, idx);
     }
 
+    function replaceTextMatchWithLink(textNode, matchStart, matchEnd, safeHref, label, trailingText, caretOffset) {
+      var parent = textNode.parentNode;
+      if (!parent) return null;
+      var beforeText = textNode.textContent.slice(0, matchStart);
+      var afterText = trailingText + textNode.textContent.slice(matchEnd);
+      var a = createLinkEl(safeHref, label);
+      var frag = document.createDocumentFragment();
+      if (beforeText) frag.appendChild(document.createTextNode(beforeText));
+      frag.appendChild(a);
+      var afterNode = document.createTextNode(afterText || '\u200B');
+      frag.appendChild(afterNode);
+      parent.replaceChild(frag, textNode);
+      var pos = trailingText ? trailingText.length : (afterText ? 0 : 1);
+      if (typeof caretOffset === 'number') pos = Math.max(0, Math.min(afterNode.textContent.length, caretOffset));
+      if (typeof document.createRange === 'function') {
+        var r = document.createRange();
+        r.setStart(afterNode, pos);
+        r.collapse(true);
+        var sel = window.getSelection();
+        if (sel) {
+          sel.removeAllRanges();
+          sel.addRange(r);
+        }
+      }
+      return { node: afterNode, offset: pos };
+    }
+
     function tryLiveTypingTrigger() {
       var sel = window.getSelection();
       if (!sel || !sel.isCollapsed || sel.rangeCount === 0) return false;
@@ -2286,12 +2410,52 @@ const FlowchartSpecEditor = (function () {
       var node = range.startContainer;
       if (!node || node.nodeType !== 3 || !surfaceEl.contains(node)) return false;
       var el = node.parentElement;
-      if (!el || el.closest('.spec-ed-table-wrap') || el.closest('code') || el.closest('pre')) return false;
+      if (!el || el.closest('code') || el.closest('pre')) return false;
+
+      var beforeCaret = node.textContent.slice(0, range.startOffset);
+      if (!el.closest('a')) {
+        var converted = false;
+        while (beforeCaret) {
+          var mdRe = /\[([^\[\]\r\n]+)\]\(((?:[^()\s\r\n]|\([^()\r\n]*\))+)\)/g;
+          var mdPick = null;
+          var mdM;
+          while ((mdM = mdRe.exec(beforeCaret)) !== null) {
+            var safeMd = sanitizeLinkHref(mdM[2]);
+            if (safeMd) {
+              mdPick = { index: mdM.index, end: mdM.index + mdM[0].length, href: safeMd, label: mdM[1], trail: '' };
+              break;
+            }
+          }
+          var webRe = /(^|[\s(])((?:https?:\/\/|www\.)[^\s<>"'\u00A0]+)([\s\u00A0])/g;
+          var webPick = null;
+          var webM;
+          while ((webM = webRe.exec(beforeCaret)) !== null) {
+            var parts = splitUrlTrailing(webM[2]);
+            var safeWeb = sanitizeLinkHref(parts.url);
+            if (safeWeb) {
+              var uStart = webM.index + webM[1].length;
+              var uEnd = webM.index + webM[0].length;
+              webPick = { index: uStart, end: uEnd, href: safeWeb, label: parts.url, trail: parts.trail + webM[3] };
+              break;
+            }
+          }
+          var pick = mdPick && webPick ? (mdPick.index <= webPick.index ? mdPick : webPick) : (mdPick || webPick);
+          if (!pick) break;
+          var remainingBefore = beforeCaret.slice(pick.end);
+          var nextPos = pick.trail.length + remainingBefore.length;
+          var res = replaceTextMatchWithLink(node, pick.index, pick.end, pick.href, pick.label, pick.trail, nextPos);
+          if (!res) break;
+          converted = true;
+          node = res.node;
+          beforeCaret = node.textContent.slice(0, res.offset);
+        }
+        if (converted) return true;
+      }
+
+      if (el.closest('.spec-ed-table-wrap')) return false;
 
       var block = el.closest('p, div, li');
       if (!block || block === surfaceEl) return false;
-
-      var beforeCaret = node.textContent.slice(0, range.startOffset);
       // Verify no preceding sibling text in the same block (except checkbox inside li)
       if (block.tagName === 'LI') {
         if (!hasClass(block, 'spec-md-task')) {
@@ -2580,9 +2744,71 @@ const FlowchartSpecEditor = (function () {
       }
 
       var anchor = e.target.closest ? e.target.closest('a') : null;
-      if (anchor && !readOnly && !e.metaKey && !e.ctrlKey) {
-        e.preventDefault();
+      if (anchor) {
+        var safeAnchorHref = sanitizeLinkHref(anchor.getAttribute('href') || '');
+        if (!readOnly) {
+          e.preventDefault();
+          if (safeAnchorHref) openSafeHref(safeAnchorHref);
+        } else if (!safeAnchorHref) {
+          e.preventDefault();
+        }
       }
+    });
+
+    listen(surfaceEl, 'paste', function (e) {
+      if (readOnly || !e.clipboardData) return;
+      var plain = e.clipboardData.getData ? (e.clipboardData.getData('text/plain') || '') : '';
+      var html = e.clipboardData.getData ? (e.clipboardData.getData('text/html') || '') : '';
+      var sel = window.getSelection();
+      if (!sel || sel.rangeCount === 0 || !surfaceEl.contains(sel.anchorNode)) return;
+      var trimmedPlain = plain.trim();
+
+      if (!sel.isCollapsed && trimmedPlain && !/\s/.test(trimmedPlain)) {
+        var selHref = sanitizeLinkHref(trimmedPlain);
+        if (selHref) {
+          e.preventDefault();
+          var a = createLinkEl(selHref, sel.toString());
+          var rSel = sel.getRangeAt(0);
+          rSel.deleteContents();
+          rSel.insertNode(a);
+          rSel.setStartAfter(a);
+          rSel.collapse(true);
+          sel.removeAllRanges();
+          sel.addRange(rSel);
+          updateEmptyState();
+          emitCommit(false);
+          return;
+        }
+      }
+
+      var hasPlainLink = /\[([^\]]+)\]\(((?:[^()\r\n]|\([^()\r\n]*\))+)\)|(?:https?:\/\/|www\.)[^\s<>]+/i.test(plain);
+      var insertHtml = '';
+      if (hasPlainLink && (!html || !/<a\b/i.test(html))) {
+        insertHtml = sanitizeHtml(renderInline(plain, { allowLineBreaks: true }));
+      } else if (html) {
+        insertHtml = sanitizeHtml(html);
+      }
+      if (!insertHtml) return;
+      e.preventDefault();
+      var range = sel.getRangeAt(0);
+      range.deleteContents();
+      var temp = document.createElement('div');
+      setSafeHtml(temp, insertHtml);
+      var frag = document.createDocumentFragment();
+      var lastNode = null;
+      while (temp.firstChild) {
+        lastNode = temp.firstChild;
+        frag.appendChild(lastNode);
+      }
+      if (lastNode) {
+        range.insertNode(frag);
+        range.setStartAfter(lastNode);
+        range.collapse(true);
+        sel.removeAllRanges();
+        sel.addRange(range);
+      }
+      updateEmptyState();
+      emitCommit(false);
     });
 
     listen(surfaceEl, 'input', function () {

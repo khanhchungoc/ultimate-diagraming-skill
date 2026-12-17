@@ -82,6 +82,19 @@ def main() -> int:
                 {"id": "e15", "from": "m_ok", "to": "e200", "label": ""},
             ],
         }, "TB"),
+        ("single-lane boxes default, TB", {
+            "diagramType": "flowchart",
+            "lanes": [{"id": "l1", "name": "Main", "icon": "user"}],
+            "nodes": [
+                {"id": "s", "laneId": "l1", "type": "start", "label": "Start"},
+                {"id": "t", "laneId": "l1", "type": "task", "label": "Do Work"},
+                {"id": "e", "laneId": "l1", "type": "end", "label": "Done"},
+            ],
+            "edges": [
+                {"id": "e1", "from": "s", "to": "t", "label": ""},
+                {"id": "e2", "from": "t", "to": "e", "label": ""},
+            ],
+        }, "TB"),
     ]
     # 9 lanes: top to bottom has two more edge crossings (88 against 92); crossings never fail the audit, so TB
     cases += [(f"laptop sample + {k} lanes ({7 + k} lanes)", with_extra_lanes(laptop, k), "TB") for k in (1, 2, 3, 5)]

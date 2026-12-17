@@ -382,6 +382,21 @@ test('renderMarkdown validates link schemes and adds external attributes safely'
   const okHash = Editor.renderMarkdown('[Jump](#rules)');
   assert.equal(okHash, '<p><a href="#rules">Jump</a></p>');
 
+  const okParens = Editor.renderMarkdown('[Wiki](https://en.wikipedia.org/wiki/Loan_(finance))');
+  assert.equal(okParens, '<p><a href="https://en.wikipedia.org/wiki/Loan_(finance)" target="_blank" rel="noopener noreferrer">Wiki</a></p>');
+
+  const okAuto = Editor.renderMarkdown('See <https://example.com/guide> or <mailto:team@example.com>');
+  assert.equal(
+    okAuto,
+    '<p>See <a href="https://example.com/guide" target="_blank" rel="noopener noreferrer">https://example.com/guide</a> or <a href="mailto:team@example.com">mailto:team@example.com</a></p>'
+  );
+
+  const okBare = Editor.renderMarkdown('Check https://example.com/a_b?x=1. Also (see www.example.org/docs). Keep `https://code.example` literal.');
+  assert.equal(
+    okBare,
+    '<p>Check <a href="https://example.com/a_b?x=1" target="_blank" rel="noopener noreferrer">https://example.com/a_b?x=1</a>. Also (see <a href="https://www.example.org/docs" target="_blank" rel="noopener noreferrer">www.example.org/docs</a>). Keep <code>https://code.example</code> literal.</p>'
+  );
+
   // Unsafe schemes must be blocked
   for (const bad of [
     '[xss](javascript:alert(1))',
@@ -819,6 +834,25 @@ test('mount() lifecycle, Spec Browser table CRUD, hover rail, menus, and readOnl
     assert.equal(rootEd.classList.contains('is-focused'), true);
     rootEd.dispatchEvent({ type: 'focusout', bubbles: false, target: rootEd, relatedTarget: null });
     assert.equal(rootEd.classList.contains('is-focused'), false);
+
+    // Clicking a hyperlink in edit mode opens safe external URLs via window.open
+    const opened = [];
+    editorCtx.window.open = (url, target, rel) => {
+      opened.push({ url, target, rel });
+      return { opener: {} };
+    };
+    inst.setMarkdown('Visit [Policy](https://example.com/policy) or https://example.org/spec');
+    const links = surface.querySelectorAll('a');
+    assert.equal(links.length, 2);
+    let linkClickPrevented = false;
+    links[0].dispatchEvent({
+      type: 'click',
+      bubbles: true,
+      target: links[0],
+      preventDefault() { linkClickPrevented = true; }
+    });
+    assert.equal(linkClickPrevented, true);
+    assert.deepEqual(opened, [{ url: 'https://example.com/policy', target: '_blank', rel: 'noopener,noreferrer' }]);
 
     // readOnly mode hides toolbar/table controls and suppresses onChange/onCommit on checkbox toggle
     inst.setMarkdown(md);

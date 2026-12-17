@@ -1742,9 +1742,17 @@ def _score_without_long_arrows(report: Dict[str, Any]) -> int:
     return report["score"] + min(LONG_ARROW_MAX_PENALTY, report["long_arrows_count"] * LONG_ARROW_PENALTY)
 
 
+def _flowchart_view(data: Dict[str, Any]) -> str:
+    """Return the resolved flowchart view ('boxes' | 'swimlanes'), matching engine.js flowView."""
+    return data.get("view") or ("boxes" if len(data.get("lanes") or []) < 2 else "swimlanes")
+
+
 def _choose_flowchart_direction(data: Dict[str, Any], timeout: int, browser: Optional[str],
                                 tokens: Optional[Dict[str, Any]] = None) -> Tuple[Dict[str, Any], Optional[Any], Optional[Dict[str, Any]], str]:
     """Lay out a flowchart without "direction" in the direction that reads best; return (laid data, audit, report, why)."""
+    if _flowchart_view(data) == "boxes":
+        tb = run_layout("flowchart", {**data, "direction": "TB"}, timeout=timeout, browser=browser, tokens=tokens)
+        return tb, None, None, "top to bottom (Boxes view default)"
     lr = run_layout("flowchart", {**data, "direction": "LR"}, timeout=timeout, browser=browser, tokens=tokens)
     along, across = _flowchart_canvas(lr)
     fit_half = min(1.0, HALF_VIEW_W / along, VIEW_H / across)
