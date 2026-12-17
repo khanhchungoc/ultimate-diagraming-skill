@@ -3416,7 +3416,7 @@
       specBody.addEventListener('scroll', () => updateSpecThumb(true), { passive: true });
       specBody.addEventListener('mouseenter', () => updateSpecThumb(true));
       if (window.ResizeObserver) new ResizeObserver(() => updateSpecThumb(false)).observe(specBody);
-      const SPEC_MIN_W = 340;
+      const SPEC_MIN_W = 240;
       const SPEC_MAX_W = 560;
       const SPEC_CLOSE_MS = 230;
       const SPEC_DIRTY_DEBOUNCE_MS = 600;
