@@ -906,16 +906,24 @@ test('spec-editor.js and spec-editor.css obey artifact shape and UX constraints'
   assert.match(cssText, /\.spec-ed:focus-within\s+\.spec-ed-toolbar/);
   assert.match(cssText, /\.spec-ed\.is-raw\s+\.spec-ed-toolbar/);
 
-  // Larger toolbar icons (28x28 button, 16x16 svg, 48px/34px toolbar)
+  // Toolbar icons (28x28 button, 16x16 svg, allows 2-row wrap at narrow sidebar width)
   assert.match(cssText, /\.spec-ed-tb-btn\s*\{[\s\S]*?width:\s*28px;[\s\S]*?height:\s*28px;/);
   assert.match(cssText, /\.spec-ed-tb-btn\s+svg\s*\{[\s\S]*?width:\s*16px;[\s\S]*?height:\s*16px;/);
-  assert.match(cssText, /max-height:\s*48px;\s*\n\s*min-height:\s*34px;/);
+  assert.match(cssText, /max-height:\s*80px;\s*\n\s*min-height:\s*34px;/);
 
-  // Larger typography sizes & table gutter padding
-  assert.match(cssText, /\.spec-md\s*\{[\s\S]*?font-size:\s*var\(--text-lg\);/);
-  assert.match(cssText, /\.spec-md\s+h2\s*\{[\s\S]*?font-size:\s*var\(--text-2xl\);/);
-  assert.match(cssText, /\.spec-md\s+h3\s*\{[\s\S]*?font-size:\s*var\(--text-xl\);/);
-  assert.match(cssText, /\.spec-md\s+h4\s*\{[\s\S]*?font-size:\s*var\(--text-lg\);/);
+  // Compact spec typography sizes (rem tokens) & table gutter padding
+  assert.match(cssText, /\.spec-md\s*\{[\s\S]*?font-size:\s*var\(--text-rem-sm\);/);
+  assert.match(cssText, /\.spec-md\s+h2\s*\{[\s\S]*?font-size:\s*var\(--text-rem-xl\);/);
+  assert.match(cssText, /\.spec-md\s+h3\s*\{[\s\S]*?font-size:\s*var\(--text-rem-lg\);/);
+  assert.match(cssText, /\.spec-md\s+h4\s*\{[\s\S]*?font-size:\s*var\(--text-rem-md\);/);
   assert.match(cssText, /\.spec-ed-table-wrap\s*\{[\s\S]*?padding:\s*0;/);
+
+  // Sidebar minimum width consistency (240px across HTML ARIA, CSS, and JS)
+  const fcCss = fs.readFileSync(path.join(ROOT, 'assets', 'types', 'flowchart', 'flowchart.css'), 'utf8');
+  const fcJs = fs.readFileSync(path.join(ROOT, 'assets', 'types', 'flowchart', 'flowchart.js'), 'utf8');
+  const fcHtml = fs.readFileSync(path.join(ROOT, 'assets', 'types', 'flowchart', 'chrome.html'), 'utf8');
+  assert.match(fcCss, /\.spec-sidebar\s*\{[\s\S]*?min-width:\s*240px;/);
+  assert.match(fcJs, /const\s+SPEC_MIN_W\s*=\s*240;/);
+  assert.match(fcHtml, /id="spec-splitter"[^>]*aria-valuemin="240"/);
 });
 
