@@ -189,7 +189,7 @@ try {
   await sleep(80);
   await t.clickOn('.spec-add-btn');
   await sleep(80);
-  await t.type('Verify tax exemption certificate before invoice.');
+  await t.type('Verify tax exemption certificate before invoice. See [Policy](https://example.com/policy) and https://example.org/spec ');
   await sleep(80);
   // Blur out of the editor so onCommit persists and updates count/badge cleanly
   await t.ev(`document.getElementById('btn-spec').focus()`);
@@ -198,9 +198,11 @@ try {
     hasBadge: !!document.querySelector('.flow-node[data-node-id="${emptyStep}"] .note-badge'),
     count: Number(document.querySelector('#btn-spec .btn-count').textContent || 0),
     text: document.querySelector('.spec-card[data-spec-key="${emptyStep}"] .spec-ed-surface')?.textContent || '',
+    links: [...document.querySelectorAll('.spec-card[data-spec-key="${emptyStep}"] .spec-ed-surface a')].map((a) => ({ text: a.textContent, href: a.getAttribute('href') })),
   }))()`);
-  t.check('adding and typing Markdown text in Tier 2 editor saves draft, adds .note-badge, and increments count',
-    addedSpec.hasBadge && addedSpec.count === Number(loadState.countText) + 1 && addedSpec.text.includes('Verify tax exemption certificate'),
+  t.check('adding and typing Markdown text and hyperlinks in Tier 2 editor saves draft, adds .note-badge, and increments count',
+    addedSpec.hasBadge && addedSpec.count === Number(loadState.countText) + 1 && addedSpec.text.includes('Verify tax exemption certificate')
+      && addedSpec.links.length === 2 && addedSpec.links[0].href === 'https://example.com/policy' && addedSpec.links[1].href === 'https://example.org/spec',
     JSON.stringify(addedSpec));
 
   // Switch to a step that contains a decision matrix table (n2 in playground)

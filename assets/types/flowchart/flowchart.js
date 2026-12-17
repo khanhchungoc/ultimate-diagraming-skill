@@ -12,7 +12,7 @@
       // track and n.y across the lane from its edge. In a left-to-right diagram those are the screen's x and y; in a
       // top-to-bottom one, n.x is the screen y and n.y the screen x. Every node takes a 96px slot along the flow
       // (a decision's height), and a 64px step is centred in it so steps and decisions line up on one axis.
-      const isTB = () => chartData.direction === 'TB';
+      const isTB = () => flowDir(chartData) === 'TB';
       // An on-page connector (engine.js CONN) is a CONN.SIZE circle at its own x/y, not a slot with an offset
       const nodeScreenH = (n) => (isConnector(n) ? CONN.SIZE : n.type === 'decision' ? DECISION_HEIGHT : NODE_HEIGHT);
       const flowInset = (n) => (isTB() && !isConnector(n) ? (DECISION_HEIGHT - nodeScreenH(n)) / 2 : 0);
@@ -3348,8 +3348,10 @@
         const prevLanes = laneBoxes();
         let nextLanes = null;
         withMotion(() => {
-          if (isTB()) delete chartData.direction;
-          else chartData.direction = 'TB';
+          if (isTB()) {
+            if (isBoxes()) chartData.direction = 'LR';
+            else delete chartData.direction;
+          } else chartData.direction = 'TB';
           if (isBoxes()) chartData._swimStale = true;   // the swimlane positions are not re-laid out until the toggle needs them
           selectedEdgeId = null;
           layoutDiagram(chartData);
@@ -3893,7 +3895,7 @@
       function buildSpecPreviewLine(md) {
         const line = String(md || '')
           .split(/\r?\n/)
-          .map(l => l.replace(/^#{1,6}\s+/, '').replace(/^[-*+]\s+(\[[ xX]\]\s+)?/, '').replace(/^\d+\.\s+/, '').replace(/[`*_~]/g, '').trim())
+          .map(l => l.replace(/^#{1,6}\s+/, '').replace(/^[-*+]\s+(\[[ xX]\]\s+)?/, '').replace(/^\d+\.\s+/, '').replace(/\[([^\]]+)\]\([^)]+\)/g, '$1').replace(/[`*_~]/g, '').trim())
           .find(Boolean) || '';
         return line.length > 96 ? `${line.slice(0, 95)}…` : line;
       }
@@ -4111,7 +4113,7 @@
           const card = createSpecCard(key, headBtn, linkBtn, isActive, stepTitle);
           card.dataset.specNodes = linked.join(',');
           card.addEventListener('click', (e) => {
-            if (e.target.closest('.spec-collapse-btn, .spec-card-title-btn, .spec-link-btn, .spec-link-chip-rm')) return;
+            if (e.target.closest('.spec-collapse-btn, .spec-card-title-btn, .spec-link-btn, .spec-link-chip-rm, .spec-md a')) return;
             if (!linked.length) return;
             const same = selectedNodeIds.size === linked.length && linked.every(id => selectedNodeIds.has(id));
             if (!same) selectSpecNodes(linked, false);

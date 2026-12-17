@@ -112,5 +112,36 @@ for (const dir of ['LR', 'TB']) {
   if (!/^M [\d.]+ [\d.]+ L [\d.]+ [\d.]+$/.test(rt.d)) fail('straight', `expected a straight arrow, got ${rt.d}`);
   checked++;
 }
+// a skip arrow past several ranks of different widths merges into one straight corridor (no per-rank wiggles)
+for (const dir of ['LR', 'TB']) {
+  const d = {
+    diagramType: 'flowchart', direction: dir, view: 'boxes', lanes: [{ id: 'l', name: 'L' }],
+    nodes: [
+      { id: 'n0', laneId: 'l', type: 'task', label: 'Start Step' },
+      { id: 'n1', laneId: 'l', type: 'task', label: 'Short' },
+      { id: 'n2', laneId: 'l', type: 'task', label: 'Much Wider Middle Box Here' },
+      { id: 'n3', laneId: 'l', type: 'task', label: 'Tiny' },
+      { id: 'n4', laneId: 'l', type: 'task', label: 'Another Wide Box In Chain' },
+      { id: 'n5', laneId: 'l', type: 'task', label: 'End Step' },
+    ],
+    edges: [
+      ['n0', 'n1'], ['n1', 'n2'], ['n2', 'n3'], ['n3', 'n4'], ['n4', 'n5'], ['n0', 'n5'],
+    ].map(([from, to], i) => ({ id: `e${i}`, from, to, label: '' })),
+  };
+  engine.layoutBoxes(d);
+  const rt = engine.routeBoxes(d).routes.e5;
+  const curves = (rt.d.match(/ C /g) || []).length;
+  const straights = (rt.d.match(/ L /g) || []).length;
+  if (curves > 2 || straights > 1) fail(`corridor ${dir}`, `expected at most 2 curves and 1 straight corridor, got ${rt.d}`);
+  checked++;
+}
+// Boxes view defaults to vertical (TB) when direction is omitted
+{
+  const d = JSON.parse(JSON.stringify(line));
+  engine.layoutBoxes(d);
+  const b = engine.routeBoxes(d).boxes;
+  if (!(b.b.y > b.a.y && Math.abs(b.b.x - b.a.x) < 1)) fail('default-vertical', `expected vertical TB layout, got ${JSON.stringify(b)}`);
+  checked++;
+}
 console.log(failed ? `${failed} check(s) failed` : `[PASS] Boxes view: ${checked} layouts checked`);
 process.exit(failed ? 2 : 0);
