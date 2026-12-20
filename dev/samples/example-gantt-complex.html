@@ -10711,6 +10711,8 @@ sb.hidden = true;
 sb.classList.remove('is-open');
 sb.style.removeProperty('--spec-sidebar-w');
 sb.style.removeProperty('transition');
+const clonedBody = c.querySelector('body');
+if (clonedBody) clonedBody.style.removeProperty('--spec-sidebar-w');
 const body = sb.querySelector('#spec-body');
 if (body) {
 body.textContent = '';

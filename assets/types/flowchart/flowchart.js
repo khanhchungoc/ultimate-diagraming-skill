@@ -4256,6 +4256,7 @@
           specOpen = true;
           specSidebar.hidden = false;
           specSidebar.style.setProperty('--spec-sidebar-w', `${specWidthPx}px`);
+          document.body.style.setProperty('--spec-sidebar-w', `${specWidthPx}px`);
           renderSpecSidebar({ force: true });
           requestAnimationFrame(() => { if (specOpen) specSidebar.classList.add('is-open'); });
           updateSpecButton();
@@ -4268,6 +4269,7 @@
           specOpen = false;
           specAddingKey = null;
           specSidebar.classList.remove('is-open');
+          document.body.style.removeProperty('--spec-sidebar-w');
           updateSpecButton();
           const finishClose = () => {
             if (specOpen) return;
@@ -4296,6 +4298,7 @@
           const maxW = Math.min(SPEC_MAX_W, Math.max(SPEC_MIN_W, window.innerWidth - 40));
           specWidthPx = Math.round(Math.max(SPEC_MIN_W, Math.min(maxW, w)));
           specSidebar.style.setProperty('--spec-sidebar-w', `${specWidthPx}px`);
+          document.body.style.setProperty('--spec-sidebar-w', `${specWidthPx}px`);
           specSplitter.setAttribute('aria-valuenow', String(specWidthPx));
         };
         const onSplitterMove = (e) => {
