@@ -3547,9 +3547,15 @@ line-height: var(--leading-normal);
 transform: translateX(calc(100% + var(--space-24)));
 transition: transform var(--dur-layout) var(--curve-out), top var(--dur-base) var(--curve-out);
 }
-@media (max-width: 1080px) {
-.spec-sidebar {
-bottom: calc(60px + env(safe-area-inset-bottom, 0px));
+@media (min-width: 721px) and (max-width: 1300px) {
+.dock-area {
+grid-template-columns: 1fr auto 1fr;
+}
+.toolbar-center {
+justify-self: center;
+}
+body:has(#spec-sidebar.is-open) .dock-area {
+right: calc(var(--spec-sidebar-w, 400px) + var(--dock-inset, 12px) * 2 + env(safe-area-inset-right, 0px));
 }
 }
 .spec-sidebar[hidden] {
@@ -3568,7 +3574,7 @@ html[data-noanim] .spec-sidebar,
 html[data-noanim] .spec-sidebar * {
 transition: none;
 }
-body:has(#search-bar:not([hidden])) .spec-sidebar {
+body:not(.presentation):has(#search-bar:not([hidden]), #flow-tabs:not([hidden])) .spec-sidebar {
 top: calc(106px + env(safe-area-inset-top, 0px));
 }
 body.presentation .spec-sidebar {
@@ -8759,6 +8765,8 @@ sb.hidden = true;
 sb.classList.remove('is-open');
 sb.style.removeProperty('--spec-sidebar-w');
 sb.style.removeProperty('transition');
+const clonedBody = c.querySelector('body');
+if (clonedBody) clonedBody.style.removeProperty('--spec-sidebar-w');
 const body = sb.querySelector('#spec-body');
 if (body) {
 body.textContent = '';
@@ -20770,6 +20778,7 @@ if (next) {
 specOpen = true;
 specSidebar.hidden = false;
 specSidebar.style.setProperty('--spec-sidebar-w', `${specWidthPx}px`);
+document.body.style.setProperty('--spec-sidebar-w', `${specWidthPx}px`);
 renderSpecSidebar({ force: true });
 requestAnimationFrame(() => { if (specOpen) specSidebar.classList.add('is-open'); });
 updateSpecButton();
@@ -20782,6 +20791,7 @@ flushSpecDirty();
 specOpen = false;
 specAddingKey = null;
 specSidebar.classList.remove('is-open');
+document.body.style.removeProperty('--spec-sidebar-w');
 updateSpecButton();
 const finishClose = () => {
 if (specOpen) return;
@@ -20807,6 +20817,7 @@ const applySpecWidth = (w) => {
 const maxW = Math.min(SPEC_MAX_W, Math.max(SPEC_MIN_W, window.innerWidth - 40));
 specWidthPx = Math.round(Math.max(SPEC_MIN_W, Math.min(maxW, w)));
 specSidebar.style.setProperty('--spec-sidebar-w', `${specWidthPx}px`);
+document.body.style.setProperty('--spec-sidebar-w', `${specWidthPx}px`);
 specSplitter.setAttribute('aria-valuenow', String(specWidthPx));
 };
 const onSplitterMove = (e) => {
