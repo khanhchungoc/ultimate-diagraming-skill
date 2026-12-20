@@ -25,6 +25,7 @@ import copy
 import json
 import math
 import re
+import shutil
 import statistics
 import subprocess
 import sys
@@ -36,6 +37,8 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 from urllib.parse import parse_qs, urlparse
 from urllib.request import url2pathname
+
+sys.dont_write_bytecode = True  # leave no __pycache__ in the installed skill
 
 from contrast import check, expand, over, parse_color, ratio
 from tokens import _HREF, _TONES, TOKENS_VERSION, _is_shadow, merge_theme, resolve_colors
@@ -1197,4 +1200,7 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    try:
+        sys.exit(main())
+    finally:
+        shutil.rmtree(Path(__file__).resolve().parent / "__pycache__", ignore_errors=True)

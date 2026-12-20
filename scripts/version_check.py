@@ -21,6 +21,7 @@ import argparse
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -30,6 +31,8 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 from typing import Any, Optional, Tuple
+
+sys.dont_write_bytecode = True  # leave no __pycache__ in the installed skill
 
 REPO = "khanhchungoc/ultimate-diagraming-skill"
 API_URL = f"https://api.github.com/repos/{REPO}/releases/latest"
@@ -418,4 +421,7 @@ def main(argv: Optional[list[str]] = None) -> int:
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    try:
+        raise SystemExit(main())
+    finally:
+        shutil.rmtree(Path(__file__).resolve().parent / "__pycache__", ignore_errors=True)

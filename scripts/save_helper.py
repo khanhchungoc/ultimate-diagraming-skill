@@ -41,6 +41,8 @@ SCRIPT_DIR = Path(__file__).resolve().parent
 if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
 
+sys.dont_write_bytecode = True  # leave no __pycache__ in the installed skill
+
 from disk_format import SUPPORTED_TYPES, format_json, stamp_reading_guide
 
 APP_NAME = "ultimate-diagram-save-helper"
@@ -833,4 +835,8 @@ def main(argv: Optional[list[str]] = None) -> int:
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    import shutil
+    try:
+        raise SystemExit(main())
+    finally:
+        shutil.rmtree(Path(__file__).resolve().parent / "__pycache__", ignore_errors=True)

@@ -212,5 +212,22 @@ check("failed data_issues validation keeps existing target.html untouched",
       r_data_fail.returncode != 0 and 0 <= d_info_pos < d_warn_pos < d_next_pos
       and protected_html.read_bytes() == original_bytes, out_data_fail)
 
+# 6. layout_engine.py must leave no scripts/__pycache__ and clear out pre-existing stale .pyc files
+import shutil
+iso = tmp / "isolated_skill"
+shutil.copytree(ROOT / "scripts", iso / "scripts", ignore=shutil.ignore_patterns("__pycache__"))
+shutil.copytree(ROOT / "assets", iso / "assets")
+stale_cache = iso / "scripts" / "__pycache__"
+stale_cache.mkdir(parents=True, exist_ok=True)
+(stale_cache / "stale.cpython-314.pyc").write_bytes(b"stale")
+iso_out = tmp / "iso_out.html"
+r_cache = subprocess.run(
+    [sys.executable, str(iso / "scripts" / "layout_engine.py"), "--layout", str(valid_uc), "-o", str(iso_out)],
+    capture_output=True, text=True, encoding="utf-8", cwd=tmp,
+)
+check("layout_engine.py clears stale scripts/__pycache__ and writes no new .pyc files",
+      r_cache.returncode == 0 and iso_out.is_file() and not stale_cache.exists(),
+      r_cache.stdout + r_cache.stderr)
+
 print(f"{total - failures}/{total} checks passed" + (f" ({failures} failed)" if failures else ""))
 sys.exit(2 if failures else 0)
