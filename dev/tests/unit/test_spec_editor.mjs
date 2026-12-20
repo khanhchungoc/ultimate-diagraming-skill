@@ -923,6 +923,10 @@ test('spec-editor.js and spec-editor.css obey artifact shape and UX constraints'
   const fcJs = fs.readFileSync(path.join(ROOT, 'assets', 'types', 'flowchart', 'flowchart.js'), 'utf8');
   const fcHtml = fs.readFileSync(path.join(ROOT, 'assets', 'types', 'flowchart', 'chrome.html'), 'utf8');
   assert.match(fcCss, /\.spec-sidebar\s*\{[\s\S]*?min-width:\s*240px;/);
+  assert.match(fcCss, /body:not\(\.presentation\):has\(#search-bar:not\(\[hidden\]\),\s*#flow-tabs:not\(\[hidden\]\)\)\s*\.spec-sidebar\s*\{[\s\S]*?top:\s*calc\(106px\s*\+/);
+  assert.doesNotMatch(fcCss, /@media\s*\(max-width:\s*1080px\)\s*\{\s*\.spec-sidebar\s*\{/);
+  assert.match(fcCss, /@media\s*\(min-width:\s*721px\)\s*and\s*\(max-width:\s*1300px\)\s*\{[\s\S]*?\.toolbar-center\s*\{\s*justify-self:\s*center;/);
+  assert.match(fcCss, /body:has\(#spec-sidebar\.is-open\)\s*\.dock-area\s*\{[\s\S]*?right:\s*calc\(var\(--spec-sidebar-w,\s*400px\)/);
   assert.match(fcJs, /const\s+SPEC_MIN_W\s*=\s*240;/);
   assert.match(fcHtml, /id="spec-splitter"[^>]*aria-valuemin="240"/);
 });
