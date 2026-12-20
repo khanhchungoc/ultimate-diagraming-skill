@@ -31,6 +31,8 @@ import urllib.parse
 import uuid
 from pathlib import Path
 
+sys.dont_write_bytecode = True  # leave no __pycache__ in the installed skill
+
 
 # Chrome/Chromium first: Edge's launcher can return before the screenshot is
 # written, so it is only a fallback (the wait loop below still handles it).
@@ -407,3 +409,5 @@ if __name__ == "__main__":
     except Exception as exc:
         print(f"[ERROR] {exc}", file=sys.stderr)
         sys.exit(1)
+    finally:
+        shutil.rmtree(Path(__file__).resolve().parent / "__pycache__", ignore_errors=True)

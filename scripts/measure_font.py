@@ -33,6 +33,8 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 from urllib.parse import urlparse
 
+sys.dont_write_bytecode = True  # leave no __pycache__ in the installed skill
+
 from render_screenshot import find_browser
 from tokens import DEFAULT_PATH, load_tokens
 

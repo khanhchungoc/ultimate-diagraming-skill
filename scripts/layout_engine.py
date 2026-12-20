@@ -22,10 +22,13 @@ import html
 import json
 import os
 import re
+import shutil
 import sys
 from collections import defaultdict
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Set, Tuple
+
+sys.dont_write_bytecode = True  # leave no __pycache__ in the installed skill
 
 from audit_c4 import C4Audit
 from audit_erd import ErdAudit
@@ -2490,4 +2493,7 @@ def run_render(html_path: Path, png_path: Path, browser: Optional[str]) -> Tuple
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    finally:
+        shutil.rmtree(Path(__file__).resolve().parent / "__pycache__", ignore_errors=True)

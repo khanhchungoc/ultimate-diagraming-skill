@@ -17,6 +17,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+sys.dont_write_bytecode = True  # leave no __pycache__ in the installed skill
+
 # Supported runtime destinations
 DESTINATIONS_USER = {
     "antigravity": Path.home() / ".gemini" / "config" / "skills" / "ultimate-diagram",
@@ -387,4 +389,7 @@ def main() -> int:
     return check.returncode
 
 if __name__ == "__main__":
-    sys.exit(main())
+    try:
+        sys.exit(main())
+    finally:
+        shutil.rmtree(Path(__file__).resolve().parent / "__pycache__", ignore_errors=True)
