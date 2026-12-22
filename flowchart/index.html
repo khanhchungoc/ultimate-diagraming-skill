@@ -195,6 +195,18 @@
   <!-- Spec Mode sidebar: step and flow Markdown specification -->
   <aside id="spec-sidebar" class="spec-sidebar" data-spec-view="all" data-export-skip hidden role="complementary" aria-label="Flowchart specification">
     <div id="spec-splitter" class="spec-splitter" role="separator" aria-orientation="vertical" aria-label="Resize specification sidebar" tabindex="0" aria-valuemin="240" aria-valuemax="560" aria-valuenow="400"></div>
+    <div class="spec-sidebar-head">
+      <div class="spec-head-left">
+        <span class="spec-head-title">Spec</span>
+        <span id="spec-step-pos" class="spec-step-pos" hidden></span>
+      </div>
+      <div class="spec-head-actions">
+        <button id="spec-prev" class="btn btn-icon spec-head-btn" type="button" title="Previous documented step" aria-label="Previous documented step" disabled><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 15l6 -6l6 6"/></svg></button>
+        <button id="spec-next" class="btn btn-icon spec-head-btn" type="button" title="Next documented step" aria-label="Next documented step" disabled><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6l6 -6"/></svg></button>
+        <button id="spec-focus-toggle" class="btn spec-focus-btn" type="button" aria-pressed="true" title="Dim unrelated steps on the diagram while a step is selected" aria-label="Focus canvas on selected step">Focus</button>
+        <button id="spec-close" class="btn btn-icon spec-head-btn" type="button" title="Close Spec Mode (Esc)" aria-label="Close specification"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6l-12 12"/><path d="M6 6l12 12"/></svg></button>
+      </div>
+    </div>
     <div id="spec-body" class="spec-body" data-spec-view="all"></div>
   </aside>
 
@@ -207,17 +219,17 @@
         <!-- SVG Connections Overlay -->
         <svg id="connector-svg">
           <defs>
-            <marker id="arrowhead" markerWidth="11" markerHeight="12" refX="8.5" refY="6" orient="auto" markerUnits="userSpaceOnUse">
-              <polyline points="2 1.5, 8.5 6, 2 10.5" style="fill:none;stroke:var(--connector);stroke-width:1.4px;stroke-linecap:round;stroke-linejoin:round"/>
+            <marker id="arrowhead" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto" markerUnits="userSpaceOnUse">
+              <polygon points="1 1.5, 9 5, 1 8.5, 2.5 5" style="fill:var(--connector);stroke:var(--connector);stroke-width:0.75px;stroke-linejoin:round"/>
             </marker>
-            <marker id="arrowhead-selected" markerWidth="11" markerHeight="12" refX="8.5" refY="6" orient="auto" markerUnits="userSpaceOnUse">
-              <polyline points="2 1.5, 8.5 6, 2 10.5" style="fill:none;stroke:var(--primary);stroke-width:2px;stroke-linecap:round;stroke-linejoin:round"/>
+            <marker id="arrowhead-selected" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto" markerUnits="userSpaceOnUse">
+              <polygon points="1 1.5, 9 5, 1 8.5, 2.5 5" style="fill:var(--primary);stroke:var(--primary);stroke-width:0.75px;stroke-linejoin:round"/>
             </marker>
-            <marker id="arrowhead-in" markerWidth="11" markerHeight="12" refX="8.5" refY="6" orient="auto" markerUnits="userSpaceOnUse">
-              <polyline points="2 1.5, 8.5 6, 2 10.5" style="fill:none;stroke:var(--edge-in);stroke-width:2px;stroke-linecap:round;stroke-linejoin:round"/>
+            <marker id="arrowhead-in" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto" markerUnits="userSpaceOnUse">
+              <polygon points="1 1.5, 9 5, 1 8.5, 2.5 5" style="fill:var(--edge-in);stroke:var(--edge-in);stroke-width:0.75px;stroke-linejoin:round"/>
             </marker>
-            <marker id="arrowhead-out" markerWidth="11" markerHeight="12" refX="8.5" refY="6" orient="auto" markerUnits="userSpaceOnUse">
-              <polyline points="2 1.5, 8.5 6, 2 10.5" style="fill:none;stroke:var(--edge-out);stroke-width:2px;stroke-linecap:round;stroke-linejoin:round"/>
+            <marker id="arrowhead-out" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto" markerUnits="userSpaceOnUse">
+              <polygon points="1 1.5, 9 5, 1 8.5, 2.5 5" style="fill:var(--edge-out);stroke:var(--edge-out);stroke-width:0.75px;stroke-linejoin:round"/>
             </marker>
           </defs>
           <g id="edge-group"></g>
