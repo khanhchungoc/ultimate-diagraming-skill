@@ -249,13 +249,13 @@
 --bg-hover: #f1f5f9;
 --bg-soft: #e2e8f0;
 --bg-input: #ffffff;
---connector: #8493a8;
+--connector: #475569;
 --edge-label-bg: #ffffff;
 --edge-label-empty-bg: rgba(255, 255, 255, 0.95);
 --edge-label-empty-border: #94a3b8;
---edge-in: #9a2e10;
+--edge-in: #c2410c;
 --edge-out: #2563eb;
---edge-in-glow: rgba(154, 46, 16, 0.28);
+--edge-in-glow: rgba(194, 65, 12, 0.28);
 --edge-out-glow: rgba(37, 99, 235, 0.28);
 --status-saved-bg: #eef5e6;
 --status-saved-text: #2d4a32;
@@ -264,26 +264,26 @@
 --banner-bg: #eaf2fa;
 --banner-border: #a7c4e0;
 --banner-text: #1e3a5f;
---start-bg: #eef5e6;
---start-border: #4f7942;
---start-text: #1b2e1f;
---end-bg: #475569;
---end-border: #334155;
---end-text: #f8fafc;
+--start-bg: #f0fdf4;
+--start-border: #15803d;
+--start-text: #14532d;
+--end-bg: #f1f5f9;
+--end-border: #1e293b;
+--end-text: #0f172a;
 --conn-bg: #f4e9f7;
 --conn-border: #6e2c82;
 --conn-text: #4b1d5c;
 --conn-accent: #4b1d5c;
---task-accent: #475569;
---start-accent: #4f7942;
---end-accent: #1e293b;
---decision-accent: #a37000;
---decision-fill: #fff6d6;
+--task-accent: #334155;
+--start-accent: #15803d;
+--end-accent: #0f172a;
+--decision-accent: #b45309;
+--decision-fill: #fffbeb;
 --decision-fill-hover: #ffffff;
---decision-stroke: #a37000;
---decision-text: #4a3000;
+--decision-stroke: #b45309;
+--decision-text: #451a03;
 --node-bg: #ffffff;
---node-border: #7c8ba1;
+--node-border: #334155;
 --text-soft: #475569;
 --primary-ring: rgba(37, 99, 235, 0.25);
 --primary-glow: rgba(37, 99, 235, 0.22);
@@ -432,13 +432,13 @@ color-scheme: light;
 --bg-hover: #343a47;
 --bg-soft: #363c4a;
 --bg-input: #1d2028;
---connector: #9ca7ba;
+--connector: #b4bece;
 --edge-label-bg: #252932;
 --edge-label-empty-bg: rgba(37, 41, 50, 0.95);
 --edge-label-empty-border: #64748b;
---edge-in: #f78b3d;
+--edge-in: #fb923c;
 --edge-out: #7ca4d4;
---edge-in-glow: rgba(247, 139, 61, 0.35);
+--edge-in-glow: rgba(251, 146, 60, 0.35);
 --edge-out-glow: rgba(124, 164, 212, 0.32);
 --status-saved-bg: #24422a;
 --status-saved-text: #eef5e6;
@@ -447,26 +447,26 @@ color-scheme: light;
 --banner-bg: #1f3d5c;
 --banner-border: #3c6996;
 --banner-text: #eaf2fa;
---start-bg: #25522f;
---start-border: #82bf68;
---start-text: #eef5e6;
---end-bg: #141820;
---end-border: #cbd5e1;
+--start-bg: #143322;
+--start-border: #4ade80;
+--start-text: #dcfce7;
+--end-bg: #1e293b;
+--end-border: #e2e8f0;
 --end-text: #f8fafc;
 --conn-bg: #56216b;
 --conn-border: #c47edd;
 --conn-text: #f4e9f7;
 --conn-accent: #cfa6dc;
---task-accent: #cbd5e1;
---start-accent: #82bf68;
+--task-accent: #e2e8f0;
+--start-accent: #4ade80;
 --end-accent: #ffffff;
---decision-accent: #f0b429;
---decision-fill: #5c3f06;
---decision-fill-hover: #6b4a08;
---decision-stroke: #f0b429;
---decision-text: #fff6d6;
+--decision-accent: #f59e0b;
+--decision-fill: #3d2b0a;
+--decision-fill-hover: #4a340d;
+--decision-stroke: #f59e0b;
+--decision-text: #fef3c7;
 --node-bg: #323846;
---node-border: #99a5ba;
+--node-border: #cbd5e1;
 --text-soft: #d4dce8;
 --primary-ring: rgba(124, 164, 212, 0.38);
 --primary-glow: rgba(124, 164, 212, 0.30);
@@ -2698,15 +2698,17 @@ overflow: visible;
 .edge-line {
 pointer-events: stroke;
 cursor: pointer;
+stroke-width: var(--ring-thin);
 transition: stroke var(--dur-micro) var(--curve-inout), stroke-width var(--dur-micro) var(--curve-inout);
 }
 body.presentation .edge-hit { pointer-events: none !important; }
 .edge-line:hover, .edge-line.hover, .edge-line.selected {
 stroke: var(--primary);
-stroke-width: 2px;
+stroke-width: 2.25px;
 }
-.edge-line.hl-in  { stroke: var(--edge-in);  stroke-width: 2px; }
-.edge-line.hl-out { stroke: var(--edge-out); stroke-width: 2px; }
+.edge-line.hl-in  { stroke: var(--edge-in);  stroke-width: 2.25px; }
+.edge-line.hl-out { stroke: var(--edge-out); stroke-width: 2.25px; }
+.edge-line.is-dim { opacity: 0.2; pointer-events: stroke; }
 .edge-label {
 transform: translate(-50%, -50%);
 transition: border-color var(--dur-micro) var(--curve-inout), background-color var(--dur-micro) var(--curve-inout),
@@ -2788,6 +2790,9 @@ user-select: none;
 .flow-node.type-decision { --node-accent: var(--decision-accent); }
 .flow-node.selected,
 .flow-node:has(.actionbar) { z-index: 53; }
+body.spec-focus-active .flow-node.selected {
+box-shadow: inset 0 0 0 2.5px var(--primary), 0 0 0 var(--space-4) var(--primary-ring), var(--shadow-md);
+}
 .flow-node.connect-target {
 outline: 3px dashed var(--primary);
 --ring: var(--primary);
@@ -2801,6 +2806,7 @@ color: var(--start-text);
 .flow-node.type-end {
 border-radius: var(--radius-pill);
 background: var(--end-bg);
+--node-stroke: var(--ring-md);
 --ring: var(--end-border);
 color: var(--end-text);
 }
@@ -2840,6 +2846,10 @@ transition: stroke var(--dur-micro) var(--curve-out), fill var(--dur-fast) var(-
 .flow-node.selected :is(.diamond-poly, .shape-outline > *) { stroke: var(--primary); stroke-width: var(--select-ring-w); }
 .flow-node.selected:is(.type-decision, .type-subprocess, .type-io, .type-document, .type-database, .type-delay) :is(.decision-diamond-svg, .shape-outline) {
 filter: drop-shadow(0 0 var(--ring-lg) var(--primary-glow));
+}
+body.spec-focus-active .flow-node.selected :is(.diamond-poly, .shape-outline > *) { stroke-width: 2.5px; }
+body.spec-focus-active .flow-node.selected:is(.type-decision, .type-subprocess, .type-io, .type-document, .type-database, .type-delay) :is(.decision-diamond-svg, .shape-outline) {
+filter: drop-shadow(0 0 var(--space-4) var(--primary-ring));
 }
 .flow-node:is(.type-subprocess, .type-io, .type-document, .type-database, .type-delay) {
 background: transparent !important;
@@ -2881,7 +2891,7 @@ position: relative;
 z-index: 2;
 color: var(--decision-text);
 font-weight: var(--weight-medium);
-max-width: 108px;
+max-width: 116px;
 -webkit-line-clamp: 3;
 font-size: var(--text-lg);
 line-height: var(--leading-tight);
@@ -2924,6 +2934,13 @@ box-shadow: var(--shadow-md);
 position: relative;
 z-index: 5;
 color: var(--text-main);
+}
+body:has(#spec-sidebar.is-open) .flow-node > .port:not(.port-end):not(:hover, :focus-visible) {
+opacity: 0;
+transform: scale(0.55);
+}
+body:has(#spec-sidebar.is-open) .flow-node:hover > .port:not(.port-end) {
+pointer-events: auto;
 }
 body.reconnecting .port:not(.port-end) { opacity: 0 !important; pointer-events: none !important; }
 body.reconnecting .port-end { cursor: grabbing; }
@@ -3241,6 +3258,11 @@ box-shadow: var(--shadow-md);
 }
 .flow-tabs::-webkit-scrollbar { display: none; }
 .flow-tabs[hidden] { display: none; }
+.flow-tabs.flow-tabs--inline {
+top: calc(var(--dock-inset) + env(safe-area-inset-top, 0px));
+min-height: 36px;
+align-items: center;
+}
 .flow-subtabs {
 display: flex; align-items: center; gap: var(--space-2);
 flex: none;
@@ -3334,8 +3356,9 @@ width: var(--hit-min); height: var(--hit-min);
 .boxes-view #lanes-root { position: relative; min-width: 100%; min-height: 100%; }
 .boxes-view :is(#lane-drop-line, #insert-hint) { display: none; }
 .boxes-view .flow-node.type-box {
-background: color-mix(in srgb, var(--box-tint, transparent) 14%, var(--node-bg));
---ring: color-mix(in srgb, var(--box-tint, var(--node-border)) 55%, var(--node-border));
+background-color: var(--node-bg);
+background-image: linear-gradient(to right, var(--box-tint, transparent) 3px, transparent 3px);
+--ring: var(--node-border);
 padding: 0 var(--space-12);
 line-height: 20px;
 }
@@ -3349,8 +3372,8 @@ min-width: 0;
 .boxes-view .flow-node:is(.type-box, .type-decision) .node-label:not([contenteditable="true"]) { max-height: 100%; }
 .boxes-view .flow-node.terminal-dot { margin: 0; }
 .boxes-view .flow-node.type-decision:not(:hover):not(.selected) .diamond-poly {
-fill: color-mix(in srgb, var(--box-tint, transparent) 14%, var(--decision-fill));
-stroke: color-mix(in srgb, var(--box-tint, var(--decision-stroke)) 55%, var(--decision-stroke));
+fill: var(--decision-fill);
+stroke: var(--decision-stroke);
 }
 .boxes-view .flow-node.type-decision .diamond-poly { vector-effect: non-scaling-stroke; }
 .boxes-view .flow-node.type-decision .node-label {
@@ -3388,15 +3411,22 @@ line-height: var(--leading-normal);
 transform: translateX(calc(100% + var(--space-24)));
 transition: transform var(--dur-layout) var(--curve-out), top var(--dur-base) var(--curve-out);
 }
-@media (min-width: 721px) and (max-width: 1300px) {
-.dock-area {
-grid-template-columns: 1fr auto 1fr;
-}
-.toolbar-center {
-justify-self: center;
+@media (min-width: 721px) {
+.spec-sidebar {
+top: calc(56px + env(safe-area-inset-top, 0px));
+right: 0;
+bottom: 0;
+border-radius: var(--radius-2xl) 0 0 0;
+border-right: 0;
+border-bottom: 0;
 }
 body:has(#spec-sidebar.is-open) .dock-area {
-right: calc(var(--spec-sidebar-w, 400px) + var(--dock-inset, 12px) * 2 + env(safe-area-inset-right, 0px));
+grid-template-columns: 1fr auto 1fr;
+right: calc(var(--spec-sidebar-w, 400px) + var(--dock-inset, 12px) + env(safe-area-inset-right, 0px));
+}
+body:has(#spec-sidebar.is-open) .toolbar-center {
+grid-column: 2;
+justify-self: center;
 }
 }
 .spec-sidebar[hidden] {
@@ -3415,7 +3445,7 @@ html[data-noanim] .spec-sidebar,
 html[data-noanim] .spec-sidebar * {
 transition: none;
 }
-body:not(.presentation):has(#search-bar:not([hidden]), #flow-tabs:not([hidden])) .spec-sidebar {
+body:not(.presentation):has(#search-bar:not([hidden]), #flow-tabs:not([hidden]):not(.flow-tabs--inline)) .spec-sidebar {
 top: calc(106px + env(safe-area-inset-top, 0px));
 }
 body.presentation .spec-sidebar {
@@ -3454,6 +3484,101 @@ background: var(--primary);
 }
 .spec-splitter:focus-visible {
 outline: none;
+}
+.spec-sidebar-head {
+flex: none;
+display: flex;
+align-items: center;
+justify-content: space-between;
+gap: var(--space-8);
+min-width: 0;
+padding: var(--space-8) var(--space-12);
+border-bottom: 1px solid var(--border-color);
+background: var(--bg-page);
+}
+.spec-head-left {
+display: flex;
+align-items: center;
+gap: var(--space-8);
+min-width: 0;
+}
+.spec-head-title {
+font-size: var(--text-rem-md);
+font-weight: var(--weight-bold);
+color: var(--text-main);
+white-space: nowrap;
+}
+.spec-step-pos {
+padding: var(--space-2) var(--space-8);
+border-radius: var(--radius-pill);
+background: var(--bg-soft);
+color: var(--text-muted);
+font-size: var(--text-xs);
+font-weight: var(--weight-medium);
+font-variant-numeric: tabular-nums;
+line-height: var(--leading-tight);
+white-space: nowrap;
+}
+.spec-step-pos[hidden] {
+display: none;
+}
+.spec-head-actions {
+flex: none;
+display: flex;
+align-items: center;
+gap: var(--space-4);
+}
+.spec-head-btn {
+width: var(--ctrl-h);
+height: var(--ctrl-h);
+padding: 0;
+justify-content: center;
+border-color: transparent;
+border-radius: var(--radius-md);
+background: transparent;
+color: var(--text-soft);
+}
+.spec-head-btn svg {
+width: var(--icon-md);
+height: var(--icon-md);
+}
+.spec-head-btn:hover {
+background: var(--bg-hover);
+border-color: transparent;
+color: var(--text-main);
+}
+.spec-head-btn:disabled,
+.spec-head-btn:disabled:hover {
+background: transparent;
+border-color: transparent;
+color: var(--text-soft);
+}
+.spec-head-btn:focus-visible,
+.spec-focus-btn:focus-visible {
+outline: 2px solid var(--focus-ring);
+outline-offset: -2px;
+}
+.spec-focus-btn {
+height: var(--ctrl-h);
+padding: 0 var(--space-8);
+border: 1px solid var(--border-color);
+border-radius: var(--radius-pill);
+background: transparent;
+color: var(--text-muted);
+font-size: var(--text-xs);
+font-weight: var(--weight-semibold);
+line-height: var(--leading-none);
+}
+.spec-focus-btn:hover {
+background: var(--bg-hover);
+border-color: var(--border-dark);
+color: var(--text-main);
+}
+.spec-focus-btn[aria-pressed="true"],
+.spec-focus-btn[aria-pressed="true"]:hover {
+background: var(--primary-wash);
+color: var(--primary);
+border: 1px solid var(--primary-ring);
 }
 body.presentation .toolbar-center > #btn-spec {
 display: inline-flex !important;
@@ -3529,6 +3654,7 @@ transition: opacity var(--dur-fast) var(--curve-out);
 }
 .spec-scroll-thumb.is-visible { opacity: 1; }
 .spec-card {
+position: relative;
 --card-bg: var(--bg-panel);
 display: flex;
 flex-direction: column;
@@ -3537,7 +3663,7 @@ padding: 0;
 border: 0;
 border-radius: 0;
 background: transparent;
-transition: background-color var(--dur-micro) var(--curve-out);
+transition: background-color var(--dur-micro) var(--curve-out), border-color var(--dur-micro) var(--curve-out), box-shadow var(--dur-micro) var(--curve-out);
 }
 .spec-body[data-spec-view="all"] .spec-card {
 --head-bg: var(--card-bg);
@@ -3547,6 +3673,9 @@ border: 1px solid transparent;
 border-radius: var(--radius-xl);
 background: var(--card-bg);
 overflow: clip;
+}
+.spec-body[data-spec-view="all"] .spec-card:not(.spec-card-overview) {
+border-color: var(--border-color);
 }
 .spec-body[data-spec-view="all"] .spec-card:not(.spec-card-overview) .spec-md h2 {
 font-size: var(--text-rem-lg);
@@ -3558,8 +3687,9 @@ font-size: var(--text-rem-md);
 font-size: var(--text-rem-sm);
 }
 .spec-body[data-spec-view="all"] .spec-card.is-active {
---head-bg: color-mix(in srgb, var(--primary) 10%, var(--card-bg));
-border-color: var(--head-bg);
+--head-bg: color-mix(in srgb, var(--primary) 16%, var(--card-bg));
+border-color: color-mix(in srgb, var(--primary) 65%, var(--border-dark));
+box-shadow: var(--shadow-sm);
 }
 .spec-body[data-spec-view="all"] .spec-card.spec-card-overview {
 --card-bg: transparent;
@@ -4877,6 +5007,18 @@ display: none;
   <!-- Spec Mode sidebar: step and flow Markdown specification -->
   <aside id="spec-sidebar" class="spec-sidebar" data-spec-view="all" data-export-skip hidden role="complementary" aria-label="Flowchart specification">
     <div id="spec-splitter" class="spec-splitter" role="separator" aria-orientation="vertical" aria-label="Resize specification sidebar" tabindex="0" aria-valuemin="240" aria-valuemax="560" aria-valuenow="400"></div>
+    <div class="spec-sidebar-head">
+      <div class="spec-head-left">
+        <span class="spec-head-title">Spec</span>
+        <span id="spec-step-pos" class="spec-step-pos" hidden></span>
+      </div>
+      <div class="spec-head-actions">
+        <button id="spec-prev" class="btn btn-icon spec-head-btn" type="button" title="Previous documented step" aria-label="Previous documented step" disabled><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 15l6 -6l6 6"/></svg></button>
+        <button id="spec-next" class="btn btn-icon spec-head-btn" type="button" title="Next documented step" aria-label="Next documented step" disabled><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6l6 -6"/></svg></button>
+        <button id="spec-focus-toggle" class="btn spec-focus-btn" type="button" aria-pressed="true" title="Dim unrelated steps on the diagram while a step is selected" aria-label="Focus canvas on selected step">Focus</button>
+        <button id="spec-close" class="btn btn-icon spec-head-btn" type="button" title="Close Spec Mode (Esc)" aria-label="Close specification"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6l-12 12"/><path d="M6 6l12 12"/></svg></button>
+      </div>
+    </div>
     <div id="spec-body" class="spec-body" data-spec-view="all"></div>
   </aside>
 
@@ -4889,17 +5031,17 @@ display: none;
         <!-- SVG Connections Overlay -->
         <svg id="connector-svg">
           <defs>
-            <marker id="arrowhead" markerWidth="11" markerHeight="12" refX="8.5" refY="6" orient="auto" markerUnits="userSpaceOnUse">
-              <polyline points="2 1.5, 8.5 6, 2 10.5" style="fill:none;stroke:var(--connector);stroke-width:1.4px;stroke-linecap:round;stroke-linejoin:round"/>
+            <marker id="arrowhead" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto" markerUnits="userSpaceOnUse">
+              <polygon points="1 1.5, 9 5, 1 8.5, 2.5 5" style="fill:var(--connector);stroke:var(--connector);stroke-width:0.75px;stroke-linejoin:round"/>
             </marker>
-            <marker id="arrowhead-selected" markerWidth="11" markerHeight="12" refX="8.5" refY="6" orient="auto" markerUnits="userSpaceOnUse">
-              <polyline points="2 1.5, 8.5 6, 2 10.5" style="fill:none;stroke:var(--primary);stroke-width:2px;stroke-linecap:round;stroke-linejoin:round"/>
+            <marker id="arrowhead-selected" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto" markerUnits="userSpaceOnUse">
+              <polygon points="1 1.5, 9 5, 1 8.5, 2.5 5" style="fill:var(--primary);stroke:var(--primary);stroke-width:0.75px;stroke-linejoin:round"/>
             </marker>
-            <marker id="arrowhead-in" markerWidth="11" markerHeight="12" refX="8.5" refY="6" orient="auto" markerUnits="userSpaceOnUse">
-              <polyline points="2 1.5, 8.5 6, 2 10.5" style="fill:none;stroke:var(--edge-in);stroke-width:2px;stroke-linecap:round;stroke-linejoin:round"/>
+            <marker id="arrowhead-in" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto" markerUnits="userSpaceOnUse">
+              <polygon points="1 1.5, 9 5, 1 8.5, 2.5 5" style="fill:var(--edge-in);stroke:var(--edge-in);stroke-width:0.75px;stroke-linejoin:round"/>
             </marker>
-            <marker id="arrowhead-out" markerWidth="11" markerHeight="12" refX="8.5" refY="6" orient="auto" markerUnits="userSpaceOnUse">
-              <polyline points="2 1.5, 8.5 6, 2 10.5" style="fill:none;stroke:var(--edge-out);stroke-width:2px;stroke-linecap:round;stroke-linejoin:round"/>
+            <marker id="arrowhead-out" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto" markerUnits="userSpaceOnUse">
+              <polygon points="1 1.5, 9 5, 1 8.5, 2.5 5" style="fill:var(--edge-out);stroke:var(--edge-out);stroke-width:0.75px;stroke-linejoin:round"/>
             </marker>
           </defs>
           <g id="edge-group"></g>
@@ -17206,6 +17348,7 @@ laneTracks.clear();
 renderNodes();
 renderEdges();
 refreshSpecUi();
+syncSpecFocusHighlight();
 pinLaneHeaders();
 renderTabs();
 followTab();
@@ -17244,6 +17387,7 @@ renderEdges();
 }
 }
 refreshSpecUi();
+syncSpecFocusHighlight();
 pinLaneHeaders();
 renderTabs();
 followTab();
@@ -18241,6 +18385,7 @@ lanesRoot.addEventListener('mouseenter', (e) => {
 const node = e.target === nodeElAt(e.target) ? nodeAt(e.target) : null;
 if (!node) return;
 hoveredNodeId = node.id; applyNodeHover();
+if (specOpen && specFocus && selectedNodeIds.size > 0) syncSpecFocusHighlight();
 if (isConnector(node)) { showConnectorPair(node); return; }
 const attached = connectorsAttachedTo(node.id);
 if (attached.length) showConnectorPair(attached);
@@ -18249,6 +18394,7 @@ lanesRoot.addEventListener('mouseleave', (e) => {
 const node = e.target === nodeElAt(e.target) ? nodeAt(e.target) : null;
 if (!node) return;
 if (hoveredNodeId === node.id) hoveredNodeId = null; applyNodeHover();
+if (specOpen && specFocus && selectedNodeIds.size > 0) syncSpecFocusHighlight();
 showConnectorPair(null);
 }, true);
 let routeGeom = null;
@@ -18601,10 +18747,10 @@ els.path.classList.remove('hl-in', 'hl-out');
 if (els.label) els.label.classList.remove('hl-in', 'hl-out');
 els.path.setAttribute('marker-end', id === selectedEdgeId ? 'url(#arrowhead-selected)' : 'url(#arrowhead)');
 });
-const focusId = hoveredNodeId || (selectedNodeIds.size === 1 ? selectedNodeId : null);
-if (!focusId) return;
+const activeIds = hoveredNodeId ? new Set([hoveredNodeId]) : (selectedNodeIds.size > 0 ? selectedNodeIds : null);
+if (!activeIds) return;
 chartData.edges.forEach(edge => {
-const kind = edge.from === focusId ? 'out' : edge.to === focusId ? 'in' : null;
+const kind = activeIds.has(edge.from) ? 'out' : activeIds.has(edge.to) ? 'in' : null;
 if (!kind) return;
 const els = edgeEls.get(edge.id);
 if (!els) return;
@@ -18614,8 +18760,38 @@ if (els.label) els.label.classList.add('hl-' + kind);
 if (edgeGroup.lastElementChild !== els.path) edgeGroup.append(els.hit, els.path);
 });
 }
+function syncSpecFocusHighlight() {
+const focusing = !!(specOpen && specFocus && selectedNodeIds.size > 0);
+document.body.classList.toggle('spec-focus-active', focusing);
+document.querySelectorAll('.flow-node[data-node-id]').forEach(el => {
+el.classList.toggle('is-dim', focusing && !selectedNodeIds.has(el.dataset.nodeId));
+});
+edgeEls.forEach((els, id) => {
+const shouldDim = focusing && !els.path.classList.contains('hl-in') && !els.path.classList.contains('hl-out') && id !== selectedEdgeId;
+els.path.classList.toggle('is-dim', shouldDim);
+if (els.label) els.label.classList.toggle('is-dim', shouldDim);
+});
+}
+let presentTap = null;
+window.addEventListener('pointerup', (e) => {
+if (!presentTap || e.pointerId !== presentTap.pointerId) return;
+const tap = presentTap;
+presentTap = null;
+if (!isPresenting() || !specOpen) return;
+if (Math.hypot(e.clientX - tap.x, e.clientY - tap.y) <= 5) {
+selectNode(tap.nodeId);
+}
+});
+window.addEventListener('pointercancel', (e) => {
+if (presentTap && e.pointerId === presentTap.pointerId) presentTap = null;
+});
 function handleNodePointerDown(e, node) {
-if (isPresenting()) return;
+if (isPresenting()) {
+if (specOpen && !isConnector(node) && e.button === 0) {
+presentTap = { nodeId: node.id, x: e.clientX, y: e.clientY, pointerId: e.pointerId };
+}
+return;
+}
 if (e.target.classList.contains('port') || e.target.isContentEditable) {
 return;
 }
@@ -19157,16 +19333,18 @@ swimlanesContainer.classList.toggle('is-multi', many);
 updateSubButtons();
 applyNodeHover();
 syncNodeBar();
+syncSpecFocusHighlight();
 }
 let lastNodeBarKey = null;
 function syncNodeBar() {
-const el = selectedNodeId && selectedNodeIds.has(selectedNodeId) && !isPresenting() ? nodeElOf(selectedNodeId) : null;
+const node = selectedNodeId && selectedNodeIds.has(selectedNodeId) ? nodeById(selectedNodeId) : null;
+const el = node && !isPresenting() && !(specOpen && !isConnector(node)) ? nodeElOf(selectedNodeId) : null;
 const key = el ? `${selectedNodeId}:${selectedNodeIds.size}` : null;
 const same = key !== null && key === lastNodeBarKey;
 lastNodeBarKey = key;
 document.querySelectorAll('.node-bar').forEach(b => { if (same) b.remove(); else motion.hideBar(b); });
 if (!el) return;
-const many = selectedNodeIds.size > 1, node = nodeById(selectedNodeId);
+const many = selectedNodeIds.size > 1;
 const bar = ui.actionBar('actionbar node-bar', 'Step');
 const btn = (act, html, title, extra) => ui.abButton('ab-btn', act, html, title, undefined, undefined, extra);
 if (!many && isConnector(node) && connectorPartners(node).length) bar.appendChild(btn('goto', ui.icon('arrow-right'), 'Go to the other circle of this pair'));
@@ -19816,6 +19994,11 @@ if (btnTidy) btnTidy.before(btnSpec);
 const specSidebar = document.getElementById('spec-sidebar');
 const specSplitter = document.getElementById('spec-splitter');
 const specBody = document.getElementById('spec-body');
+const specPrevBtn = document.getElementById('spec-prev');
+const specNextBtn = document.getElementById('spec-next');
+const specFocusBtn = document.getElementById('spec-focus-toggle');
+const specCloseBtn = document.getElementById('spec-close');
+const specStepPos = document.getElementById('spec-step-pos');
 const specThumb = document.createElement('div');
 specThumb.className = 'spec-scroll-thumb';
 specThumb.setAttribute('aria-hidden', 'true');
@@ -19842,6 +20025,7 @@ const SPEC_MAX_W = 560;
 const SPEC_CLOSE_MS = 230;
 const SPEC_DIRTY_DEBOUNCE_MS = 600;
 let specOpen = false;
+let specFocus = true;
 let specWidthPx = 400;
 let specAddingKey = null;
 let specDirtyTimer = 0;
@@ -20435,6 +20619,7 @@ const empty = document.createElement('div');
 empty.className = 'spec-empty-inline';
 empty.textContent = readOnly ? 'No documented steps in this flow.' : 'No documented steps yet. Select a step on the diagram to write one.';
 specBody.appendChild(empty);
+syncSpecHeaderNav();
 return;
 }
 let activeCard = null;
@@ -20482,10 +20667,11 @@ openSpecLinkPop(key, linkBtn);
 const card = createSpecCard(key, headBtn, linkBtn, isActive, stepTitle);
 card.dataset.specNodes = linked.join(',');
 card.addEventListener('click', (e) => {
-if (e.target.closest('.spec-collapse-btn, .spec-card-title-btn, .spec-link-btn, .spec-link-chip-rm, .spec-md a')) return;
+if (e.target.closest('.spec-collapse-btn, .spec-card-title-btn, .spec-link-btn, .spec-link-chip-rm, .spec-md a, .spec-ed-toolbar, .spec-ed-link-bar, .spec-ed-raw, .spec-tbl-menu, .spec-tbl-row-grip, .spec-tbl-col-grip, .spec-tbl-insert-btn')) return;
+if (window.getSelection && window.getSelection().toString()) return;
 if (!linked.length) return;
 const same = selectedNodeIds.size === linked.length && linked.every(id => selectedNodeIds.has(id));
-if (!same) selectSpecNodes(linked, false);
+if (!same) selectSpecNodes(linked, true);
 });
 if (!hasText) card.dataset.specUndoc = '1';
 let chipsEl = null;
@@ -20580,6 +20766,62 @@ syncCollapseAllBtn();
 if (activeCard && !activeCard.contains(document.activeElement)) {
 activeCard.scrollIntoView({ block: 'nearest', behavior: motion.enabled() ? 'smooth' : 'auto' });
 }
+syncSpecHeaderNav();
+}
+function docSpecCards() {
+if (!specBody) return [];
+return [...specBody.querySelectorAll('.spec-card[data-spec-key]:not(.spec-card-overview):not([data-spec-undoc="1"])')];
+}
+function syncSpecHeaderNav() {
+const cards = specOpen ? docSpecCards() : [];
+const hasCards = cards.length > 0;
+if (specPrevBtn) specPrevBtn.disabled = !hasCards;
+if (specNextBtn) specNextBtn.disabled = !hasCards;
+if (!specStepPos) return;
+const activeIdx = cards.findIndex(c => c.classList.contains('is-active'));
+if (activeIdx >= 0) {
+specStepPos.textContent = `${activeIdx + 1} / ${cards.length}`;
+specStepPos.hidden = false;
+} else {
+specStepPos.textContent = '';
+specStepPos.hidden = true;
+}
+}
+function stepSpecNav(delta) {
+const cards = docSpecCards();
+if (!cards.length) return;
+const curIdx = cards.findIndex(c => c.classList.contains('is-active'));
+const nextIdx = curIdx < 0
+? (delta > 0 ? 0 : cards.length - 1)
+: (curIdx + delta + cards.length) % cards.length;
+const card = cards[nextIdx];
+const linked = (card.dataset.specNodes || '').split(',').filter(Boolean);
+if (linked.length) {
+selectSpecNodes(linked, true);
+} else {
+const key = card.dataset.specKey;
+const hadEdge = !!selectedEdgeId;
+if (selectedNodeIds.size > 0 || hadEdge || selectedLaneId) {
+selectedNodeId = null;
+selectedNodeIds.clear();
+selectedEdgeId = null;
+if (selectedLaneId) { selectedLaneId = null; markSelectedLane(); }
+markSelectedNodes();
+if (hadEdge) renderEdges();
+syncSpecOnSelection();
+}
+const target = (specBody && specBody.querySelector(`.spec-card[data-spec-key="${CSS.escape(key)}"]`)) || card;
+if (specBody) {
+specBody.querySelectorAll('.spec-card[data-spec-key]').forEach(c => c.classList.toggle('is-active', c === target));
+}
+const ck = specCollapseKey(key);
+if (specCollapsed.has(ck)) {
+specCollapsed.delete(ck);
+updateSpecCollapseState(target, target.dataset.specTitle || 'Step', false);
+}
+target.scrollIntoView({ block: 'nearest', behavior: motion.enabled() ? 'smooth' : 'auto' });
+syncSpecHeaderNav();
+}
 }
 function syncSpecOnSelection() {
 if (!specOpen || !specBody) return;
@@ -20610,6 +20852,7 @@ updateSpecCollapseState(card, card.dataset.specTitle || 'Step', false);
 if (activeCard && !activeCard.contains(document.activeElement)) {
 activeCard.scrollIntoView({ block: 'nearest', behavior: motion.enabled() ? 'smooth' : 'auto' });
 }
+syncSpecHeaderNav();
 }
 function setSpecOpen(open, opts = {}) {
 if (!specSidebar) return;
@@ -20623,6 +20866,8 @@ document.body.style.setProperty('--spec-sidebar-w', `${specWidthPx}px`);
 renderSpecSidebar({ force: true });
 requestAnimationFrame(() => { if (specOpen) specSidebar.classList.add('is-open'); });
 updateSpecButton();
+syncNodeBar();
+syncSpecFocusHighlight();
 if (opts.focusKey) {
 const ed = specEditors.get(opts.focusKey);
 if (ed) setTimeout(() => ed.focus(), 20);
@@ -20634,6 +20879,9 @@ specAddingKey = null;
 specSidebar.classList.remove('is-open');
 document.body.style.removeProperty('--spec-sidebar-w');
 updateSpecButton();
+syncSpecHeaderNav();
+syncSpecFocusHighlight();
+syncNodeBar();
 const finishClose = () => {
 if (specOpen) return;
 specSidebar.hidden = true;
@@ -20653,6 +20901,17 @@ if (focusEditor && !linkedKeys.length && !isPresenting()) specAddingKey = nodeId
 setSpecOpen(true, { focusKey: focusEditor && !isPresenting() ? focusTarget : null });
 }
 if (btnSpec) btnSpec.addEventListener('click', () => setSpecOpen(!specOpen));
+if (specFocusBtn) {
+specFocusBtn.setAttribute('aria-pressed', String(specFocus));
+specFocusBtn.addEventListener('click', () => {
+specFocus = !specFocus;
+specFocusBtn.setAttribute('aria-pressed', String(specFocus));
+syncSpecFocusHighlight();
+});
+}
+if (specCloseBtn) specCloseBtn.addEventListener('click', () => setSpecOpen(false));
+if (specPrevBtn) specPrevBtn.addEventListener('click', () => stepSpecNav(-1));
+if (specNextBtn) specNextBtn.addEventListener('click', () => stepSpecNav(1));
 if (specSplitter && specSidebar) {
 const applySpecWidth = (w) => {
 const maxW = Math.min(SPEC_MAX_W, Math.max(SPEC_MIN_W, window.innerWidth - 40));
@@ -20689,9 +20948,14 @@ if (e.key === 'ArrowLeft') { e.preventDefault(); applySpecWidth(specWidthPx + 16
 else if (e.key === 'ArrowRight') { e.preventDefault(); applySpecWidth(specWidthPx - 16); }
 });
 }
+let lastPresentingState = isPresenting();
 new MutationObserver(() => {
-if (!specOpen) return;
-renderSpecSidebar({ force: true });
+const curPresenting = isPresenting();
+if (curPresenting === lastPresentingState) return;
+lastPresentingState = curPresenting;
+placeFlowTabs();
+syncNodeBar();
+if (specOpen) renderSpecSidebar({ force: true });
 }).observe(document.body, { attributes: true, attributeFilter: ['class'] });
 window.addEventListener('keydown', (e) => {
 const active = document.activeElement;
@@ -21122,7 +21386,7 @@ tile.disabled = full;
 tile.title = full ? `Subprocess: the deepest level is ${MAX_FLOW_DEPTH}` : tile.dataset.title || (tile.dataset.title = tile.title);
 }
 flowTabs.replaceChildren();
-if (!chartData.flows) return;
+if (!chartData.flows) { placeFlowTabs(); return; }
 const cur = curTab();
 const tab = (key) => {
 const b = document.createElement('button');
@@ -21173,6 +21437,41 @@ flowTabs.appendChild(tab(PARENT));
 renderLevel(PARENT, flowTabs, 1);
 const act = flowTabs.querySelector('.flow-tab[aria-selected="true"]');
 if (act && act.scrollIntoView) act.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+placeFlowTabs();
+}
+function placeFlowTabs() {
+if (!flowTabs) return;
+const clearInline = () => {
+flowTabs.classList.remove('flow-tabs--inline');
+flowTabs.style.left = '';
+flowTabs.style.maxWidth = '';
+};
+if (flowTabs.hidden || isPresenting() || window.innerWidth <= 960) {
+clearInline();
+return;
+}
+const tlEl = document.querySelector('.toolbar-left');
+const trEl = document.querySelector('.toolbar-right');
+if (!tlEl || !trEl) { clearInline(); return; }
+const tl = tlEl.getBoundingClientRect();
+const tr = trEl.getBoundingClientRect();
+if (tr.left - tl.right >= 196) {
+flowTabs.classList.add('flow-tabs--inline');
+flowTabs.style.left = `${Math.round(tl.right) + 8}px`;
+flowTabs.style.maxWidth = `${Math.max(160, Math.round(tr.left - tl.right - 16))}px`;
+} else {
+clearInline();
+}
+}
+window.addEventListener('resize', placeFlowTabs);
+{
+const chartTitleEl = document.getElementById('chart-title');
+const saveStatusEl = document.getElementById('save-status');
+if (window.MutationObserver && (chartTitleEl || saveStatusEl)) {
+const tbObs = new MutationObserver(() => placeFlowTabs());
+if (chartTitleEl) tbObs.observe(chartTitleEl, { childList: true, characterData: true, subtree: true });
+if (saveStatusEl) tbObs.observe(saveStatusEl, { childList: true, characterData: true, subtree: true, attributes: true });
+}
 }
 function followTab() {
 const t = curTab();
