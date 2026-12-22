@@ -4,5 +4,17 @@
   <!-- Spec Mode sidebar: step and flow Markdown specification -->
   <aside id="spec-sidebar" class="spec-sidebar" data-spec-view="all" data-export-skip hidden role="complementary" aria-label="Flowchart specification">
     <div id="spec-splitter" class="spec-splitter" role="separator" aria-orientation="vertical" aria-label="Resize specification sidebar" tabindex="0" aria-valuemin="240" aria-valuemax="560" aria-valuenow="400"></div>
+    <div class="spec-sidebar-head">
+      <div class="spec-head-left">
+        <span class="spec-head-title">Spec</span>
+        <span id="spec-step-pos" class="spec-step-pos" hidden></span>
+      </div>
+      <div class="spec-head-actions">
+        <button id="spec-prev" class="btn btn-icon spec-head-btn" type="button" title="Previous documented step" aria-label="Previous documented step" disabled>{{icon:chevron-up}}</button>
+        <button id="spec-next" class="btn btn-icon spec-head-btn" type="button" title="Next documented step" aria-label="Next documented step" disabled>{{icon:chevron-down}}</button>
+        <button id="spec-focus-toggle" class="btn spec-focus-btn" type="button" aria-pressed="true" title="Dim unrelated steps on the diagram while a step is selected" aria-label="Focus canvas on selected step">Focus</button>
+        <button id="spec-close" class="btn btn-icon spec-head-btn" type="button" title="Close Spec Mode (Esc)" aria-label="Close specification">{{icon:close}}</button>
+      </div>
+    </div>
     <div id="spec-body" class="spec-body" data-spec-view="all"></div>
   </aside>
