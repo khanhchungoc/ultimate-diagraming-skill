@@ -143,17 +143,19 @@
     .edge-line {
       pointer-events: stroke;
       cursor: pointer;
+      stroke-width: var(--ring-thin);
       transition: stroke var(--dur-micro) var(--curve-inout), stroke-width var(--dur-micro) var(--curve-inout);
     }
     body.presentation .edge-hit { pointer-events: none !important; }
     .edge-line:hover, .edge-line.hover, .edge-line.selected {
       stroke: var(--primary);
-      stroke-width: 2px;
+      stroke-width: 2.25px;
     }
 
     /* Hovering a node: arrows entering it and arrows leaving it get their own colour */
-    .edge-line.hl-in  { stroke: var(--edge-in);  stroke-width: 2px; }
-    .edge-line.hl-out { stroke: var(--edge-out); stroke-width: 2px; }
+    .edge-line.hl-in  { stroke: var(--edge-in);  stroke-width: 2.25px; }
+    .edge-line.hl-out { stroke: var(--edge-out); stroke-width: 2.25px; }
+    .edge-line.is-dim { opacity: 0.2; pointer-events: stroke; }
 
     /* The pill itself is components/edge.css. Flowchart only: at rest the label is clipped to its text */
     .edge-label {   /* components-ok: flowchart wrap label (text-only clip at rest, grows while typed, empty-label box) */
@@ -248,6 +250,9 @@
     .flow-node.type-decision { --node-accent: var(--decision-accent); }
     .flow-node.selected,
     .flow-node:has(.actionbar) { z-index: 53; }
+    body.spec-focus-active .flow-node.selected {
+      box-shadow: inset 0 0 0 2.5px var(--primary), 0 0 0 var(--space-4) var(--primary-ring), var(--shadow-md); /* tokens-ok: 2.5px focus ring when spec focus dims siblings */
+    }
     .flow-node.connect-target {
       outline: 3px dashed var(--primary);
       --ring: var(--primary);
@@ -263,6 +268,7 @@
     .flow-node.type-end {
       border-radius: var(--radius-pill);
       background: var(--end-bg);
+      --node-stroke: var(--ring-md);
       --ring: var(--end-border);
       color: var(--end-text);
     }
@@ -305,6 +311,10 @@
     .flow-node.selected :is(.diamond-poly, .shape-outline > *) { stroke: var(--primary); stroke-width: var(--select-ring-w); }
     .flow-node.selected:is(.type-decision, .type-subprocess, .type-io, .type-document, .type-database, .type-delay) :is(.decision-diamond-svg, .shape-outline) {
       filter: drop-shadow(0 0 var(--ring-lg) var(--primary-glow));
+    }
+    body.spec-focus-active .flow-node.selected :is(.diamond-poly, .shape-outline > *) { stroke-width: 2.5px; }
+    body.spec-focus-active .flow-node.selected:is(.type-decision, .type-subprocess, .type-io, .type-document, .type-database, .type-delay) :is(.decision-diamond-svg, .shape-outline) {
+      filter: drop-shadow(0 0 var(--space-4) var(--primary-ring));
     }
     /* Classic flowchart shapes (subprocess, io, document, database, delay): the task's 144x64 slot and colours,
        the box transparent and the outline drawn inside it (SHAPE_OUTLINES in flowchart.js); the outline carries
@@ -351,7 +361,7 @@
       z-index: 2;
       color: var(--decision-text);
       font-weight: var(--weight-medium);
-      max-width: 108px;
+      max-width: 116px;
       -webkit-line-clamp: 3;   /* a diamond is taller than a step: room for a third line */
       font-size: var(--text-lg);
       line-height: var(--leading-tight);
@@ -398,6 +408,14 @@
     }
 
     /* Connection ports: the shared handle (components/port.css); while an arrow is drawn the body is .is-dragging, so none show */
+    /* While reading or reviewing specs, keep anchor ports hidden until the pointer hovers directly on a port */
+    body:has(#spec-sidebar.is-open) .flow-node > .port:not(.port-end):not(:hover, :focus-visible) {
+      opacity: 0;
+      transform: scale(0.55);
+    }
+    body:has(#spec-sidebar.is-open) .flow-node:hover > .port:not(.port-end) {
+      pointer-events: auto;
+    }
     /* Arrow end handles: the shared .port-end (components/port.css). While one is dragged no connect port shows; the end handles stay */
     body.reconnecting .port:not(.port-end) { opacity: 0 !important; pointer-events: none !important; }
     body.reconnecting .port-end { cursor: grabbing; }
@@ -774,6 +792,11 @@
     }
     .flow-tabs::-webkit-scrollbar { display: none; }
     .flow-tabs[hidden] { display: none; }
+    .flow-tabs.flow-tabs--inline {
+      top: calc(var(--dock-inset) + env(safe-area-inset-top, 0px));
+      min-height: 36px;
+      align-items: center;
+    }
     .flow-subtabs {
       display: flex; align-items: center; gap: var(--space-2);
       flex: none;
@@ -873,8 +896,9 @@
     .boxes-view #lanes-root { position: relative; min-width: 100%; min-height: 100%; }
     .boxes-view :is(#lane-drop-line, #insert-hint) { display: none; }
     .boxes-view .flow-node.type-box {
-      background: color-mix(in srgb, var(--box-tint, transparent) 14%, var(--node-bg));
-      --ring: color-mix(in srgb, var(--box-tint, var(--node-border)) 55%, var(--node-border));
+      background-color: var(--node-bg);
+      background-image: linear-gradient(to right, var(--box-tint, transparent) 3px, transparent 3px);
+      --ring: var(--node-border);
       padding: 0 var(--space-12);
       line-height: 20px; /* tokens-ok: must equal engine BX.LINE_H so boxes size to their text */
     }
@@ -888,8 +912,8 @@
     .boxes-view .flow-node:is(.type-box, .type-decision) .node-label:not([contenteditable="true"]) { max-height: 100%; }
     .boxes-view .flow-node.terminal-dot { margin: 0; }
     .boxes-view .flow-node.type-decision:not(:hover):not(.selected) .diamond-poly {
-      fill: color-mix(in srgb, var(--box-tint, transparent) 14%, var(--decision-fill));
-      stroke: color-mix(in srgb, var(--box-tint, var(--decision-stroke)) 55%, var(--decision-stroke));
+      fill: var(--decision-fill);
+      stroke: var(--decision-stroke);
     }
     .boxes-view .flow-node.type-decision .diamond-poly { vector-effect: non-scaling-stroke; }
     .boxes-view .flow-node.type-decision .node-label {
@@ -929,15 +953,22 @@
       transform: translateX(calc(100% + var(--space-24)));
       transition: transform var(--dur-layout) var(--curve-out), top var(--dur-base) var(--curve-out);
     }
-    @media (min-width: 721px) and (max-width: 1300px) {
-      .dock-area {
-        grid-template-columns: 1fr auto 1fr;
-      }
-      .toolbar-center {
-        justify-self: center;
+    @media (min-width: 721px) {
+      .spec-sidebar {
+        top: calc(56px + env(safe-area-inset-top, 0px));
+        right: 0;
+        bottom: 0;
+        border-radius: var(--radius-2xl) 0 0 0;
+        border-right: 0;
+        border-bottom: 0;
       }
       body:has(#spec-sidebar.is-open) .dock-area {
-        right: calc(var(--spec-sidebar-w, 400px) + var(--dock-inset, 12px) * 2 + env(safe-area-inset-right, 0px));
+        grid-template-columns: 1fr auto 1fr;
+        right: calc(var(--spec-sidebar-w, 400px) + var(--dock-inset, 12px) + env(safe-area-inset-right, 0px));
+      }
+      body:has(#spec-sidebar.is-open) .toolbar-center {
+        grid-column: 2;
+        justify-self: center;
       }
     }
     .spec-sidebar[hidden] {
@@ -956,7 +987,7 @@
     html[data-noanim] .spec-sidebar * {
       transition: none;
     }
-    body:not(.presentation):has(#search-bar:not([hidden]), #flow-tabs:not([hidden])) .spec-sidebar {
+    body:not(.presentation):has(#search-bar:not([hidden]), #flow-tabs:not([hidden]):not(.flow-tabs--inline)) .spec-sidebar {
       top: calc(106px + env(safe-area-inset-top, 0px));
     }
     body.presentation .spec-sidebar {
@@ -996,6 +1027,102 @@
     }
     .spec-splitter:focus-visible {
       outline: none;
+    }
+
+    .spec-sidebar-head {
+      flex: none;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--space-8);
+      min-width: 0;
+      padding: var(--space-8) var(--space-12);
+      border-bottom: 1px solid var(--border-color);
+      background: var(--bg-page);
+    }
+    .spec-head-left {
+      display: flex;
+      align-items: center;
+      gap: var(--space-8);
+      min-width: 0;
+    }
+    .spec-head-title {
+      font-size: var(--text-rem-md);
+      font-weight: var(--weight-bold);
+      color: var(--text-main);
+      white-space: nowrap;
+    }
+    .spec-step-pos {
+      padding: var(--space-2) var(--space-8);
+      border-radius: var(--radius-pill);
+      background: var(--bg-soft);
+      color: var(--text-muted);
+      font-size: var(--text-xs);
+      font-weight: var(--weight-medium);
+      font-variant-numeric: tabular-nums;
+      line-height: var(--leading-tight);
+      white-space: nowrap;
+    }
+    .spec-step-pos[hidden] {
+      display: none;
+    }
+    .spec-head-actions {
+      flex: none;
+      display: flex;
+      align-items: center;
+      gap: var(--space-4);
+    }
+    .spec-head-btn {
+      width: var(--ctrl-h);
+      height: var(--ctrl-h);
+      padding: 0;
+      justify-content: center;
+      border-color: transparent;
+      border-radius: var(--radius-md);
+      background: transparent;
+      color: var(--text-soft);
+    }
+    .spec-head-btn svg {
+      width: var(--icon-md);
+      height: var(--icon-md);
+    }
+    .spec-head-btn:hover {
+      background: var(--bg-hover);
+      border-color: transparent;
+      color: var(--text-main);
+    }
+    .spec-head-btn:disabled,
+    .spec-head-btn:disabled:hover {
+      background: transparent;
+      border-color: transparent;
+      color: var(--text-soft);
+    }
+    .spec-head-btn:focus-visible,
+    .spec-focus-btn:focus-visible {
+      outline: 2px solid var(--focus-ring);
+      outline-offset: -2px;
+    }
+    .spec-focus-btn {
+      height: var(--ctrl-h);
+      padding: 0 var(--space-8);
+      border: 1px solid var(--border-color);
+      border-radius: var(--radius-pill);
+      background: transparent;
+      color: var(--text-muted);
+      font-size: var(--text-xs);
+      font-weight: var(--weight-semibold);
+      line-height: var(--leading-none);
+    }
+    .spec-focus-btn:hover {
+      background: var(--bg-hover);
+      border-color: var(--border-dark);
+      color: var(--text-main);
+    }
+    .spec-focus-btn[aria-pressed="true"],
+    .spec-focus-btn[aria-pressed="true"]:hover {
+      background: var(--primary-wash);
+      color: var(--primary);
+      border: 1px solid var(--primary-ring);
     }
 
     /* Spec Mode toolbar button: accented so it stands out in the dock, and stays visible next to Display in presentation mode */
@@ -1075,8 +1202,9 @@
     }
     .spec-scroll-thumb.is-visible { opacity: 1; }
 
-    /* Cards are told apart by tone and spacing, never by outlines: the active card takes a soft tint */
+    /* Cards separate cleanly with a subtle outline; the active card takes an unmistakable primary bar, border, and tint */
     .spec-card {
+      position: relative;
       --card-bg: var(--bg-panel);
       display: flex;
       flex-direction: column;
@@ -1085,9 +1213,9 @@
       border: 0;
       border-radius: 0;
       background: transparent;
-      transition: background-color var(--dur-micro) var(--curve-out);
+      transition: background-color var(--dur-micro) var(--curve-out), border-color var(--dur-micro) var(--curve-out), box-shadow var(--dur-micro) var(--curve-out);
     }
-    /* All steps: header and body join into one card; the active card tints its header and outlines the whole card in the same mild accent */
+    /* All steps: header and body join into one card; the active card tints its header, accents its left edge, and lifts */
     .spec-body[data-spec-view="all"] .spec-card {
       --head-bg: var(--card-bg);
       gap: 0;
@@ -1096,6 +1224,9 @@
       border-radius: var(--radius-xl);
       background: var(--card-bg);
       overflow: clip;                      /* rounds the corners without becoming a scroll parent (keeps the sticky header) */
+    }
+    .spec-body[data-spec-view="all"] .spec-card:not(.spec-card-overview) {
+      border-color: var(--border-color);
     }
     .spec-body[data-spec-view="all"] .spec-card:not(.spec-card-overview) .spec-md h2 {
       font-size: var(--text-rem-lg);
@@ -1107,8 +1238,9 @@
       font-size: var(--text-rem-sm);
     }
     .spec-body[data-spec-view="all"] .spec-card.is-active {
-      --head-bg: color-mix(in srgb, var(--primary) 10%, var(--card-bg));
-      border-color: var(--head-bg);
+      --head-bg: color-mix(in srgb, var(--primary) 16%, var(--card-bg));
+      border-color: color-mix(in srgb, var(--primary) 65%, var(--border-dark));
+      box-shadow: var(--shadow-sm);
     }
     /* Parent Diagram Overview: non-collapsible document header with a distinct quiet style above the step cards */
     .spec-body[data-spec-view="all"] .spec-card.spec-card-overview {

@@ -298,6 +298,7 @@
           renderNodes();
           renderEdges();
           refreshSpecUi();
+          syncSpecFocusHighlight();
           pinLaneHeaders();
           renderTabs();
           followTab();
@@ -342,6 +343,7 @@
           }
         }
         refreshSpecUi();
+        syncSpecFocusHighlight();
         pinLaneHeaders();
         renderTabs();
         followTab();
@@ -1512,6 +1514,7 @@
         const node = e.target === nodeElAt(e.target) ? nodeAt(e.target) : null;
         if (!node) return;
         hoveredNodeId = node.id; applyNodeHover();
+        if (specOpen && specFocus && selectedNodeIds.size > 0) syncSpecFocusHighlight();
         if (isConnector(node)) { showConnectorPair(node); return; }
         const attached = connectorsAttachedTo(node.id);
         if (attached.length) showConnectorPair(attached);
@@ -1520,6 +1523,7 @@
         const node = e.target === nodeElAt(e.target) ? nodeAt(e.target) : null;
         if (!node) return;
         if (hoveredNodeId === node.id) hoveredNodeId = null; applyNodeHover();
+        if (specOpen && specFocus && selectedNodeIds.size > 0) syncSpecFocusHighlight();
         showConnectorPair(null);
       }, true);
 
@@ -1923,11 +1927,10 @@
           if (els.label) els.label.classList.remove('hl-in', 'hl-out');
           els.path.setAttribute('marker-end', id === selectedEdgeId ? 'url(#arrowhead-selected)' : 'url(#arrowhead)');
         });
-        // A lone selected step lights its arrows like a hover does; a hover elsewhere takes over meanwhile
-        const focusId = hoveredNodeId || (selectedNodeIds.size === 1 ? selectedNodeId : null);
-        if (!focusId) return;
+        const activeIds = hoveredNodeId ? new Set([hoveredNodeId]) : (selectedNodeIds.size > 0 ? selectedNodeIds : null);
+        if (!activeIds) return;
         chartData.edges.forEach(edge => {
-          const kind = edge.from === focusId ? 'out' : edge.to === focusId ? 'in' : null;
+          const kind = activeIds.has(edge.from) ? 'out' : activeIds.has(edge.to) ? 'in' : null;
           if (!kind) return;
           const els = edgeEls.get(edge.id);
           if (!els) return;
@@ -1938,9 +1941,40 @@
         });
       }
 
+      function syncSpecFocusHighlight() {
+        const focusing = !!(specOpen && specFocus && selectedNodeIds.size > 0);
+        document.body.classList.toggle('spec-focus-active', focusing);
+        document.querySelectorAll('.flow-node[data-node-id]').forEach(el => {
+          el.classList.toggle('is-dim', focusing && !selectedNodeIds.has(el.dataset.nodeId));
+        });
+        edgeEls.forEach((els, id) => {
+          const shouldDim = focusing && !els.path.classList.contains('hl-in') && !els.path.classList.contains('hl-out') && id !== selectedEdgeId;
+          els.path.classList.toggle('is-dim', shouldDim);
+          if (els.label) els.label.classList.toggle('is-dim', shouldDim);
+        });
+      }
+
       // --- NODE DRAG INTERACTION ---
+      let presentTap = null;
+      window.addEventListener('pointerup', (e) => {
+        if (!presentTap || e.pointerId !== presentTap.pointerId) return;
+        const tap = presentTap;
+        presentTap = null;
+        if (!isPresenting() || !specOpen) return;
+        if (Math.hypot(e.clientX - tap.x, e.clientY - tap.y) <= 5) {
+          selectNode(tap.nodeId);
+        }
+      });
+      window.addEventListener('pointercancel', (e) => {
+        if (presentTap && e.pointerId === presentTap.pointerId) presentTap = null;
+      });
       function handleNodePointerDown(e, node) {
-        if (isPresenting()) return;   // read-only: a press on a step pans (isBackground), never selects or drags
+        if (isPresenting()) {
+          if (specOpen && !isConnector(node) && e.button === 0) {
+            presentTap = { nodeId: node.id, x: e.clientX, y: e.clientY, pointerId: e.pointerId };
+          }
+          return;   // read-only: a press on a step pans (isBackground), never drags
+        }
         if (e.target.classList.contains('port') || e.target.isContentEditable) {
           return;
         }
@@ -2589,20 +2623,22 @@
         updateSubButtons();
         applyNodeHover();
         syncNodeBar();
+        syncSpecFocusHighlight();
       }
 
       // The selected step's action bar (components/actionbar.css), in its node: Spec (one step), Go to partner (a circle) and Delete. It sits over the
       // node, or under it when there is no room above in the window (placeNodeBar, also run when the view moves).
       let lastNodeBarKey = null;   // which selection the bar was last drawn for: a redraw of the same one makes no entrance
       function syncNodeBar() {
-        const el = selectedNodeId && selectedNodeIds.has(selectedNodeId) && !isPresenting() ? nodeElOf(selectedNodeId) : null;
+        const node = selectedNodeId && selectedNodeIds.has(selectedNodeId) ? nodeById(selectedNodeId) : null;
+        const el = node && !isPresenting() && !(specOpen && !isConnector(node)) ? nodeElOf(selectedNodeId) : null;
         const key = el ? `${selectedNodeId}:${selectedNodeIds.size}` : null;
         const same = key !== null && key === lastNodeBarKey;
         lastNodeBarKey = key;
         // another step: the old bar closes, then the new one opens in its own place
         document.querySelectorAll('.node-bar').forEach(b => { if (same) b.remove(); else motion.hideBar(b); });
         if (!el) return;
-        const many = selectedNodeIds.size > 1, node = nodeById(selectedNodeId);
+        const many = selectedNodeIds.size > 1;
         const bar = ui.actionBar('actionbar node-bar', 'Step');
         const btn = (act, html, title, extra) => ui.abButton('ab-btn', act, html, title, undefined, undefined, extra);
         if (!many && isConnector(node) && connectorPartners(node).length) bar.appendChild(btn('goto', ui.icon('arrow-right'), 'Go to the other circle of this pair'));
@@ -3394,6 +3430,11 @@
       const specSidebar = document.getElementById('spec-sidebar');
       const specSplitter = document.getElementById('spec-splitter');
       const specBody = document.getElementById('spec-body');
+      const specPrevBtn = document.getElementById('spec-prev');
+      const specNextBtn = document.getElementById('spec-next');
+      const specFocusBtn = document.getElementById('spec-focus-toggle');
+      const specCloseBtn = document.getElementById('spec-close');
+      const specStepPos = document.getElementById('spec-step-pos');
       // Floating scroll thumb for #spec-body (native bar hidden in CSS). shortcut: display only, wheel/touch scroll; add drag if needed.
       const specThumb = document.createElement('div');
       specThumb.className = 'spec-scroll-thumb';
@@ -3422,6 +3463,7 @@
       const SPEC_DIRTY_DEBOUNCE_MS = 600;
 
       let specOpen = false;
+      let specFocus = true;
       let specWidthPx = 400;
       let specAddingKey = null;     // empty step key with an active inline editor in "This step"
       let specDirtyTimer = 0;
@@ -4062,6 +4104,7 @@
           empty.className = 'spec-empty-inline';
           empty.textContent = readOnly ? 'No documented steps in this flow.' : 'No documented steps yet. Select a step on the diagram to write one.';
           specBody.appendChild(empty);
+          syncSpecHeaderNav();
           return;
         }
 
@@ -4113,10 +4156,11 @@
           const card = createSpecCard(key, headBtn, linkBtn, isActive, stepTitle);
           card.dataset.specNodes = linked.join(',');
           card.addEventListener('click', (e) => {
-            if (e.target.closest('.spec-collapse-btn, .spec-card-title-btn, .spec-link-btn, .spec-link-chip-rm, .spec-md a')) return;
+            if (e.target.closest('.spec-collapse-btn, .spec-card-title-btn, .spec-link-btn, .spec-link-chip-rm, .spec-md a, .spec-ed-toolbar, .spec-ed-link-bar, .spec-ed-raw, .spec-tbl-menu, .spec-tbl-row-grip, .spec-tbl-col-grip, .spec-tbl-insert-btn')) return;
+            if (window.getSelection && window.getSelection().toString()) return;
             if (!linked.length) return;
             const same = selectedNodeIds.size === linked.length && linked.every(id => selectedNodeIds.has(id));
-            if (!same) selectSpecNodes(linked, false);
+            if (!same) selectSpecNodes(linked, true);
           });
           if (!hasText) card.dataset.specUndoc = '1';
 
@@ -4215,6 +4259,65 @@
         if (activeCard && !activeCard.contains(document.activeElement)) {
           activeCard.scrollIntoView({ block: 'nearest', behavior: motion.enabled() ? 'smooth' : 'auto' });
         }
+        syncSpecHeaderNav();
+      }
+
+      function docSpecCards() {
+        if (!specBody) return [];
+        return [...specBody.querySelectorAll('.spec-card[data-spec-key]:not(.spec-card-overview):not([data-spec-undoc="1"])')];
+      }
+
+      function syncSpecHeaderNav() {
+        const cards = specOpen ? docSpecCards() : [];
+        const hasCards = cards.length > 0;
+        if (specPrevBtn) specPrevBtn.disabled = !hasCards;
+        if (specNextBtn) specNextBtn.disabled = !hasCards;
+        if (!specStepPos) return;
+        const activeIdx = cards.findIndex(c => c.classList.contains('is-active'));
+        if (activeIdx >= 0) {
+          specStepPos.textContent = `${activeIdx + 1} / ${cards.length}`;
+          specStepPos.hidden = false;
+        } else {
+          specStepPos.textContent = '';
+          specStepPos.hidden = true;
+        }
+      }
+
+      function stepSpecNav(delta) {
+        const cards = docSpecCards();
+        if (!cards.length) return;
+        const curIdx = cards.findIndex(c => c.classList.contains('is-active'));
+        const nextIdx = curIdx < 0
+          ? (delta > 0 ? 0 : cards.length - 1)
+          : (curIdx + delta + cards.length) % cards.length;
+        const card = cards[nextIdx];
+        const linked = (card.dataset.specNodes || '').split(',').filter(Boolean);
+        if (linked.length) {
+          selectSpecNodes(linked, true);
+        } else {
+          const key = card.dataset.specKey;
+          const hadEdge = !!selectedEdgeId;
+          if (selectedNodeIds.size > 0 || hadEdge || selectedLaneId) {
+            selectedNodeId = null;
+            selectedNodeIds.clear();
+            selectedEdgeId = null;
+            if (selectedLaneId) { selectedLaneId = null; markSelectedLane(); }
+            markSelectedNodes();
+            if (hadEdge) renderEdges();
+            syncSpecOnSelection();
+          }
+          const target = (specBody && specBody.querySelector(`.spec-card[data-spec-key="${CSS.escape(key)}"]`)) || card;
+          if (specBody) {
+            specBody.querySelectorAll('.spec-card[data-spec-key]').forEach(c => c.classList.toggle('is-active', c === target));
+          }
+          const ck = specCollapseKey(key);
+          if (specCollapsed.has(ck)) {
+            specCollapsed.delete(ck);
+            updateSpecCollapseState(target, target.dataset.specTitle || 'Step', false);
+          }
+          target.scrollIntoView({ block: 'nearest', behavior: motion.enabled() ? 'smooth' : 'auto' });
+          syncSpecHeaderNav();
+        }
       }
 
       function syncSpecOnSelection() {
@@ -4246,6 +4349,7 @@
         if (activeCard && !activeCard.contains(document.activeElement)) {
           activeCard.scrollIntoView({ block: 'nearest', behavior: motion.enabled() ? 'smooth' : 'auto' });
         }
+        syncSpecHeaderNav();
       }
 
       function setSpecOpen(open, opts = {}) {
@@ -4260,6 +4364,8 @@
           renderSpecSidebar({ force: true });
           requestAnimationFrame(() => { if (specOpen) specSidebar.classList.add('is-open'); });
           updateSpecButton();
+          syncNodeBar();
+          syncSpecFocusHighlight();
           if (opts.focusKey) {
             const ed = specEditors.get(opts.focusKey);
             if (ed) setTimeout(() => ed.focus(), 20);
@@ -4271,6 +4377,9 @@
           specSidebar.classList.remove('is-open');
           document.body.style.removeProperty('--spec-sidebar-w');
           updateSpecButton();
+          syncSpecHeaderNav();
+          syncSpecFocusHighlight();
+          syncNodeBar();
           const finishClose = () => {
             if (specOpen) return;
             specSidebar.hidden = true;
@@ -4292,6 +4401,17 @@
       }
 
       if (btnSpec) btnSpec.addEventListener('click', () => setSpecOpen(!specOpen));
+      if (specFocusBtn) {
+        specFocusBtn.setAttribute('aria-pressed', String(specFocus));
+        specFocusBtn.addEventListener('click', () => {
+          specFocus = !specFocus;
+          specFocusBtn.setAttribute('aria-pressed', String(specFocus));
+          syncSpecFocusHighlight();
+        });
+      }
+      if (specCloseBtn) specCloseBtn.addEventListener('click', () => setSpecOpen(false));
+      if (specPrevBtn) specPrevBtn.addEventListener('click', () => stepSpecNav(-1));
+      if (specNextBtn) specNextBtn.addEventListener('click', () => stepSpecNav(1));
 
       if (specSplitter && specSidebar) {
         const applySpecWidth = (w) => {
@@ -4331,9 +4451,14 @@
       }
 
       // Sync read-only presentation state if body.presentation toggles while Spec Mode is open
+      let lastPresentingState = isPresenting();
       new MutationObserver(() => {
-        if (!specOpen) return;
-        renderSpecSidebar({ force: true });
+        const curPresenting = isPresenting();
+        if (curPresenting === lastPresentingState) return;
+        lastPresentingState = curPresenting;
+        placeFlowTabs();
+        syncNodeBar();
+        if (specOpen) renderSpecSidebar({ force: true });
       }).observe(document.body, { attributes: true, attributeFilter: ['class'] });
 
       // Isolate editor keystrokes from shell shortcuts and handle Escape to close Spec Mode
@@ -4827,7 +4952,7 @@
           tile.title = full ? `Subprocess: the deepest level is ${MAX_FLOW_DEPTH}` : tile.dataset.title || (tile.dataset.title = tile.title);
         }
         flowTabs.replaceChildren();
-        if (!chartData.flows) return;
+        if (!chartData.flows) { placeFlowTabs(); return; }
         const cur = curTab();
         const tab = (key) => {
           const b = document.createElement('button');
@@ -4880,6 +5005,42 @@
         // hanging boxes: each is one flex row
         const act = flowTabs.querySelector('.flow-tab[aria-selected="true"]');
         if (act && act.scrollIntoView) act.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+        placeFlowTabs();
+      }
+
+      function placeFlowTabs() {
+        if (!flowTabs) return;
+        const clearInline = () => {
+          flowTabs.classList.remove('flow-tabs--inline');
+          flowTabs.style.left = '';
+          flowTabs.style.maxWidth = '';
+        };
+        if (flowTabs.hidden || isPresenting() || window.innerWidth <= 960) {
+          clearInline();
+          return;
+        }
+        const tlEl = document.querySelector('.toolbar-left');
+        const trEl = document.querySelector('.toolbar-right');
+        if (!tlEl || !trEl) { clearInline(); return; }
+        const tl = tlEl.getBoundingClientRect();
+        const tr = trEl.getBoundingClientRect();
+        if (tr.left - tl.right >= 196) {
+          flowTabs.classList.add('flow-tabs--inline');
+          flowTabs.style.left = `${Math.round(tl.right) + 8}px`;
+          flowTabs.style.maxWidth = `${Math.max(160, Math.round(tr.left - tl.right - 16))}px`;
+        } else {
+          clearInline();
+        }
+      }
+      window.addEventListener('resize', placeFlowTabs);
+      {
+        const chartTitleEl = document.getElementById('chart-title');
+        const saveStatusEl = document.getElementById('save-status');
+        if (window.MutationObserver && (chartTitleEl || saveStatusEl)) {
+          const tbObs = new MutationObserver(() => placeFlowTabs());
+          if (chartTitleEl) tbObs.observe(chartTitleEl, { childList: true, characterData: true, subtree: true });
+          if (saveStatusEl) tbObs.observe(saveStatusEl, { childList: true, characterData: true, subtree: true, attributes: true });
+        }
       }
 
       // Each flow keeps its own pan and zoom: called at the end of render(), so an undo that lands on another flow follows too

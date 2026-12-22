@@ -331,6 +331,64 @@ try {
         && presSpec.toolbarHidden && presSpec.surfaceEditable === 'false'
         && presSpec.tableBarHidden && !presSpec.cellsEditable && !presSpec.hasAddBtn,
       JSON.stringify(presSpec));
+
+    // 7b. Focus dimming, Prev/Next navigation, node-bar suppression, and Present-mode click-to-spec
+    const otherStep = await t.ev(`(() => {
+      const cards = [...document.querySelectorAll('#spec-body .spec-card[data-spec-key]:not(.spec-card-overview)')];
+      const other = cards.find((c) => c.dataset.specKey !== ${JSON.stringify(tableStep)} && (c.dataset.specNodes || '').trim());
+      return other ? (other.dataset.specNodes.split(',')[0] || '') : '';
+    })()`);
+    const presFocus = await t.ev(`(() => ({
+      focusActive: document.body.classList.contains('spec-focus-active'),
+      focusPressed: document.getElementById('spec-focus-toggle')?.getAttribute('aria-pressed'),
+      dimmedNodes: document.querySelectorAll('.flow-node.is-dim').length,
+      stepPos: document.getElementById('spec-step-pos')?.textContent.trim() || '',
+      selectedPortOpacity: getComputedStyle(document.querySelector('.flow-node.selected .port')).opacity,
+    }))()`);
+    t.check('Focus mode dims unrelated steps, hides anchor ports, and displays step counter when a documented step is active',
+      presFocus.focusActive && presFocus.focusPressed === 'true' && presFocus.dimmedNodes >= 1
+        && presFocus.selectedPortOpacity === '0' && /^\d+\s*\/\s*\d+$/.test(presFocus.stepPos),
+      JSON.stringify(presFocus));
+
+    if (otherStep) {
+      await t.clickOn(`.flow-node[data-node-id="${otherStep}"]`);
+      await sleep(120);
+      const clickedInPresent = await t.ev(`document.querySelector('#spec-body .spec-card.is-active')?.dataset.specNodes || ''`);
+      t.check('in presentation mode with Spec open, clicking a step selects it and activates its spec card',
+        clickedInPresent.split(',').includes(otherStep), clickedInPresent);
+    }
+
+    await t.clickOn('#spec-next');
+    await sleep(120);
+    const afterNextPos = await t.ev(`document.getElementById('spec-step-pos')?.textContent.trim() || ''`);
+    await t.clickOn('#spec-prev');
+    await sleep(120);
+    const afterPrevPos = await t.ev(`document.getElementById('spec-step-pos')?.textContent.trim() || ''`);
+    t.check('Prev/Next buttons navigate between documented spec cards',
+      afterNextPos !== presFocus.stepPos || afterPrevPos !== afterNextPos,
+      `${presFocus.stepPos} -> ${afterNextPos} -> ${afterPrevPos}`);
+
+    await t.clickOn('#spec-focus-toggle');
+    await sleep(80);
+    const focusOff = await t.ev(`({
+      focusActive: document.body.classList.contains('spec-focus-active'),
+      focusPressed: document.getElementById('spec-focus-toggle')?.getAttribute('aria-pressed'),
+      dimmedNodes: document.querySelectorAll('.flow-node.is-dim').length,
+    })`);
+    t.check('toggling Focus off removes .is-dim from all nodes',
+      !focusOff.focusActive && focusOff.focusPressed === 'false' && focusOff.dimmedNodes === 0,
+      JSON.stringify(focusOff));
+
+    // Check node-bar is suppressed while Spec is open in Edit mode, and returns on close
+    await t.open(savedFile);
+    await t.clickOn(`.flow-node[data-node-id="${tableStep}"] .note-badge`);
+    await sleep(120);
+    const barWhileSpec = await t.ev(`document.querySelectorAll('.node-bar').length`);
+    await t.clickOn('#spec-close');
+    await sleep(280);
+    const barAfterClose = await t.ev(`document.querySelectorAll('.node-bar').length`);
+    t.check('floating .node-bar stays hidden while Spec sidebar is open and returns when closed',
+      barWhileSpec === 0 && barAfterClose === 1, `open=${barWhileSpec} closed=${barAfterClose}`);
   }
 
   // 8. Optional legacy-migrated fixture check (example-flowchart.json)
