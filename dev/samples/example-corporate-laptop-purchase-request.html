@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- For agents: the whole diagram is the JSON (application/json) in the "diagram-data" script on lines 14-220 of this file. Read lines 1-220 only (offset 1, limit 220); everything after line 220 is editor code (CSS, JS, icons) and says nothing about the diagram.
+<!-- For agents: the whole diagram is the JSON (application/json) in the "diagram-data" script on lines 15-221 of this file. Read lines 1-221 only (offset 1, limit 221); everything after line 221 is editor code (CSS, JS, icons) and says nothing about the diagram.
      The model's first key, "_readme", says how to read it. The "end diagram-data" comment marks the true end: if it is not on the line named above (the JSON was edited by hand since the last save), trust the comment. To print just the model:
      sed -n '/<script id="diagram-data" type="application\/json">/,/<\/script>/p' FILE
      python -c "import re,sys;print(re.search(r'<script id=\"diagram-data\" type=\"application\/json\">(.*?)<\/script>',open(sys.argv[1],encoding='utf8').read(),re.S)[1])" FILE -->
@@ -7,6 +7,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="diagram-host-views" content="full embed">
   <!-- The theme is set before the first paint (priority: ?theme=dark|light, then the saved choice, then the OS), so a page never flashes the other theme. shell.js reads it back. -->
   <script>(function () { var t = null; try { t = new URLSearchParams(location.search).get('theme'); } catch (e) {} if (t !== 'dark' && t !== 'light') { try { t = localStorage.getItem('flowchart-theme'); } catch (e) {} } if (t !== 'dark' && t !== 'light') t = window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'; document.documentElement.setAttribute('data-theme', t); })();</script>
   <title>Corporate Laptop Purchase Request</title>
@@ -2560,6 +2561,15 @@ body.presentation #btn-present:focus-visible {
 background: var(--bg-hover);
 border-color: var(--border-dark);
 }
+body.embed header,
+body.embed .dock-area { display: none !important; }
+body.embed {
+--embed-surface: var(--embed-bg, var(--bg-page));
+--edge-label-bg: var(--embed-surface);
+--bg-canvas: var(--embed-surface);
+background: var(--embed-surface);
+}
+body.embed #viewport { background: var(--embed-surface); }
 body.capture header,
 body.capture .dock-area { display: none !important; }
 @media (max-width: 900px) {
@@ -3186,6 +3196,8 @@ body.presentation .lane-pill,
 body.presentation .lane-title,
 body.presentation .edge-label,
 body.presentation .edge-line { pointer-events: none !important; }
+body.embed #swimlanes-container { box-shadow: none; }
+body.embed #swimlanes-container.no-swimlanes { border-color: transparent; background: transparent; }
 body.capture #swimlanes-container {
 margin: 0;
 border: none;
@@ -3494,6 +3506,7 @@ max-width: calc(100vw - 128px - env(safe-area-inset-left, 0px) - env(safe-area-i
 }
 }
 body.capture .flow-tabs { display: none; }
+body.embed .spec-sidebar { display: none !important; }
 .sub-open {
 position: absolute;
 top: 4px; left: 4px;
@@ -6937,7 +6950,7 @@ initSearch();
 const interactive = !urlParams.has('report') && !urlParams.has('capture');
 const applyInitialView = () => {
 fitView();
-if (!interactive || !plugin || plugin.id !== 'sequence' || scale >= 0.85) return;
+if (!interactive || embedOn() || !plugin || plugin.id !== 'sequence' || scale >= 0.85) return;
 const { vpRect, frame, scaleX, minPan } = fitMetrics();
 if (vpRect.width < 600) return;
 scale = Math.min(1.0, Math.max(scaleX, 0.85));
@@ -6989,9 +7002,9 @@ if (/[?&]tidy(=|&|$)/.test(window.location.search)) publishTidyResult();
 const btnPresent = document.getElementById('btn-present');
 let presentEntry = null;
 const presentOn = () => document.body.classList.contains('presentation');
-function setPresent(on) {
+function setPresent(on, quiet) {
 if (on === presentOn()) return;
-const canAnim = motion.enabled();
+const canAnim = !quiet && motion.enabled();
 const presentRect = canAnim ? btnPresent.getBoundingClientRect() : null;
 const hdr = canAnim ? document.querySelector('header') : null;
 const dockCenter = canAnim ? document.querySelector('.toolbar-center') : null;
@@ -7007,7 +7020,7 @@ setHelpOpen(false, false);
 setSearchOpen(false); if (plugin.clearSearch) plugin.clearSearch();
 if (moreMenu && !moreMenu.hidden) { moreMenu.hidden = true; btnMore.setAttribute('aria-expanded', 'false'); }
 if (typeof setDockMoreOpen === 'function') setDockMoreOpen(false);
-presentEntry = { json: JSON.stringify(chartData), committed: committedJson, undo: undoStack.slice(), redo: redoStack.slice() };
+presentEntry = { json: JSON.stringify(chartData), unsaved: hasUnsavedChanges, saved: savedJson, committed: committedJson, undo: undoStack.slice(), redo: redoStack.slice() };
 }
 document.body.classList.toggle('presentation', on);
 btnPresent.setAttribute('aria-pressed', String(on));
@@ -7015,7 +7028,7 @@ if (!on) { syncHeaderCompact(); if (typeof syncDockOverflow === 'function') sync
 if (!on && presentEntry) {
 const e = presentEntry;
 undoStack = e.undo; redoStack = e.redo;
-restoreSnapshot(e.json);
+restoreSnapshot(e.json, e.unsaved && savedJson === e.saved);
 committedJson = e.committed; presentEntry = null;
 } else if (plugin.render && chartData) plugin.render();
 if (canAnim) {
@@ -7028,7 +7041,70 @@ if (dockCenter && !dockRect) motion.anim(dockCenter, [{ transform: 'translateY(c
 }
 fitView(true);
 }
-if (on) showToast('Esc or the Present button to exit');
+if (on && !quiet) showToast('Esc or the Present button to exit');
+}
+const EMBED_PAD = 16;
+let embedObserver = null, lastSizeSent = '';
+function embedOn() { return document.body.classList.contains('embed'); }
+function refitIfUntouched() {
+if (!embedOn() || plugin.customViewport || !fittedView || vpAnim) return;
+if (scale === fittedView.scale && panX === fittedView.panX && panY === fittedView.panY) fitView();
+}
+function postEmbedSize() {
+if (!embedOn()) return;
+const { frame, topBand } = fitMetrics();
+const size = plugin.customViewport
+? { width: null, height: Math.ceil((plugin.embedHeight && plugin.embedHeight()) || 400), padX: 0, padY: 0 }
+: { width: Math.ceil(frame.w), height: Math.ceil(frame.h), padX: EMBED_PAD, padY: EMBED_PAD + Math.ceil(topBand) };
+const key = JSON.stringify(size);
+if (key === lastSizeSent) return;
+lastSizeSent = key;
+hostPost({ type: 'diagram-size', ...size });
+}
+function setHostView(view) {
+const embed = view === 'embed';
+if (embed !== embedOn()) {
+document.body.classList.toggle('embed', embed);
+setPresent(embed, true);
+if (!embed) syncHeaderCompact();
+fitView();
+}
+if (!embed) return;
+lastSizeSent = '';
+postEmbedSize();
+if (embedObserver || typeof ResizeObserver === 'undefined') return;
+embedObserver = new ResizeObserver(() => { refitIfUntouched(); postEmbedSize(); });
+embedObserver.observe(plugin.embedSizeEl || plugin.contentEl);
+window.addEventListener('resize', refitIfUntouched);
+}
+function applyHostLook(look) {
+if (!look || typeof look !== 'object') return;
+const root = document.documentElement.style;
+const isColor = (v) => typeof v === 'string' && v.length <= 80 && CSS.supports('color', v) && !/var\(/i.test(v);
+if (isColor(look.background)) root.setProperty('--embed-bg', look.background);
+if (document.getElementById('diagram-theme')) return;
+if (isColor(look.accent) && isColor(look.onAccent)) {
+const mix = (pct) => `color-mix(in srgb, ${look.accent} ${pct}%, transparent)`;
+const vars = { 'primary': look.accent, 'on-primary': look.onAccent, 'primary-hover': `color-mix(in srgb, ${look.accent} 86%, var(--text-main))`,
+'primary-grad-end': look.accent, 'primary-grad-hover-end': look.accent, 'primary-ring': mix(28), 'primary-glow': mix(24), 'primary-wash': mix(9), 'primary-btn-glow': mix(36) };
+for (const [name, value] of Object.entries(vars)) root.setProperty('--' + name, value);
+}
+const font = look.font;
+if (!font || typeof font.family !== 'string' || !/^[\w \-]{1,64}$/.test(font.family)) return;
+const faces = (Array.isArray(font.faces) ? font.faces : []).slice(0, 8).filter((f) => f && f.data instanceof ArrayBuffer);
+Promise.all(faces.map((f) => new FontFace(font.family, f.data, {
+weight: typeof f.weight === 'string' ? f.weight : 'normal',
+...(typeof f.unicodeRange === 'string' ? { unicodeRange: f.unicodeRange } : {})
+}).load())).then((loaded) => {
+loaded.forEach((f) => document.fonts.add(f));
+for (const name of ['--font-ui', '--font-diagram']) {
+root.removeProperty(name);
+root.setProperty(name, `"${font.family}", ${getComputedStyle(document.documentElement).getPropertyValue(name)}`);
+}
+plugin.render();
+refitIfUntouched();
+postEmbedSize();
+}).catch(() => {});
 }
 btnPresent.addEventListener('click', () => setPresent(!presentOn()));
 for (const type of ['dblclick', 'contextmenu', 'dragover', 'drop']) {
@@ -7100,7 +7176,7 @@ redoStack = [];
 committedJson = now;
 updateHistoryButtons();
 }
-function restoreSnapshot(json) {
+function restoreSnapshot(json, unsaved = json !== savedJson) {
 plugin.cancelInteraction();
 plugin.clearSelection();
 chartData = JSON.parse(json);
@@ -7108,7 +7184,7 @@ committedJson = json;
 chartTitleEl.textContent = chartData.title || plugin.defaultTitle;
 document.title = chartTitleEl.textContent;
 plugin.render();
-setStatusBadge(json !== savedJson);
+setStatusBadge(unsaved);
 updateHistoryButtons();
 }
 function nudgeHistoryIcon(btn, deg) {
@@ -7284,7 +7360,7 @@ function contentFrame() {
 const o = (plugin.contentOverflow && plugin.contentOverflow()) || {};
 const l = o.left || 0, t = o.top || 0;
 return {
-x: -l, y: -t,
+x: (plugin.contentEl.offsetLeft || 0) - l, y: (plugin.contentEl.offsetTop || 0) - t,
 w: (plugin.contentEl.offsetWidth || 1400) + l + (o.right || 0),
 h: (plugin.contentEl.offsetHeight || 800) + t + (o.bottom || 0)
 };
@@ -7293,7 +7369,8 @@ function fitMetrics() {
 const vpRect = viewport.getBoundingClientRect();
 const frame = contentFrame();
 const capture = document.body.classList.contains('capture');
-const pad = capture ? 0 : (plugin.fitPad && plugin.fitPad(vpRect.width)) || 80;
+const embed = embedOn();
+const pad = capture ? 0 : embed ? EMBED_PAD : (plugin.fitPad && plugin.fitPad(vpRect.width)) || 80;
 const dock = document.querySelector('.dock-area');
 const dockRect = dock && getComputedStyle(dock).display !== 'none' ? dock.getBoundingClientRect() : null;
 const dockBand = dockRect && dockRect.height ? Math.max(0, vpRect.bottom - dockRect.top) : 0;
@@ -7305,8 +7382,9 @@ if (r.height) topBand = Math.max(topBand, r.bottom - vpRect.top);
 });
 const scaleX = (vpRect.width - pad) / frame.w;
 const scaleY = (vpRect.height - dockBand - topBand - pad) / frame.h;
-return { vpRect, frame, capture, dockBand, topBand, scaleX, scaleY, minPan: capture ? 0 : 20 };
+return { vpRect, frame, capture, dockBand, topBand, scaleX, scaleY, minPan: capture ? 0 : embed ? EMBED_PAD / 2 : 20 };
 }
+let fittedView = null;
 function fitView(animate) {
 if (plugin && plugin.zoomController && plugin.zoomController.reset) {
 plugin.zoomController.reset(animate);
@@ -7335,6 +7413,7 @@ cancelViewportAnim();
 scale = nextScale; panX = nextPanX; panY = nextPanY;
 updateTransform();
 }
+fittedView = { scale: nextScale, panX: nextPanX, panY: nextPanY };
 }
 let spaceHeld = false;
 const typingInField = () => {
@@ -9561,6 +9640,8 @@ hostSource = hostMode === 'html' && typeof msg.source === 'string' ? msg.source 
 hostPost({ type: 'diagram-host-ready', version: 1, mode: hostMode });
 hostLastDirty = null;
 setStatusBadge(hasUnsavedChanges);
+applyHostLook(msg.look);
+if (msg.view === 'embed' || msg.view === 'full') setHostView(msg.view);
 } else if (type === 'export-png' || type === 'set-theme') {
 if (!hostMode && !legacyMermaidHost()) return;
 if (type === 'export-png') {
@@ -9571,6 +9652,12 @@ applyTheme(msg.theme, false, false);
 }
 } else if (!hostMode) {
 return;
+} else if (type === 'diagram-set-view') {
+if (msg.view === 'embed' || msg.view === 'full') setHostView(msg.view);
+} else if (type === 'diagram-set-look') {
+applyHostLook(msg.look);
+} else if (type === 'diagram-fit') {
+fitView(msg.animate === true);
 } else if (type === 'diagram-save-request') {
 saveToFile();
 } else if (type === 'save-confirmed') {
@@ -9677,6 +9764,7 @@ fitView(true);
 e.preventDefault();
 fitView(true);
 } else if (e.key === 'Escape') {
+if (embedOn()) { hostPost({ type: 'diagram-escape' }); return; }
 if (presentOn() && !document.body.classList.contains('capture')) { setPresent(false); return; }
 if (helpDrawer.classList.contains('open')) { setHelpOpen(false, true); return; }
 plugin.cancelInteraction();

@@ -362,7 +362,11 @@ sys.stdout.write(f.format_json(out))`;
     for (let y = r.bottom - 14; y > r.top + 50; y -= 12) for (let x = r.right - 14; x > r.left + 14; x -= 12) {
       const el = document.elementFromPoint(x, y); if (el && (el.id === 'uc-html' || el.id === 'uc-canvas' || el.id === 'uc-svg')) return { x, y }; }
     return null; })()`);
-  const p0 = await portOf('browse');
+  let from = '', p0 = null;   // the first case whose port no line label covers: the dock places new items by the view, so labels move with it
+  for (from of ['browse', 'checkout', 'voucher']) {
+    p0 = await portOf(from);
+    if (await t.ev(`!!document.elementFromPoint(${p0.x}, ${p0.y}).closest('.port')`)) break;
+  }
   await t.dragTo(p0.x, p0.y, spot.x, spot.y, { steps: 8 });
   await sleep(150);
   t.check('a port drag onto blank space inside a subject draws out a new connected use case, name open', (await count('.uc-case')) === 10 && (await editing()) === 'New use case', `${await count('.uc-case')} ${await editing()}`);
@@ -371,7 +375,7 @@ sys.stdout.write(f.format_json(out))`;
   await sleep(100);
   d = await saved();
   const drawn = bySlug(d.useCases, 'Compare products');
-  t.check('...in that subject, joined to the one it came from by an include', d.useCases.length === useCasesBefore + 1 && drawn && drawn.subject === 'shop' && d.links.some((l) => l.type === 'include' && l.from === 'browse' && l.to === drawn.id), J(drawn));
+  t.check('...in that subject, joined to the one it came from by an include', d.useCases.length === useCasesBefore + 1 && drawn && drawn.subject === 'shop' && d.links.some((l) => l.type === 'include' && l.from === from && l.to === drawn.id), J(drawn));
   await blank();
 
   // --- rename, double-click ---------------------------------------------------------------------------------------

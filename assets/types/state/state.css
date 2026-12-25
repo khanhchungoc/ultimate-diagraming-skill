@@ -551,6 +551,7 @@ body.st-walkthrough #st-hint {
   bottom: calc(var(--dock-inset) + var(--ctrl-h) + var(--space-48) + var(--space-24) + env(safe-area-inset-bottom, 0px));
 }
 body.capture .st-wt-bar,
+body.embed .st-wt-bar,
 body.exporting .st-wt-bar {
   display: none !important;
 }

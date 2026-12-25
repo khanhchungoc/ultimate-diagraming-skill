@@ -5851,6 +5851,19 @@
     customViewport: true,
     zoomController,
     contentEl: root || document.getElementById('stage'),
+    embedSizeEl: bodyEl,
+    embedHeight() {   // header, every row and the task footer, whatever the frame's present height
+      if (!root || !bodyEl) return 0;
+      const chrome = root.offsetHeight - root.clientHeight;
+      const sheet = root.dataset.mode === 'table' && tableViewEl && tableViewEl.querySelector('.gt-scroll > *');
+      if (sheet) return tableViewEl.offsetHeight - sheet.parentElement.clientHeight + sheet.offsetHeight + chrome;
+      const foot = filterBarEl && !filterBarEl.hidden ? filterBarEl : null;
+      const scrollbar = timeline ? timeline.offsetHeight - timeline.clientHeight : 0;
+      // In View drops rows while the reader scrolls through time: the frame keeps the height of all of them
+      const folded = (it) => { for (let p = it; (p = p.parent && itemById(p.parent));) if (p.collapsed) return true; return false; };
+      const rows = viewMode === 'in-view' && !colorFilter ? itemsList().filter((it) => it && !folded(it)).length * GANTT_METRICS.ROW_H : bodyEl.offsetHeight;
+      return (headerEl ? headerEl.offsetHeight : 0) + rows + Math.max(foot ? foot.offsetHeight : 0, scrollbar) + chrome;
+    },
     report: {
       node: '.gantt-bar, .gantt-milestone',
       label: '.gantt-dep-group',
