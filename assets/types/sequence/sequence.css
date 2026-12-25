@@ -239,6 +239,7 @@
     body.seq-dragging .seq-actionbar, body.seq-dragging .seq-add-branch, body.seq-dragging .seq-insert { display: none !important; }
     body.presentation .seq-actionbar, body.presentation [data-handle], body.presentation .seq-plus, body.presentation .seq-insert,
     body.presentation .seq-add-branch { display: none !important; }
+    body.embed #seq-canvas { border-color: transparent; background: transparent; box-shadow: none; }
     body.capture #seq-canvas { margin: 0; padding: var(--space-12); border: none; border-radius: 0; box-shadow: none; }
 
     /* What is dragged from the dock (see dockDrag): an empty frame held by its tag, or a note card held by its middle */

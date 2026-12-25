@@ -515,6 +515,9 @@
     body.presentation .edge-line { pointer-events: none !important; }   /* components-ok: flowchart wrap label (text-only clip at rest, grows while typed, empty-label box) */
 
     /* Capture mode: the diagram container goes edge to edge */
+    /* Embed view: without lanes the frame has no meaning, so only the steps show. Lanes keep their frame, flat on the page. */
+    body.embed #swimlanes-container { box-shadow: none; }
+    body.embed #swimlanes-container.no-swimlanes { border-color: transparent; background: transparent; }
     body.capture #swimlanes-container {
       margin: 0;
       border: none;
@@ -869,6 +872,7 @@
       }
     }
     body.capture .flow-tabs { display: none; }
+    body.embed .spec-sidebar { display: none !important; }
     /* Over the + marker drawn in the outline (SHAPE_OUTLINES): a transparent hit area that tints on hover */
     .sub-open {
       position: absolute;

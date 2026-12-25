@@ -10,6 +10,8 @@
       //   optional: contentOverflow() -> {left, top, right, bottom}: unscaled px that content reaches past
       //             contentEl's edges, so Fit and screenshots frame it too
       //   optional: fitPad(viewportWidth) -> px of margin Fit leaves around the content (default 80), e.g. less on a phone
+      //   optional: embedHeight() -> px the frame needs to show a customViewport type whole in the embed view (see EMBED VIEW),
+      //             with embedSizeEl: the element whose size changes with that height (default contentEl)
       //   optional: toDisk(data) -> a new object to write into the page's data block (the disk format: semantic
       //             fields in a fixed order, positions moved out or dropped); must not mutate data
       //   optional: fromDisk(data) -> the in-memory model read from the data block (inverse of toDisk)
@@ -1811,7 +1813,7 @@
         const interactive = !urlParams.has('report') && !urlParams.has('capture');
         const applyInitialView = () => {
           fitView();
-          if (!interactive || !plugin || plugin.id !== 'sequence' || scale >= 0.85) return;
+          if (!interactive || embedOn() || !plugin || plugin.id !== 'sequence' || scale >= 0.85) return;
           const { vpRect, frame, scaleX, minPan } = fitMetrics();
           if (vpRect.width < 600) return;
           scale = Math.min(1.0, Math.max(scaleX, 0.85));
@@ -1873,9 +1875,9 @@
       const btnPresent = document.getElementById('btn-present');
       let presentEntry = null;
       const presentOn = () => document.body.classList.contains('presentation');
-      function setPresent(on) {
+      function setPresent(on, quiet) {   // quiet: a host switches the view, so no glide and no toast
         if (on === presentOn()) return;
-        const canAnim = motion.enabled();
+        const canAnim = !quiet && motion.enabled();
         const presentRect = canAnim ? btnPresent.getBoundingClientRect() : null;
         const hdr = canAnim ? document.querySelector('header') : null;
         const dockCenter = canAnim ? document.querySelector('.toolbar-center') : null;
@@ -1891,7 +1893,7 @@
           setSearchOpen(false); if (plugin.clearSearch) plugin.clearSearch();
           if (moreMenu && !moreMenu.hidden) { moreMenu.hidden = true; btnMore.setAttribute('aria-expanded', 'false'); }
           if (typeof setDockMoreOpen === 'function') setDockMoreOpen(false);
-          presentEntry = { json: JSON.stringify(chartData), committed: committedJson, undo: undoStack.slice(), redo: redoStack.slice() };
+          presentEntry = { json: JSON.stringify(chartData), unsaved: hasUnsavedChanges, saved: savedJson, committed: committedJson, undo: undoStack.slice(), redo: redoStack.slice() };
         }
         document.body.classList.toggle('presentation', on);
         btnPresent.setAttribute('aria-pressed', String(on));
@@ -1899,7 +1901,7 @@
         if (!on && presentEntry) {   // folds made while presenting are view only: put the model and history back as they were
           const e = presentEntry;
           undoStack = e.undo; redoStack = e.redo;
-          restoreSnapshot(e.json);
+          restoreSnapshot(e.json, e.unsaved && savedJson === e.saved);   // presenting edits nothing: unsaved only if it was before, and no host save came since
           committedJson = e.committed; presentEntry = null;
         } else if (plugin.render && chartData) plugin.render();   // a plugin draws its editing handles at render
         if (canAnim) {
@@ -1912,7 +1914,77 @@
           }
           fitView(true);
         }
-        if (on) showToast('Esc or the Present button to exit');
+        if (on && !quiet) showToast('Esc or the Present button to exit');
+      }
+
+      // --- EMBED VIEW (references/host-contract.md): the diagram as a figure inside a host's page ---
+      // Present mode without the shell's own controls: the host draws the controls and sizes the frame from `diagram-size`.
+      // Pan, pinch, Ctrl + wheel and folding work as in present mode.
+      const EMBED_PAD = 16;   // px Fit leaves in total on each axis
+      let embedObserver = null, lastSizeSent = '';
+      function embedOn() { return document.body.classList.contains('embed'); }
+      function refitIfUntouched() {
+        if (!embedOn() || plugin.customViewport || !fittedView || vpAnim) return;
+        if (scale === fittedView.scale && panX === fittedView.panX && panY === fittedView.panY) fitView();
+      }
+      function postEmbedSize() {
+        if (!embedOn()) return;
+        const { frame, topBand } = fitMetrics();
+        const size = plugin.customViewport
+          ? { width: null, height: Math.ceil((plugin.embedHeight && plugin.embedHeight()) || 400), padX: 0, padY: 0 }
+          : { width: Math.ceil(frame.w), height: Math.ceil(frame.h), padX: EMBED_PAD, padY: EMBED_PAD + Math.ceil(topBand) };
+        const key = JSON.stringify(size);
+        if (key === lastSizeSent) return;
+        lastSizeSent = key;
+        hostPost({ type: 'diagram-size', ...size });
+      }
+      function setHostView(view) {
+        const embed = view === 'embed';
+        if (embed !== embedOn()) {
+          document.body.classList.toggle('embed', embed);
+          setPresent(embed, true);
+          if (!embed) syncHeaderCompact();
+          fitView();
+        }
+        if (!embed) return;
+        lastSizeSent = '';
+        postEmbedSize();
+        if (embedObserver || typeof ResizeObserver === 'undefined') return;
+        // Folding, a loaded font or a note changes the drawing's own size
+        embedObserver = new ResizeObserver(() => { refitIfUntouched(); postEmbedSize(); });
+        embedObserver.observe(plugin.embedSizeEl || plugin.contentEl);
+        window.addEventListener('resize', refitIfUntouched);
+      }
+
+      // The host's canvas colour, accent and font. A page with its own theme (a brand) keeps its accent and font.
+      function applyHostLook(look) {
+        if (!look || typeof look !== 'object') return;
+        const root = document.documentElement.style;
+        const isColor = (v) => typeof v === 'string' && v.length <= 80 && CSS.supports('color', v) && !/var\(/i.test(v);
+        if (isColor(look.background)) root.setProperty('--embed-bg', look.background);
+        if (document.getElementById('diagram-theme')) return;
+        if (isColor(look.accent) && isColor(look.onAccent)) {
+          const mix = (pct) => `color-mix(in srgb, ${look.accent} ${pct}%, transparent)`;
+          const vars = { 'primary': look.accent, 'on-primary': look.onAccent, 'primary-hover': `color-mix(in srgb, ${look.accent} 86%, var(--text-main))`,
+            'primary-grad-end': look.accent, 'primary-grad-hover-end': look.accent, 'primary-ring': mix(28), 'primary-glow': mix(24), 'primary-wash': mix(9), 'primary-btn-glow': mix(36) };
+          for (const [name, value] of Object.entries(vars)) root.setProperty('--' + name, value);
+        }
+        const font = look.font;
+        if (!font || typeof font.family !== 'string' || !/^[\w \-]{1,64}$/.test(font.family)) return;
+        const faces = (Array.isArray(font.faces) ? font.faces : []).slice(0, 8).filter((f) => f && f.data instanceof ArrayBuffer);
+        Promise.all(faces.map((f) => new FontFace(font.family, f.data, {
+          weight: typeof f.weight === 'string' ? f.weight : 'normal',
+          ...(typeof f.unicodeRange === 'string' ? { unicodeRange: f.unicodeRange } : {})
+        }).load())).then((loaded) => {
+          loaded.forEach((f) => document.fonts.add(f));
+          for (const name of ['--font-ui', '--font-diagram']) {
+            root.removeProperty(name);
+            root.setProperty(name, `"${font.family}", ${getComputedStyle(document.documentElement).getPropertyValue(name)}`);
+          }
+          plugin.render();   // label fitting measures the real glyphs
+          refitIfUntouched();
+          postEmbedSize();
+        }).catch(() => {});   // the page keeps its own font
       }
       btnPresent.addEventListener('click', () => setPresent(!presentOn()));
       // No edit gets through in present mode: double-click (rename), context menu, file drop
@@ -1993,7 +2065,7 @@
         updateHistoryButtons();
       }
 
-      function restoreSnapshot(json) {
+      function restoreSnapshot(json, unsaved = json !== savedJson) {
         plugin.cancelInteraction();
         plugin.clearSelection();
         chartData = JSON.parse(json);
@@ -2001,7 +2073,7 @@
         chartTitleEl.textContent = chartData.title || plugin.defaultTitle;
         document.title = chartTitleEl.textContent;
         plugin.render();
-        setStatusBadge(json !== savedJson);
+        setStatusBadge(unsaved);
         updateHistoryButtons();
       }
 
@@ -2197,12 +2269,12 @@
       }
 
       // What Fit and screenshots frame: contentEl, grown by whatever the plugin says reaches past its edges
-      // (plugin.contentOverflow, e.g. flowchart notes in the margin). Unscaled px; x/y <= 0 is the left/top reach.
+      // (plugin.contentOverflow, e.g. flowchart notes in the margin). Unscaled px in #stage, so x/y start at contentEl's own margin.
       function contentFrame() {
         const o = (plugin.contentOverflow && plugin.contentOverflow()) || {};
         const l = o.left || 0, t = o.top || 0;
         return {
-          x: -l, y: -t,
+          x: (plugin.contentEl.offsetLeft || 0) - l, y: (plugin.contentEl.offsetTop || 0) - t,
           w: (plugin.contentEl.offsetWidth || 1400) + l + (o.right || 0),
           h: (plugin.contentEl.offsetHeight || 800) + t + (o.bottom || 0)
         };
@@ -2212,7 +2284,8 @@
         const vpRect = viewport.getBoundingClientRect();
         const frame = contentFrame();
         const capture = document.body.classList.contains('capture');
-        const pad = capture ? 0 : (plugin.fitPad && plugin.fitPad(vpRect.width)) || 80;
+        const embed = embedOn();
+        const pad = capture ? 0 : embed ? EMBED_PAD : (plugin.fitPad && plugin.fitPad(vpRect.width)) || 80;
         // The floating dock covers the bottom of the viewport: fit the diagram into the band above it
         // (this matters for tall diagrams, e.g. a top-to-bottom flowchart, whose fit is limited by height)
         const dock = document.querySelector('.dock-area');
@@ -2227,9 +2300,10 @@
         });
         const scaleX = (vpRect.width - pad) / frame.w;
         const scaleY = (vpRect.height - dockBand - topBand - pad) / frame.h;
-        return { vpRect, frame, capture, dockBand, topBand, scaleX, scaleY, minPan: capture ? 0 : 20 };
+        return { vpRect, frame, capture, dockBand, topBand, scaleX, scaleY, minPan: capture ? 0 : embed ? EMBED_PAD / 2 : 20 };
       }
 
+      let fittedView = null;   // where the last Fit put the view: a view that still stands there follows the frame's size (EMBED VIEW)
       function fitView(animate) {
         if (plugin && plugin.zoomController && plugin.zoomController.reset) {
           plugin.zoomController.reset(animate);
@@ -2263,6 +2337,7 @@
           scale = nextScale; panX = nextPanX; panY = nextPanY;
           updateTransform();
         }
+        fittedView = { scale: nextScale, panX: nextPanX, panY: nextPanY };
       }
 
       // Middle button only pans, wherever it lands: no node drag, selection or edit sees it
@@ -4735,6 +4810,8 @@
             hostPost({ type: 'diagram-host-ready', version: 1, mode: hostMode });
             hostLastDirty = null;
             setStatusBadge(hasUnsavedChanges);
+            applyHostLook(msg.look);
+            if (msg.view === 'embed' || msg.view === 'full') setHostView(msg.view);
           } else if (type === 'export-png' || type === 'set-theme') {
             if (!hostMode && !legacyMermaidHost()) return;
             if (type === 'export-png') {
@@ -4745,6 +4822,12 @@
             }
           } else if (!hostMode) {
             return;
+          } else if (type === 'diagram-set-view') {
+            if (msg.view === 'embed' || msg.view === 'full') setHostView(msg.view);
+          } else if (type === 'diagram-set-look') {
+            applyHostLook(msg.look);
+          } else if (type === 'diagram-fit') {
+            fitView(msg.animate === true);
           } else if (type === 'diagram-save-request') {
             saveToFile();
           } else if (type === 'save-confirmed') {
@@ -4857,6 +4940,7 @@
           e.preventDefault();
           fitView(true);
         } else if (e.key === 'Escape') {
+          if (embedOn()) { hostPost({ type: 'diagram-escape' }); return; }
           if (presentOn() && !document.body.classList.contains('capture')) { setPresent(false); return; }
           if (helpDrawer.classList.contains('open')) { setHelpOpen(false, true); return; }
           plugin.cancelInteraction();

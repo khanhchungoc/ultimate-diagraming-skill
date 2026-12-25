@@ -2421,6 +2421,7 @@
       top: 16px;
       bottom: 74px;
     }
+    body.embed .gantt-root { inset: 0; box-shadow: none; }
     body.presentation .gantt-add-inline,
     body.present .gantt-add-inline,
     body.presentation .gantt-row-add,

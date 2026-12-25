@@ -420,6 +420,16 @@
       background: var(--bg-hover);
       border-color: var(--border-dark);
     }
+    /* Embed view (EMBED VIEW in shell.js): a figure on the host's page. The host draws every control. */
+    body.embed header,
+    body.embed .dock-area { display: none !important; }
+    body.embed {
+      --embed-surface: var(--embed-bg, var(--bg-page));
+      --edge-label-bg: var(--embed-surface);
+      --bg-canvas: var(--embed-surface);
+      background: var(--embed-surface);
+    }
+    body.embed #viewport { background: var(--embed-surface); }
     /* Capture mode (?capture, used for screenshots): diagram only, edge to edge */
     body.capture header,
     body.capture .dock-area { display: none !important; }

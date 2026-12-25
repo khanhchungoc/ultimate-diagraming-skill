@@ -1,18 +1,19 @@
 // Host Contract v1 (references/host-contract.md): the page inside a sandboxed srcdoc iframe talks to its parent by postMessage.
-//   node dev/tests/e2e/e2e_host.mjs --browser <chrome> --page <laid-out flowchart.html>
+//   node dev/tests/e2e/e2e_host.mjs --browser <chrome> --page <laid-out flowchart.html> [--embed <page.html,page.html>]
 // A parent page embeds the generated page as <iframe sandbox="allow-scripts" srcdoc>; the test plays the host.
 // The sandboxed frame is opaque to the parent (and to DevTools, which isolates it in its own process), so the parent
 // injects a tiny eval shim into the live page, as a real host injects its helper script. The shim is never part of `source`.
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { argOf, launch, sleep } from './cdp.mjs';
 
 const browser = argOf('browser'), page = argOf('page');
 if (!browser || !page) { console.error('usage: --browser <chrome> --page <html>'); process.exit(1); }
 const source = readFileSync(page, 'utf8');
 const shim = `<script data-sb-host-script>addEventListener('message', (e) => { const m = e.data; if (m && m.__eval && e.source === parent) Promise.resolve().then(() => (0, eval)(m.__eval)).then((v) => parent.postMessage({ __result: m.__id, v }, '*'), (err) => parent.postMessage({ __result: m.__id, err: String(err) }, '*')); });<\/script>`;
-const live = source.replace('<head>', () => '<head>' + shim);
+const withShim = (html) => html.replace('<head>', () => '<head>' + shim);
+const live = withShim(source);
 if (live === source) throw new Error('no <head> in page');
 const dir = mkdtempSync(join(tmpdir(), 'e2e_host_'));
 const parentFile = join(dir, 'parent.html');
@@ -124,6 +125,67 @@ try {
   await send({ type: 'set-theme', theme: 'dark' });
   await sleep(100);
   t.check('set-theme dark', await inFrame(`document.documentElement.getAttribute('data-theme') === 'dark'`));
+
+  // Embed view, once per diagram type: the drawing alone, centred, in a frame sized from `diagram-size`.
+  const until = async (expr, ms = 3000) => {
+    for (let t0 = Date.now(); Date.now() - t0 < ms; await sleep(30)) if (await inFrame(expr).catch(() => false)) return true;
+    return false;
+  };
+  const CONTENT = '#swimlanes-container, #seq-canvas, #erd-canvas, #uc-canvas, #c4-canvas, #st-canvas, #gantt-root';
+  const gaps = () => inFrame(`(() => { const r = document.querySelector('${CONTENT}').getBoundingClientRect(), v = document.getElementById('viewport').getBoundingClientRect();
+    return { left: r.left - v.left, right: v.right - r.right, top: r.top - v.top, bottom: v.bottom - r.bottom,
+      scale: Number((/scale\\(([\\d.]+)/.exec(document.getElementById('stage').style.transform) || [])[1]) || 1, custom: !!document.getElementById('gantt-root') }; })()`);
+  const resizeFrame = (w, h) => t.ev(`(f.style.width = '${w}px', f.style.height = '${h}px', true)`);
+  for (const file of (argOf('embed') || '').split(',').filter(Boolean)) {
+    const name = basename(file, '.html');
+    const html = readFileSync(file, 'utf8');
+    t.check(`${name}: the page names its host views`, /<meta name="diagram-host-views" content="full embed">/.test(html));
+    await resizeFrame(1280, 800);
+    await t.ev(`(__log.length = 0, f.srcdoc = ${JSON.stringify(withShim(html))}, true)`);
+    await until(`document.documentElement.dataset.diagramSettled === '1'`, 8000);
+    const full = await gaps();
+    if (!full.custom) t.check(`${name}: Fit centres the drawing`, Math.abs(full.left - full.right) <= 2, JSON.stringify(full));
+
+    await send({ type: 'diagram-host-hello', version: 1, mode: 'html', source: html, view: 'embed', look: { background: 'rgb(250, 240, 230)', accent: 'rgb(200, 0, 100)', onAccent: '#fff' } });
+    const size = await waitLog((m) => m.type === 'diagram-size');
+    t.check(`${name}: embed -> diagram-size`, !!size && size.height > 0 && (full.custom ? size.width === null : size.width > 0), JSON.stringify(size));
+    t.check(`${name}: embed hides the shell's controls`, await inFrame(`[...document.querySelectorAll('header, .dock-area, .toast')].every((e) => !e.getClientRects().length)`));
+    t.check(`${name}: embed takes the host's canvas colour`, await inFrame(`getComputedStyle(document.getElementById('viewport')).backgroundColor === 'rgb(250, 240, 230)'`));
+    t.check(`${name}: embed takes the host's accent`, await inFrame(`getComputedStyle(document.documentElement).getPropertyValue('--primary').trim() === 'rgb(200, 0, 100)'`));
+    await send({ type: 'diagram-set-look', look: { accent: 'rgb(0, 90, 160)', onAccent: '#fff', background: 'url(x)' } });
+    t.check(`${name}: a later look replaces the accent, and a wrong colour is ignored`, await until(`getComputedStyle(document.documentElement).getPropertyValue('--primary').trim() === 'rgb(0, 90, 160)' && getComputedStyle(document.getElementById('viewport')).backgroundColor === 'rgb(250, 240, 230)'`));
+    if (!size) continue;
+    const w = 700, k = size.width ? Math.min(1, (w - size.padX) / size.width) : 1;
+    await resizeFrame(w, Math.ceil(size.height * k + size.padY));
+    await sleep(200);
+    const g = await gaps();
+    if (g.custom) {
+      t.check(`${name}: the frame shows every row`, await inFrame(`(() => { const e = document.getElementById('gantt-timeline'); return e.scrollHeight <= e.clientHeight + 1; })()`));
+    } else {
+      const reach = size.height * k - (Math.ceil(size.height * k + size.padY) - g.top - g.bottom);   // a colour key or a note past the drawing's own edge
+      t.check(`${name}: a frame of that size holds the drawing with even margins`, Math.abs(g.left - g.right) <= 2 && g.left >= 6 && g.top >= 6 && g.bottom >= 6 && g.top + g.bottom <= size.padY + reach + 3, JSON.stringify(g));
+      // The user's own zoom survives a new frame size; diagram-fit takes it back
+      await inFrame(`document.getElementById('viewport').dispatchEvent(new WheelEvent('wheel', { deltaY: -100, ctrlKey: true, clientX: 100, clientY: 60, bubbles: true, cancelable: true }))`);
+      const zoomed = (await gaps()).scale;
+      await resizeFrame(w, Math.ceil(size.height * k + size.padY) + 60);
+      await sleep(120);
+      t.check(`${name}: embed still zooms, and a resize keeps the zoom`, zoomed > g.scale && (await gaps()).scale === zoomed);
+      await send({ type: 'diagram-fit' });
+      await sleep(60);
+      const back = await gaps();
+      t.check(`${name}: diagram-fit frames the drawing again`, Math.abs(back.left - back.right) <= 2, JSON.stringify(back));
+    }
+    await inFrame(`document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
+    t.check(`${name}: Esc goes to the host and stays read-only`, !!(await waitLog((m) => m.type === 'diagram-escape')) && await inFrame(`document.body.matches('.presentation.embed')`));
+    await send({ type: 'diagram-set-view', view: 'full' });
+    t.check(`${name}: full view brings the editor back`, await until(`!document.body.matches('.presentation, .embed') && document.querySelector('header').getClientRects().length > 0`));
+    await t.ev(`(__log = __log.filter((m) => m.type !== 'diagram-size'), true)`);
+    await send({ type: 'diagram-set-view', view: 'embed' });
+    await until(`document.body.matches('.presentation.embed')`);
+    const again = await waitLog((m) => m.type === 'diagram-size');
+    t.check(`${name}: back in the embed view the drawing has its first size`, !!again && again.height === size.height && again.width === size.width, `${JSON.stringify(size)} ${JSON.stringify(again)}`);
+    t.check(`${name}: reading and switching views is no edit`, !(await t.ev(`__log.some((m) => m.type === 'diagram-dirty' && m.dirty)`)));
+  }
 } catch (err) {
   console.error('[ERROR]', err && err.stack || err);
   code = 2;
