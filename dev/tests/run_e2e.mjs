@@ -113,6 +113,9 @@ const FIXTURES = {
   uc_example:       { src: 'dev/examples/example-usecase.json' },
   uc_example_art:   { src: 'dev/examples/example-usecase.json', target: 'artifact' },
   c4_example_art:   { src: 'dev/examples/example-c4.json', target: 'artifact' },
+  c4_example:       { src: 'dev/examples/example-c4.json' },
+  gantt_example:    { src: 'dev/examples/example-gantt.json' },
+  state_example:    { src: 'dev/examples/example-state.json' },
 };
 
 function scrambleFlowchart(srcHtmlPath, outPath) {
@@ -136,6 +139,9 @@ function scrambleFlowchart(srcHtmlPath, outPath) {
   }
   writeFileSync(outPath, html.replace(m[0], () => `${m[1]}\n${JSON.stringify(data, null, 2)}\n  ${m[3]}`));
 }
+
+// One page per diagram type, for the embed view of the host contract
+const EMBED_PAGES = ['fc_nolanes_default', 'fc_example', 'seq_checkout', 'erd_example', 'uc_example', 'c4_example', 'state_example', 'gantt_example'];
 
 // --- Test suite catalog (ordered heaviest-first for optimal parallel packing) --------------------
 const TESTS = [
@@ -187,7 +193,7 @@ const TESTS = [
   { id: 'search:sequence', file: 'e2e_search.mjs',          types: ['sequence', 'shell'],       weight: 15,  fixtures: ['seq_checkout'], args: (f) => ['--page', f.seq_checkout, '--type', 'sequence'] },
   { id: 'search:erd',      file: 'e2e_search.mjs',          types: ['erd', 'shell'],            weight: 15,  fixtures: ['erd_example'], args: (f) => ['--page', f.erd_example, '--type', 'erd'] },
   { id: 'search:usecase',  file: 'e2e_search.mjs',          types: ['usecase', 'shell'],        weight: 15,  fixtures: ['uc_example'], args: (f) => ['--page', f.uc_example, '--type', 'usecase'] },
-  { id: 'host',            file: 'e2e_host.mjs',            types: ['cross', 'shell'],          weight: 20,  fixtures: ['fc_loan'], args: (f) => ['--page', f.fc_loan] },
+  { id: 'host',            file: 'e2e_host.mjs',            types: ['cross', 'shell'],          weight: 20,  fixtures: ['fc_loan', ...EMBED_PAGES], args: (f) => ['--page', f.fc_loan, '--embed', EMBED_PAGES.map((k) => f[k]).join(',')] },
   { id: 'playground',      file: 'e2e_playground.mjs',      types: ['cross', 'shell'],          weight: 30,  fixtures: [], args: () => [] },
 ];
 

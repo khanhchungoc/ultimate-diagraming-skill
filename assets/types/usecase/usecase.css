@@ -273,7 +273,7 @@
     .uc-filter-actor[hidden],
     .uc-filter-isolate[hidden],
     .uc-filter-clear[hidden] { display: none; }
-    body.capture .uc-filter-bar { display: none !important; }
+    body:is(.capture, .embed) .uc-filter-bar { display: none !important; }
     body:has(#search-bar:not([hidden])) .uc-filter-bar {
       top: calc(114px + env(safe-area-inset-top, 0px));
     }
@@ -404,7 +404,7 @@
       transition: top var(--dur-base) var(--curve-out);
     }
     .uc-outline[hidden] { display: none; }
-    body.capture .uc-outline { display: none !important; }
+    body:is(.capture, .embed) .uc-outline { display: none !important; }
     body:has(#search-bar:not([hidden])) .uc-outline {
       top: calc(166px + env(safe-area-inset-top, 0px));
     }
