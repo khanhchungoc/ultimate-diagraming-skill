@@ -8,10 +8,11 @@ Format: `MAJOR.MINOR.PATCH`.
 
 ## Rules
 
-- On every push to `main` that touches the shipped skill (`SKILL.md`, `package.json`, `assets/`, `references/`, `scripts/`, `bin/`; the `paths:` filter in the workflow), `.github/workflows/release.yml` releases the committed version if it has no `vX.Y.Z` tag yet (so the first release is `1.0.0`); otherwise it bumps **PATCH** first. Do not bump patch by hand.
-- **MINOR / MAJOR** are bumped by hand: set `package.json`, `package-lock.json` and `SKILL.md` to `X.Y.0` in the PR. The next push to `main` publishes `X.Y.0` itself, since that tag doesn't exist yet.
-- The workflow commits the bump as `Release vX.Y.Z [skip ci]`, tags `vX.Y.Z`, then publishes a GitHub release with `ultimate-diagram-vX.Y.Z.zip` attached. The `[skip ci]` message and an `if:` guard stop the bump commit from re-triggering the workflow.
-- Changes to `main` that are pushed concurrently queue (workflow `concurrency`), so versions never collide.
+- A merge to `main` does not release. It updates only the test page `/stg/` on `gh-pages`.
+- To release, run `.github/workflows/release.yml` manually on `main`. It releases the committed version if it has no `vX.Y.Z` tag yet; otherwise it bumps first (**PATCH**, or the chosen **MINOR / MAJOR**). Do not bump patch by hand.
+- The workflow commits the bump as `Release vX.Y.Z [skip ci]`, tags `vX.Y.Z`, publishes a GitHub release with `ultimate-diagram-vX.Y.Z.zip` attached and the npm package, then publishes the live page from the tag (`playground.yml`). If the last commit on `main` has `[skip ci]` in its subject, the run releases nothing.
+- Release runs queue (workflow `concurrency`), so versions never collide.
+- Only the npm release and a git clone install themselves. `bin/install.js` in any other copy (such as `npx khanhchungoc/ultimate-diagraming-skill`) runs `npx ultimate-diagram@latest` instead. The mark is the empty file `bin/.released`, which the workflow adds before `npm publish`.
 
 ## Release zip (install without Node.js)
 

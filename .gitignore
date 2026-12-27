@@ -6,6 +6,9 @@ __pycache__/
 !/dev/samples/example-*.html
 node_modules/
 
+# Release mark: created by release.yml before npm publish
+bin/.released
+
 
 /*-mermaid.md
 /*.html

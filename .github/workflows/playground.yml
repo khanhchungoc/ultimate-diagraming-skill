@@ -1,22 +1,21 @@
 name: playground
 
-# Build the production playground and publish it alongside the signed-off example pages to the root of gh-pages
-# (preserving stg/) on every push to main that changes what a page runs or what an example is built from.
+# Build the production playground from a release tag and publish it alongside the signed-off example pages to the
+# root of gh-pages (preserving stg/). release.yml calls this after a release. A manual run rebuilds the latest
+# vX.Y.Z tag (or the given one). It never builds unreleased main.
 on:
-  push:
-    branches: [main]
-    paths:
-      - assets/**
-      - scripts/**
-      - dev/tools/build_playground.py
-      - dev/tools/build_examples.py
-      - dev/tests/e2e/cdp.mjs
-      - dev/tests/e2e/e2e_playground.mjs
-      - dev/examples/**
-      - dev/samples/example-*.html
-      - dev/playground/**
-      - .github/workflows/playground.yml
+  workflow_call:
+    inputs:
+      ref:
+        description: 'Release tag to publish (vX.Y.Z)'
+        required: true
+        type: string
   workflow_dispatch:
+    inputs:
+      ref:
+        description: 'Release tag to publish (leave blank for the latest)'
+        required: false
+        type: string
 
 permissions:
   contents: write
@@ -30,6 +29,23 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+      # A called workflow inherits the caller's github context, so select by the input, never by the event.
+      - name: Check out the release tag
+        env:
+          REF: ${{ inputs.ref }}
+        run: |
+          TAG="$REF"
+          if [ -z "$TAG" ]; then
+            TAG="$(git tag -l 'v*' --sort=-v:refname | grep -Ex 'v[0-9]+\.[0-9]+\.[0-9]+' | head -n 1)"
+          fi
+          if ! echo "$TAG" | grep -Eqx 'v[0-9]+\.[0-9]+\.[0-9]+' || ! git rev-parse -q --verify "refs/tags/$TAG" >/dev/null; then
+            echo "Not a release tag: '$TAG'" >&2
+            exit 1
+          fi
+          git checkout --detach "refs/tags/$TAG"
       - uses: actions/setup-python@v5
         with:
           python-version: "3.x"
@@ -73,6 +89,6 @@ jobs:
           touch _gh_pages/.nojekyll
           git -C _gh_pages add -A
           if ! git -C _gh_pages diff --cached --quiet; then
-            git -C _gh_pages commit -m "Deploy production playground (${GITHUB_SHA::7})"
+            git -C _gh_pages commit -m "Deploy production playground ($(git rev-parse --short HEAD))"
             git -C _gh_pages push origin gh-pages
           fi
