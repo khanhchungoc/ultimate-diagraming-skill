@@ -1,10 +1,11 @@
 name: playground-stg
 
 # Build the staging playground and fresh example pages, and publish them to /stg/ on gh-pages
-# (preserving the production root) on every push to stg that changes what a page runs or what an example is built from.
+# (preserving the production root) on every push to main that changes what a page runs or what an example is built from.
+# /stg/ is the test page: it shows unreleased work. The live page changes only on a release.
 on:
   push:
-    branches: [stg]
+    branches: [main]
     paths:
       - assets/**
       - scripts/**

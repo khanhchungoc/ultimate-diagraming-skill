@@ -51,6 +51,45 @@ if (isNpxCache) {
   mode = 'copy';
 }
 
+// Only a released package (marked by release.yml) or a git clone installs itself. Any other copy, such as
+// `npx <github repo>`, holds unreleased work, so it hands over to the latest npm release.
+if (!args.includes('--help') && !args.includes('-h')
+    && !fs.existsSync(path.join(__dirname, '.released')) && !fs.existsSync(path.join(REPO_ROOT, '.git'))) {
+  process.exit(runLatestRelease());
+}
+
+function runLatestRelease() {
+  const fail = (reason) => {
+    console.error(`${c.red}✖ Error: ${reason}. Nothing was installed. Run: npx ultimate-diagram@latest${c.reset}`);
+    return 1;
+  };
+  // Stops an endless loop if the npm release itself has no mark.
+  if (process.env.ULTIMATE_DIAGRAM_REDIRECTED) return fail('the npm release has no release mark');
+  console.log('This copy is not a release. Installing the latest release from npm instead.');
+  let cmd = 'npx';
+  let pre = [];
+  if (process.platform === 'win32') {
+    // npx is a .cmd file, which needs a shell that splits arguments with spaces. Run its script with Node instead.
+    const cli = [process.env.npm_execpath, path.join(path.dirname(process.execPath), 'node_modules', 'npm', 'bin', 'npm-cli.js')]
+      .filter(Boolean)
+      .map((p) => path.join(path.dirname(p), 'npx-cli.js'))
+      .find((p) => fs.existsSync(p));
+    if (!cli) return fail('could not find npx');
+    cmd = process.execPath;
+    pre = [cli];
+  }
+  const res = spawnSync(cmd, [...pre, '--yes', 'ultimate-diagram@latest', ...args], {
+    stdio: 'inherit',
+    env: { ...process.env, ULTIMATE_DIAGRAM_REDIRECTED: '1' }
+  });
+  if (res.error) return fail(`could not run npx (${res.error.message})`);
+  if (res.status !== 0) {
+    fail('the latest release did not install');
+    return res.status || 1;
+  }
+  return 0;
+}
+
 for (let i = 0; i < args.length; i++) {
   const arg = args[i];
   if (arg === '-g' || arg === '--global') {
@@ -99,7 +138,7 @@ ${c.dim}Interactive, standalone diagrams (flowcharts, sequence, ERD, use case, a
 
 ${c.bold}Usage:${c.reset}
   npx ultimate-diagram@latest [options]
-  # or from GitHub:
+  # or from GitHub (installs the latest release):
   npx khanhchungoc/ultimate-diagraming-skill [options]
   # or when cloned locally:
   ultimate-diagram [options]

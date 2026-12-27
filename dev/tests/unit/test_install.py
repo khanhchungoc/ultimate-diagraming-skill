@@ -256,6 +256,51 @@ def test_reinstall_preserves_skill_theme_json() -> None:
         assert theme_file.is_file() and json.loads(theme_file.read_text(encoding="utf-8")) == saved
 
 
+def test_node_installer_redirects_unreleased_copy() -> None:
+    if sys.platform == "win32":  # the fake npx is a shell script
+        return
+    import json
+    import shutil
+    repo_root = Path(__file__).resolve().parents[3]
+    with tempfile.TemporaryDirectory() as d:
+        root = Path(d)
+        pkg, home, fake, log = root / "pkg", root / "home", root / "fake", root / "npx.log"
+        shutil.copytree(repo_root / "bin", pkg / "bin", ignore=shutil.ignore_patterns(".released"))
+        shutil.copy(repo_root / "package.json", pkg)
+        home.mkdir()
+        fake.mkdir()
+        npx = fake / "npx"
+        npx.write_text('#!/bin/sh\nprintf "%s\\n" "$@" > "$NPX_LOG"\nexit "$NPX_EXIT"\n', encoding="utf-8")
+        npx.chmod(0o755)
+        env = {k: v for k, v in os.environ.items() if k != "ULTIMATE_DIAGRAM_REDIRECTED"}
+        env.update(HOME=str(home), PATH=f"{fake}{os.pathsep}{env['PATH']}", NPX_LOG=str(log), NPX_EXIT="0")
+        args = ["--runtime", "claude", "--claude-output", "file", "--target-path", "my project"]
+
+        def run(**extra: str) -> subprocess.CompletedProcess:
+            return subprocess.run(["node", str(pkg / "bin" / "install.js"), *args], cwd=root,
+                                  capture_output=True, text=True, encoding="utf-8", env={**env, **extra})
+
+        # No mark, no .git: hand over to npm with the same args and install nothing locally.
+        res = run()
+        assert res.returncode == 0, res.stdout + res.stderr
+        assert log.read_text(encoding="utf-8").splitlines() == ["--yes", "ultimate-diagram@latest", *args]
+        assert not any(home.iterdir())
+
+        # A failing npx: non-zero, clear message, nothing installed.
+        res = run(NPX_EXIT="7")
+        assert res.returncode == 7 and "Nothing was installed" in res.stderr, res.stdout + res.stderr
+        assert not any(home.iterdir())
+
+        # With the release mark the copy installs itself.
+        log.unlink()
+        (pkg / "bin" / ".released").touch()
+        res = run()
+        assert res.returncode == 0, res.stdout + res.stderr
+        assert not log.exists()
+        assert (home / ".claude" / "skills" / "ultimate-diagram").exists()
+        assert json.loads((home / ".claude" / "ultimate-diagram.json").read_text(encoding="utf-8"))["output"] == "file"
+
+
 def main() -> None:
     test_windows_junction_uses_subprocess_argv()
     test_windows_junction_failure_falls_back_to_copy()
@@ -264,6 +309,7 @@ def main() -> None:
     test_node_installer_hooks_and_no_hooks()
     test_save_helper_opt_in_flags()
     test_reinstall_preserves_skill_theme_json()
+    test_node_installer_redirects_unreleased_copy()
     print("[PASS] install.py + install.js")
 
 
