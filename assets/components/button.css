@@ -43,11 +43,21 @@
       background: linear-gradient(135deg, var(--primary-hover) 0%, var(--primary-grad-hover-end) 100%);
       border-color: transparent;
     }
+    .btn-primary:disabled,
+    .btn-primary:disabled:hover {
+      opacity: 0.5;
+      background: linear-gradient(135deg, var(--primary) 0%, var(--primary-grad-end) 100%);
+      border-color: transparent;
+    }
     [data-theme="dark"] .btn-primary {
       background: linear-gradient(135deg, var(--primary) 0%, var(--primary-hover) 100%);
     }
     [data-theme="dark"] .btn-primary:hover {
       background: linear-gradient(135deg, var(--primary-hover) 0%, var(--primary) 100%);
+    }
+    [data-theme="dark"] .btn-primary:disabled,
+    [data-theme="dark"] .btn-primary:disabled:hover {
+      background: linear-gradient(135deg, var(--primary) 0%, var(--primary-hover) 100%);
     }
     .btn-success {
       background: var(--success);

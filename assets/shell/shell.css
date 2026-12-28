@@ -83,8 +83,20 @@
     }
     header .btn-icon:disabled, header .btn-icon:disabled:hover { background: transparent; border-color: transparent; }
     header .btn-icon svg, header .toolbar-right > .btn svg, header .menu-wrap > .btn svg { width: var(--icon-md); height: var(--icon-md); }
-    header .toolbar-right > .btn:not(.btn-icon), header .menu-wrap > .btn:not(.btn-icon) { height: var(--ctrl-h); padding: 0 var(--space-8); font-size: var(--text-sm); }
+    header .toolbar-right > .btn:not(.btn-icon), header .menu-wrap > .btn:not(.btn-icon) { height: var(--ctrl-h); padding: 0 var(--space-8); font-size: var(--text-sm); white-space: nowrap; }
     header .toolbar-right > .btn-primary { padding: 0 var(--space-12); }
+    header .toolbar-right.has-host-done #btn-save {
+      padding: 0 var(--space-8);
+      background: var(--bg-panel);
+      color: var(--text-main);
+      border-color: var(--border-color);
+      box-shadow: none;
+    }
+    header .toolbar-right.has-host-done #btn-save:not(:disabled):hover,
+    header .toolbar-right.has-host-done #btn-save:focus-visible {
+      background: var(--bg-hover);
+      border-color: var(--border-dark);
+    }
     @media (pointer: coarse) {
       header .btn { position: relative; }
       header .btn::after { content: ''; position: absolute; inset: -6px -2px; }
@@ -392,7 +404,9 @@
     body.presentation .menu-wrap,
     body.presentation #btn-help,
     body.presentation #btn-import-mermaid,
+    body.presentation #btn-host-cancel,
     body.presentation #btn-save,
+    body.presentation #btn-host-done,
     body.presentation .toolbar-sep,
     body.presentation #btn-undo,
     body.presentation #btn-redo,
@@ -553,12 +567,15 @@ html.is-loading #page-loading { display: grid; }
         background: var(--glass-hover);
         border-color: transparent;
       }
-      body:not(.presentation) header .toolbar-right > .btn:not(.btn-icon):not(.btn-primary) {
+      body:not(.presentation) header .toolbar-right > .btn:not(.btn-icon):not(.btn-primary),
+      body:not(.presentation) header .toolbar-right.has-host-done #btn-save {
         background: transparent;
         border-color: transparent;
       }
-      body:not(.presentation) header .toolbar-right > .btn:not(.btn-icon):not(.btn-primary):hover,
-      body:not(.presentation) header .toolbar-right > .btn:not(.btn-icon):not(.btn-primary):focus-visible {
+      body:not(.presentation) header .toolbar-right > .btn:not(.btn-icon):not(.btn-primary):not(:disabled):hover,
+      body:not(.presentation) header .toolbar-right > .btn:not(.btn-icon):not(.btn-primary):focus-visible,
+      body:not(.presentation) header .toolbar-right.has-host-done #btn-save:not(:disabled):hover,
+      body:not(.presentation) header .toolbar-right.has-host-done #btn-save:focus-visible {
         background: var(--glass-hover);
         border-color: transparent;
       }

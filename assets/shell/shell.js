@@ -944,6 +944,7 @@
       let hostPending = null;     // the Save the host has not answered yet: { snapshot, html }
       let hostSaveTimer = 0;
       let hostLastDirty = null;
+      let hostActions = { done: false, cancel: false, busy: false };
 
       // Undo / redo history: JSON snapshots of chartData, taken at each committed edit
       const HISTORY_LIMIT = 100;
@@ -970,7 +971,9 @@
       const rightBar = headerEl && headerEl.querySelector('.toolbar-right');
       const chartTitleEl = document.getElementById('chart-title');
       const saveStatus = document.getElementById('save-status');
+      const btnHostCancel = document.getElementById('btn-host-cancel');
       const btnSave = document.getElementById('btn-save');
+      const btnHostDone = document.getElementById('btn-host-done');
       const btnMore = document.getElementById('btn-more');
       const moreMenu = document.getElementById('more-menu');
       const btnAutoTidy = document.getElementById('btn-auto-tidy');
@@ -4798,6 +4801,54 @@
         return { kind: found.id.slice(0, i), itemId: found.id.slice(i + 1), label: String(found.text).replace(/\s+/g, ' ').trim() };
       }
 
+      function syncHostActionsUi() {
+        const showDone = !!hostMode && hostActions.done === true;
+        const showCancel = showDone && hostActions.cancel === true;
+        const busy = showDone && hostActions.busy === true;
+        if (rightBar) rightBar.classList.toggle('has-host-done', showDone);
+        btnSave.classList.toggle('btn-primary', !showDone);
+        if (btnHostDone) {
+          btnHostDone.hidden = !showDone;
+          btnHostDone.disabled = busy;
+          if (busy) btnHostDone.setAttribute('aria-busy', 'true');
+          else btnHostDone.removeAttribute('aria-busy');
+        }
+        if (btnHostCancel) {
+          btnHostCancel.hidden = !showCancel;
+          btnHostCancel.disabled = busy;
+        }
+        syncHeaderCompact();
+      }
+
+      function applyHostActions(actions, reset) {
+        if (!actions || typeof actions !== 'object' || Array.isArray(actions)) {
+          if (reset) {
+            hostActions = { done: false, cancel: false, busy: false };
+            syncHostActionsUi();
+          }
+          return;
+        }
+        hostActions = {
+          done: actions.done === true,
+          cancel: actions.cancel === true,
+          busy: actions.busy === true,
+        };
+        syncHostActionsUi();
+      }
+
+      if (btnHostDone) {
+        btnHostDone.addEventListener('click', () => {
+          if (!hostMode || hostActions.busy || !hostActions.done) return;
+          hostPost({ type: 'diagram-host-action', action: 'done' });
+        });
+      }
+      if (btnHostCancel) {
+        btnHostCancel.addEventListener('click', () => {
+          if (!hostMode || hostActions.busy || !hostActions.done || !hostActions.cancel) return;
+          hostPost({ type: 'diagram-host-action', action: 'cancel' });
+        });
+      }
+
       if (window.parent !== window) {
         window.addEventListener('message', (event) => {
           const msg = event && event.data;
@@ -4812,6 +4863,7 @@
             setStatusBadge(hasUnsavedChanges);
             applyHostLook(msg.look);
             if (msg.view === 'embed' || msg.view === 'full') setHostView(msg.view);
+            applyHostActions(msg.actions, true);
           } else if (type === 'export-png' || type === 'set-theme') {
             if (!hostMode && !legacyMermaidHost()) return;
             if (type === 'export-png') {
@@ -4824,6 +4876,9 @@
             return;
           } else if (type === 'diagram-set-view') {
             if (msg.view === 'embed' || msg.view === 'full') setHostView(msg.view);
+            applyHostActions(msg.actions);
+          } else if (type === 'diagram-set-actions') {
+            applyHostActions(msg.actions);
           } else if (type === 'diagram-set-look') {
             applyHostLook(msg.look);
           } else if (type === 'diagram-fit') {

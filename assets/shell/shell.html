@@ -8,6 +8,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="diagram-host-views" content="full embed">
+  <meta name="diagram-host-actions" content="done cancel">
   <!-- The theme is set before the first paint (priority: ?theme=dark|light, then the saved choice, then the OS), so a page never flashes the other theme. shell.js reads it back. -->
   <script>(function () { var t = null; try { t = new URLSearchParams(location.search).get('theme'); } catch (e) {} if (t !== 'dark' && t !== 'light') { try { t = localStorage.getItem('flowchart-theme'); } catch (e) {} } if (t !== 'dark' && t !== 'light') t = window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'; document.documentElement.setAttribute('data-theme', t); })();</script>
   <title>{{PAGE_TITLE}}</title>
@@ -80,9 +81,11 @@
         </button>
         <div id="more-menu" class="menu" role="menu" aria-labelledby="btn-more" hidden></div>
       </div>
+      <button id="btn-host-cancel" type="button" class="btn" title="Cancel" aria-label="Cancel" hidden>Cancel</button>
       <button id="btn-save" class="btn btn-primary" title="Save directly into this HTML file (Ctrl+S)" aria-label="Save">
         {{icon:save}}<span class="btn-label">Save</span>
       </button>
+      <button id="btn-host-done" type="button" class="btn btn-primary" title="Done" aria-label="Done" hidden>Done</button>
     </div>
   </header>
 
