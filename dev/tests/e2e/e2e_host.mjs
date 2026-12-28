@@ -28,8 +28,14 @@ writeFileSync(parentFile, `<!doctype html><meta charset="utf-8"><body style="mar
     if (m && m.__result) { const w = waiting.get(m.__result); waiting.delete(m.__result); m.err ? w.reject(new Error(m.err)) : w.resolve(m.v); } else __log.push(m);
   });
   let n = 0;
-  window.evalIn = (code) => new Promise((resolve, reject) => { const id = ++n; waiting.set(id, { resolve, reject }); f.contentWindow.postMessage({ __eval: code, __id: id }, '*'); });
+  window.evalIn = (code) => new Promise((resolve, reject) => {
+    const id = ++n;
+    const timer = setTimeout(() => { waiting.delete(id); reject(new Error('evalIn timeout')); }, 2000);
+    waiting.set(id, { resolve: (v) => { clearTimeout(timer); resolve(v); }, reject: (e) => { clearTimeout(timer); reject(e); } });
+    f.contentWindow.postMessage({ __eval: code, __id: id }, '*');
+  });
   window.send = (m) => f.contentWindow.postMessage(m, '*');
+  window.__ready = new Promise((r) => f.addEventListener('load', r, { once: true }));
   f.srcdoc = ${JSON.stringify(live).replace(/</g, '\\u003c')};
 </script>`);
 
@@ -37,6 +43,7 @@ const t = await launch(browser);
 let code = 0;
 try {
   await t.open(parentFile);
+  await t.ev('__ready');
   const inFrame = (expression) => t.ev(`evalIn(${JSON.stringify(expression)})`);
   const send = (m) => t.ev(`send(${JSON.stringify(m)})`);
   const log = () => t.ev(`__log`);
@@ -52,15 +59,100 @@ try {
     .replace(/<!-- For agents[\s\S]*?-->/, '');
 
   // Not hosted until a hello: a stray message does nothing.
+  t.check('page names host actions capability', /<meta name="diagram-host-actions" content="done cancel">/.test(source));
+  t.check('host buttons hidden before hello and Save is primary', await inFrame(`(() => {
+    const tr = document.querySelector('.toolbar-right');
+    const c = document.getElementById('btn-host-cancel');
+    const s = document.getElementById('btn-save');
+    const d = document.getElementById('btn-host-done');
+    return c.hidden && d.hidden && !tr.classList.contains('has-host-done') && s.classList.contains('btn-primary');
+  })()`));
+  await send({ type: 'diagram-set-actions', actions: { done: true, cancel: true } });
   await send({ type: 'diagram-save-request' });
   await sleep(150);
   t.check('no message before hello', (await log()).length === 0);
+  t.check('set-actions ignored before hello', await inFrame(`document.getElementById('btn-host-cancel').hidden && document.getElementById('btn-host-done').hidden`));
 
   // hello -> ready, then dirty false
   await send({ type: 'diagram-host-hello', version: 1, mode: 'html', source });
   const ready = await waitLog((m) => m.type === 'diagram-host-ready');
   t.check('hello -> diagram-host-ready', !!ready && ready.version === 1 && ready.mode === 'html', JSON.stringify(ready));
   t.check('dirty false sent after ready', (await dirtyCount(false)) === 1);
+
+  // Host actions: set-actions, order, styling, busy, boundary validation, dark mode, narrow width
+  await send({ type: 'diagram-set-actions', actions: { done: true, cancel: true } });
+  await sleep(60);
+  t.check('done+cancel shows Cancel | Save | Done with Done primary and Save secondary', await inFrame(`(() => {
+    const tr = document.querySelector('.toolbar-right');
+    const c = document.getElementById('btn-host-cancel');
+    const s = document.getElementById('btn-save');
+    const d = document.getElementById('btn-host-done');
+    const kids = [...tr.children];
+    const orderOk = kids.indexOf(c) >= 0 && kids.indexOf(s) === kids.indexOf(c) + 1 && kids.indexOf(d) === kids.indexOf(s) + 1;
+    const cr = c.getBoundingClientRect(), sr = s.getBoundingClientRect(), dr = d.getBoundingClientRect();
+    return !c.hidden && !d.hidden && !c.disabled && !d.disabled && !d.hasAttribute('aria-busy')
+      && tr.classList.contains('has-host-done')
+      && d.classList.contains('btn-primary') && !s.classList.contains('btn-primary') && !c.classList.contains('btn-primary')
+      && orderOk && cr.right <= sr.left + 1 && sr.right <= dr.left + 1;
+  })()`));
+  await inFrame(`document.getElementById('btn-host-done').click()`);
+  t.check('clicking Done posts diagram-host-action done', !!(await waitLog((m) => m.type === 'diagram-host-action' && m.action === 'done')));
+  await inFrame(`document.getElementById('btn-host-cancel').click()`);
+  t.check('clicking Cancel posts diagram-host-action cancel', !!(await waitLog((m) => m.type === 'diagram-host-action' && m.action === 'cancel')));
+
+  // busy disables both and sets aria-busy="true" on Done
+  await send({ type: 'diagram-set-actions', actions: { done: true, cancel: true, busy: true } });
+  await sleep(60);
+  const beforeBusyCount = (await log()).filter((m) => m.type === 'diagram-host-action').length;
+  t.check('busy disables Cancel and Done and sets aria-busy on Done', await inFrame(`(() => {
+    const c = document.getElementById('btn-host-cancel');
+    const d = document.getElementById('btn-host-done');
+    return c.disabled && d.disabled && d.getAttribute('aria-busy') === 'true';
+  })()`));
+  await inFrame(`document.getElementById('btn-host-done').click(); document.getElementById('btn-host-cancel').click();`);
+  await sleep(100);
+  t.check('clicks while busy post no action', (await log()).filter((m) => m.type === 'diagram-host-action').length === beforeBusyCount);
+
+  // non-object actions ignored; non-true fields coerced to false
+  await send({ type: 'diagram-set-actions', actions: null });
+  await send({ type: 'diagram-set-actions', actions: ['done'] });
+  await send({ type: 'diagram-set-actions', actions: 'bad' });
+  await sleep(60);
+  t.check('non-object actions ignored', await inFrame(`!document.getElementById('btn-host-done').hidden && document.getElementById('btn-host-done').disabled`));
+  await send({ type: 'diagram-set-actions', actions: { done: true, cancel: 'yes', busy: 1 } });
+  await sleep(60);
+  t.check('non-true fields coerced with === true', await inFrame(`(() => {
+    const c = document.getElementById('btn-host-cancel');
+    const d = document.getElementById('btn-host-done');
+    return c.hidden && !d.hidden && !d.disabled && !d.hasAttribute('aria-busy');
+  })()`));
+
+  // dark mode & narrow viewport check
+  await send({ type: 'diagram-set-actions', actions: { done: true, cancel: true } });
+  await send({ type: 'set-theme', theme: 'dark' });
+  await t.ev(`(f.style.width = '480px', f.style.height = '800px', true)`);
+  await sleep(120);
+  t.check('narrow width keeps Cancel, Save (icon), and Done inside viewport', await inFrame(`(() => {
+    const c = document.getElementById('btn-host-cancel').getBoundingClientRect();
+    const s = document.getElementById('btn-save').getBoundingClientRect();
+    const d = document.getElementById('btn-host-done').getBoundingClientRect();
+    const tr = document.querySelector('.toolbar-right').getBoundingClientRect();
+    return c.width > 0 && s.width > 0 && d.width > 0 && d.right <= window.innerWidth && tr.right <= window.innerWidth && c.right <= s.left + 1 && s.right <= d.left + 1;
+  })()`));
+  await send({ type: 'set-theme', theme: 'light' });
+  await t.ev(`(f.style.width = '1280px', f.style.height = '800px', true)`);
+  await sleep(80);
+
+  // done: false hides both and restores Save as primary
+  await send({ type: 'diagram-set-actions', actions: { done: false, cancel: true } });
+  await sleep(60);
+  t.check('done !== true hides Cancel and Done and restores Save as primary', await inFrame(`(() => {
+    const tr = document.querySelector('.toolbar-right');
+    const c = document.getElementById('btn-host-cancel');
+    const s = document.getElementById('btn-save');
+    const d = document.getElementById('btn-host-done');
+    return c.hidden && d.hidden && !tr.classList.contains('has-host-done') && s.classList.contains('btn-primary');
+  })()`));
 
   // edit -> dirty true
   await editTitle('Edited by host test');
@@ -114,9 +206,11 @@ try {
   t.check('message not from the parent is ignored', (await log()).length === before);
 
   // mermaid mode
-  await send({ type: 'diagram-host-hello', version: 1, mode: 'mermaid' });
+  await send({ type: 'diagram-host-hello', version: 1, mode: 'mermaid', actions: { done: true, cancel: false } });
   t.check('mermaid hello -> ready', !!(await waitLog((m) => m.type === 'diagram-host-ready' && m.mode === 'mermaid')));
-  await send({ type: 'diagram-save-request' });
+  t.check('mermaid hello applies actions', await inFrame(`document.getElementById('btn-host-cancel').hidden && !document.getElementById('btn-host-done').hidden`));
+  // clicking secondary Save while Done is visible still saves
+  await inFrame(`document.getElementById('btn-save').click()`);
   const mm = await waitLog((m) => m.type === 'save-mermaid-diagram');
   t.check('mermaid save -> save-mermaid-diagram with text', !!mm && typeof mm.mermaid === 'string' && /flowchart|graph/.test(mm.mermaid), JSON.stringify(mm).slice(0, 120));
   await send({ type: 'save-confirmed' });
@@ -140,13 +234,14 @@ try {
     const name = basename(file, '.html');
     const html = readFileSync(file, 'utf8');
     t.check(`${name}: the page names its host views`, /<meta name="diagram-host-views" content="full embed">/.test(html));
+    t.check(`${name}: the page names its host actions`, /<meta name="diagram-host-actions" content="done cancel">/.test(html));
     await resizeFrame(1280, 800);
-    await t.ev(`(__log.length = 0, f.srcdoc = ${JSON.stringify(withShim(html))}, true)`);
+    await t.ev(`new Promise((r) => { f.addEventListener('load', r, { once: true }); __log.length = 0; f.srcdoc = ${JSON.stringify(withShim(html))}; })`);
     await until(`document.documentElement.dataset.diagramSettled === '1'`, 8000);
     const full = await gaps();
     if (!full.custom) t.check(`${name}: Fit centres the drawing`, Math.abs(full.left - full.right) <= 2, JSON.stringify(full));
 
-    await send({ type: 'diagram-host-hello', version: 1, mode: 'html', source: html, view: 'embed', look: { background: 'rgb(250, 240, 230)', accent: 'rgb(200, 0, 100)', onAccent: '#fff' } });
+    await send({ type: 'diagram-host-hello', version: 1, mode: 'html', source: html, view: 'embed', actions: { done: true, cancel: true }, look: { background: 'rgb(250, 240, 230)', accent: 'rgb(200, 0, 100)', onAccent: '#fff' } });
     const size = await waitLog((m) => m.type === 'diagram-size');
     t.check(`${name}: embed -> diagram-size`, !!size && size.height > 0 && (full.custom ? size.width === null : size.width > 0), JSON.stringify(size));
     t.check(`${name}: embed hides the shell's controls`, await inFrame(`[...document.querySelectorAll('header, .dock-area, .toast')].every((e) => !e.getClientRects().length)`));
@@ -178,10 +273,11 @@ try {
     await inFrame(`document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
     t.check(`${name}: Esc goes to the host and stays read-only`, !!(await waitLog((m) => m.type === 'diagram-escape')) && await inFrame(`document.body.matches('.presentation.embed')`));
     await send({ type: 'diagram-set-view', view: 'full' });
-    t.check(`${name}: full view brings the editor back`, await until(`!document.body.matches('.presentation, .embed') && document.querySelector('header').getClientRects().length > 0`));
+    t.check(`${name}: full view brings the editor back with actions preserved`, await until(`!document.body.matches('.presentation, .embed') && document.querySelector('header').getClientRects().length > 0 && !document.getElementById('btn-host-cancel').hidden && !document.getElementById('btn-host-done').hidden`));
     await t.ev(`(__log = __log.filter((m) => m.type !== 'diagram-size'), true)`);
-    await send({ type: 'diagram-set-view', view: 'embed' });
+    await send({ type: 'diagram-set-view', view: 'embed', actions: { done: false } });
     await until(`document.body.matches('.presentation.embed')`);
+    t.check(`${name}: diagram-set-view accepts optional actions`, await inFrame(`document.getElementById('btn-host-cancel').hidden && document.getElementById('btn-host-done').hidden`));
     const again = await waitLog((m) => m.type === 'diagram-size');
     t.check(`${name}: back in the embed view the drawing has its first size`, !!again && again.height === size.height && again.width === size.width, `${JSON.stringify(size)} ${JSON.stringify(again)}`);
     t.check(`${name}: reading and switching views is no edit`, !(await t.ev(`__log.some((m) => m.type === 'diagram-dirty' && m.dirty)`)));
