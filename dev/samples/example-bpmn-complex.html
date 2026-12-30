@@ -11467,7 +11467,7 @@ if (nodes.every(m => m === n || m.laneId !== n.laneId || Math.abs(newX - m.x) >=
 }
 }
 const ATTACHED_SIZE = 40, ATTACHED_GAP = 8, ATTACHED_STUB = 20, ATTACHED_APPROACH = 24, ATTACHED_SLOT = 22;
-const ATTACHED_BEND = 80, ATTACHED_CROSS = 150, ATTACHED_NEAR = 14;
+const ATTACHED_BEND = 160, ATTACHED_CROSS = 200, ATTACHED_NEAR = 14;
 const ATTACHED_DIRS = [[1, 0], [0, 1], [-1, 0], [0, -1]];
 const ATTACHED_SIDES = { right: 0, bottom: 1, left: 2, top: 3 };
 function attachedSpots(host, tb) {
@@ -11791,7 +11791,7 @@ const lo = (horiz ? b.x : b.y) + Math.max(16, shape.reserve || 0), hi = (horiz ?
 const want = horiz ? aim[0] : aim[1];
 for (let k = -16; k <= 16; k++) {
 const at = Math.min(hi, Math.max(lo, want + k * MESSAGE_OFF));
-add(side, horiz ? [at, fix] : [fix, at], Math.abs(at - want) * 0.5);
+add(side, horiz ? [at, fix] : [fix, at], Math.abs(at - want) * 0.15);
 }
 return spots;
 }
@@ -11832,7 +11832,7 @@ const bars = [a, z].filter(s => s.kind === 'bar' && !s.pool).map(s => s.box);
 const obstacles = clear === null ? [] : [
 ...nodeBoxes.map(b => attachedGrow(b, b === a.host || b === z.host ? Math.min(clear, 8) : clear)), ...icons.map(b => attachedGrow(b, Math.min(clear, 6))),
 ...bars.map(b => attachedGrow(b, Math.min(clear, 8))),
-...reserved.map(b => attachedGrow(b, Math.min(clear, 4))), ...labels.map(b => attachedGrow(b, Math.min(clear, 2)))];
+...reserved.map(b => attachedGrow(b, Math.min(clear, 4)))];
 const open = (end, p, shape) => attachedStepCost(end, p,
 obstacles.filter(o => !(o.x <= end[0] && end[0] <= o.x + o.w && o.y <= end[1] && end[1] <= o.y + o.h)), [], [], e.id) < Infinity;
 const spots = (shape, aim, id) => messageSpots(shape, aim, used.get(id) || [], flow(shape), (end, p) => open(end, p, shape));

@@ -4,7 +4,7 @@
       // (no DOM); all boxes are in screen px. Needs curve-path.js and ortho-router.js (buildCurvedPathWithHops,
       // pickClearLabelPosition, flowLabelMetrics).
       const ATTACHED_SIZE = 40, ATTACHED_GAP = 8, ATTACHED_STUB = 20, ATTACHED_APPROACH = 24, ATTACHED_SLOT = 22;
-      const ATTACHED_BEND = 80, ATTACHED_CROSS = 150, ATTACHED_NEAR = 14;
+      const ATTACHED_BEND = 160, ATTACHED_CROSS = 200, ATTACHED_NEAR = 14;
       const ATTACHED_DIRS = [[1, 0], [0, 1], [-1, 0], [0, -1]];   // right, down, left, up (opposite = +2)
       const ATTACHED_SIDES = { right: 0, bottom: 1, left: 2, top: 3 };
 
@@ -384,7 +384,7 @@
           const want = horiz ? aim[0] : aim[1];
           for (let k = -16; k <= 16; k++) {
             const at = Math.min(hi, Math.max(lo, want + k * MESSAGE_OFF));   // in line with an end beside a circle's middle too
-            add(side, horiz ? [at, fix] : [fix, at], Math.abs(at - want) * 0.5);
+            add(side, horiz ? [at, fix] : [fix, at], Math.abs(at - want) * 0.15);
           }
           return spots;
         }
@@ -413,7 +413,7 @@
       }
 
       // messages: [{ id, from, to, label }]; shapes: Map id -> { box, kind, side } (side: a bar's side facing the pool)
-      // ctx: from routeAttachedEdges. Obstacles: every step, icon and label; bars only when they are an end.
+      // ctx: from routeAttachedEdges. Obstacles: every step, icon and reserved node label; edge labels use soft step cost; bars only when they are an end.
       function routeMessageEdges({ messages, shapes, boxes, eventBoxes, ctx, labelMaxW, reserved = [], borders = [], laneDividers = [], tb = false }) {
         const { segs, labels } = ctx;
         const nodeBoxes = [...boxes.values()], icons = [...eventBoxes.values()];
@@ -433,7 +433,7 @@
               // a leg into an icon passes close to the icon's own step
               ...nodeBoxes.map(b => attachedGrow(b, b === a.host || b === z.host ? Math.min(clear, 8) : clear)), ...icons.map(b => attachedGrow(b, Math.min(clear, 6))),
               ...bars.map(b => attachedGrow(b, Math.min(clear, 8))),
-              ...reserved.map(b => attachedGrow(b, Math.min(clear, 4))), ...labels.map(b => attachedGrow(b, Math.min(clear, 2)))];
+              ...reserved.map(b => attachedGrow(b, Math.min(clear, 4)))];
             const open = (end, p, shape) => attachedStepCost(end, p,
               obstacles.filter(o => !(o.x <= end[0] && end[0] <= o.x + o.w && o.y <= end[1] && end[1] <= o.y + o.h)), [], [], e.id) < Infinity;
             const spots = (shape, aim, id) => messageSpots(shape, aim, used.get(id) || [], flow(shape), (end, p) => open(end, p, shape));
