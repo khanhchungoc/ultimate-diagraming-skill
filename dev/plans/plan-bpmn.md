@@ -1,6 +1,6 @@
 # Plan: read-only BPMN diagram type (`diagramType: "bpmn"`)
 
-**Status:** In progress. Approved 2026-12-30. Steps 1 to 4 are built and pushed. Step 4 and the spec browser plan wait for the user's approval. See [Handoff](#handoff-2026-12-30).
+**Status:** In progress. Approved 2026-12-30. Steps 1 to 5 are built and verified in `ultimate-diagraming-skill`; `.bpmn` preview in `ultimate-spec-workspace` is on its own branch (`feat/bpmn-preview`). See [Handoff](#handoff-2026-12-30).
 
 The agent writes a `.bpmn` file without positions. The tool checks it, lays it out, and builds one read-only page with the look of the flowchart.
 
