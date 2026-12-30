@@ -18,7 +18,9 @@
       // Top-to-bottom diagrams are routed in flow terms too: node boxes are transposed (x <-> y) before the route
       // search, so every rule written for a left-to-right flow applies unchanged, and the finished polylines are
       // transposed back before hops and labels are placed on screen (step 6).
-      // Text widths for the flowchart's arrow labels: the shared averages are for 12px labels, the flowchart's are 13px
+      // Text widths for the flowchart's arrow labels: the shared averages are for 12px labels, the flowchart's are 14px 400 (13px 500 in the
+      // Boxes view). Nunito Sans 400 at 14px measures 6.5px a character on the measure_font.py sample, so 13/12 keeps its
+      // 1.09 headroom (edgeWrap 6.6 x 13/12 = 7.15)
       const flowLabelMetrics = () => {
         const m = TOKENS.font.metrics, k = 13 / 12;
         return { ...m, detail: m.detail * k, edgeLabel: m.edgeLabel * k, edgeWrap: m.edgeWrap * k };
@@ -1918,7 +1920,7 @@
           const minWordW = Math.max(40, longestWord * FONT_M.label + 20);
           lw = Math.max(minWordW, Math.min(singleLineWidth, wrapAt));
           const lines = Math.ceil(singleLineWidth / lw);
-          lh = Math.max(24, lines * 15 + 8);
+          lh = Math.max(24, lines * 18 + 8);
         }
 
         const candidates = [];

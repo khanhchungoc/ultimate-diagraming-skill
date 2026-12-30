@@ -1,6 +1,6 @@
       // --- FINAL PASS OVER A SWIMLANE FLOWCHART ---
-      // Runs once, after the layout engine has placed every step and connector (engine.js finishDiagram). Positions along
-      // the flow only: lanes, rows and y stay. It closes empty stretches between step columns, then moves steps later
+      // Runs once, after the layout engine has placed every step and connector (engine.js finishDiagram). Lanes keep their
+      // order. It first moves a main step beside its decision on, in line with it; then, along the flow only, it closes empty stretches between step columns, then moves steps later
       // into free columns where that straightens arrows. Every move is judged on the arrows as the router draws them.
       // Plain script (globals only); it needs engine.js (LE, CONN, loopSides) and ortho-router.js at call time.
 
@@ -195,6 +195,67 @@
         return now;
       }
 
+      // --- A step beside its decision moves on ---
+      // A main step drawn beside its decision (same lane, same place along the flow) that hands off to another lane reads
+      // as a parallel branch. It moves down one place, in line with the decision, and everything after it moves with it.
+      // A step with a loop back is a side step and stays where it is.
+      function besideArrows(ctx) {
+        return ctx.edges.filter(e => {
+          const u = ctx.byId[e.from], v = ctx.byId[e.to];
+          if (!u || !v || u.type !== 'decision' || isConnector(v) || u.laneId !== v.laneId) return false;
+          if (Math.abs(u.x - v.x) > 20 || Math.abs(u.y - v.y) < 1) return false;
+          const outs = ctx.edges.filter(o => o.from === v.id);
+          return !outs.some(o => o.to === u.id || o.feedback || (ctx.byId[o.to] && ctx.byId[o.to].x < v.x - 20))
+            && outs.some(o => ctx.byId[o.to] && ctx.byId[o.to].laneId !== v.laneId);
+        });
+      }
+      // Moves the step `e` points to in line with its decision, with all that follows, one place along the flow
+      function moveBlock(ctx, e) {
+        const u = ctx.byId[e.from], v = ctx.byId[e.to], x0 = u.x;
+        const block = new Set([v.id]);
+        for (const id of block) {
+          ctx.forward.forEach(f => { if (f.from === id && f.to !== u.id && ctx.byId[f.to].x >= x0 - 20) block.add(f.to); });
+        }
+        ctx.nodes.forEach(n => { if (n.x > x0 + 20) block.add(n.id); });
+        Object.keys(ctx.host).forEach(c => { if (block.has(ctx.host[c])) block.add(c); });
+        const lane = ctx.nodes.filter(n => n.laneId === v.laneId);
+        const firstRow = () => Math.min(...lane.filter(n => !isConnector(n)).map(n => n.y));
+        const top = firstRow(), dy = u.y - v.y, step = Math.max(LE.COL_WIDTH, arrowRoom(ctx, e));
+        ctx.nodes.forEach(n => { if (block.has(n.id)) n.x += step; });
+        lane.forEach(n => { if (n === v || ctx.host[n.id] === v.id) n.y += dy; });
+        const lift = firstRow() - top;
+        lane.forEach(n => { n.y -= lift; });
+      }
+      // A lane's size across the flow once its rows changed (the same rule the page's renderer sizes lanes with)
+      function laneSize(data, lane) {
+        const xById = {}; data.nodes.forEach(n => { xById[n.id] = n.x; });
+        const inLane = data.nodes.filter(n => n.laneId === lane.id);
+        const bottom = Math.max(0, ...inLane.filter(n => !isConnector(n)).map(n => n.y + slotAcross(n)));
+        const circles = Math.max(0, ...inLane.filter(isConnector).map(n => n.y + CONN.SIZE + CONN.EDGE));
+        const loopRoom = laneLoopRooms(data.nodes, data.edges || [], data.lanes, lane.id, id => xById[id] || 0).far;
+        return Math.max(LE.LANE_MIN, bottom + Math.max(LE.BOTTOM_PAD, loopRoom), circles);
+      }
+      // Applies the rule wherever it draws nothing worse: no new crossing, clash, shared line or arrow through a step
+      function moveBesideSteps(data) {
+        const refused = new Set();
+        for (;;) {
+          const ctx = alignContext(data);
+          const e = besideArrows(ctx).find(x => !refused.has(x.id));
+          if (!e) return;
+          const now = measureArrows(ctx);
+          const nodes = ctx.nodes.map(n => ({ n, x: n.x, y: n.y }));
+          const lane = ctx.lanes.find(l => l.id === ctx.byId[e.to].laneId), height = lane.height;
+          moveBlock(ctx, e);
+          lane.height = Math.min(height || LE.LANE_MIN, laneSize(data, lane));
+          const next = alignContext(data);
+          const m = measureArrows(next);
+          if (m.cross <= now.cross && m.shared <= now.shared && m.hit <= now.hit && countClashes(next) <= ctx.clashLimit) continue;
+          nodes.forEach(o => { o.n.x = o.x; o.n.y = o.y; });
+          lane.height = height;
+          refused.add(e.id);
+        }
+      }
+
       // --- Moving steps later ---
       // A quick guess of an arrow's bends without routing: straight, one turn, or more, with steps in the way
       function guessBends(ctx, e) {
@@ -320,11 +381,13 @@
         return now;
       }
 
-      // The pass itself: changes node x positions of a laid-out swimlane flowchart in place
+      // The pass itself: changes the positions of a laid-out swimlane flowchart in place
       function alignLateSteps(data) {
         useDirection(data);
-        const ctx = alignContext(data);
+        let ctx = alignContext(data);
         if (!ctx.steps.length || ctx.edges.length > CLOSE_MAX_EDGES) return;
+        moveBesideSteps(data);
+        ctx = alignContext(data);
         let now = closeGaps(ctx, measureArrows(ctx));
         if (ctx.edges.length > ALIGN_MAX_EDGES) return;
         now = moveLaterSteps(ctx, now);

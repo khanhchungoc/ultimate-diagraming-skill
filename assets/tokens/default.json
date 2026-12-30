@@ -62,6 +62,7 @@
       "lg": "14px",
       "lg-plus": "15px",
       "xl": "16px",
+      "xl-plus": "17px",
       "2xl": "18px"
     },
     "weight": {
@@ -423,6 +424,86 @@
     }
   ],
   "contrast": [
+    [
+      "flow-text-main",
+      "flow-bg-panel",
+      4.5
+    ],
+    [
+      "flow-text-main",
+      "flow-lane-alt-bg",
+      4.5
+    ],
+    [
+      "flow-text-main",
+      "flow-lane-hover-bg",
+      4.5
+    ],
+    [
+      "flow-text-main",
+      "flow-node-bg",
+      4.5
+    ],
+    [
+      "flow-text-main",
+      "flow-decision-fill",
+      4.5
+    ],
+    [
+      "end-text",
+      "flow-end-bg",
+      4.5
+    ],
+    [
+      "flow-connector",
+      "flow-bg-panel",
+      3
+    ],
+    [
+      "flow-connector",
+      "flow-lane-alt-bg",
+      3
+    ],
+    [
+      "flow-node-border",
+      "flow-bg-panel",
+      3
+    ],
+    [
+      "flow-node-border",
+      "flow-lane-alt-bg",
+      3
+    ],
+    [
+      "flow-decision-stroke",
+      "flow-bg-panel",
+      3
+    ],
+    [
+      "flow-decision-stroke",
+      "flow-lane-alt-bg",
+      3
+    ],
+    [
+      "flow-node-border",
+      "flow-node-bg",
+      3
+    ],
+    [
+      "flow-decision-stroke",
+      "flow-decision-fill",
+      3
+    ],
+    [
+      "flow-conn-border",
+      "flow-bg-panel",
+      3
+    ],
+    [
+      "flow-conn-border",
+      "flow-lane-alt-bg",
+      3
+    ],
     [
       "text-main",
       "bg-panel",
@@ -790,7 +871,18 @@
       "primary-grad-hover-end": "#4448bd",
       "primary-btn-glow": "rgba(37, 99, 235, 0.36)",
       "primary-btn-rim": "rgba(255, 255, 255, 0.32)",
-      "scrim-bg": "rgba(15, 23, 42, 0.36)"
+      "scrim-bg": "rgba(15, 23, 42, 0.36)",
+      "flow-connector": "var(--slate-800)",
+      "flow-conn-border": "var(--slate-800)",
+      "flow-node-border": "var(--slate-900)",
+      "flow-node-bg": "var(--node-bg)",
+      "flow-text-main": "#020617",
+      "flow-bg-panel": "var(--bg-panel)",
+      "flow-lane-alt-bg": "#f1f4f8",
+      "flow-lane-hover-bg": "#e8edf4",
+      "flow-end-bg": "#dfe5ee",
+      "flow-decision-fill": "var(--decision-fill)",
+      "flow-decision-stroke": "var(--decision-stroke)"
     },
     "dark": {
       "bg-page": "var(--navy-950)",
@@ -894,7 +986,18 @@
       "primary-grad-hover-end": "#a1a8e6",
       "primary-btn-glow": "rgba(124, 164, 212, 0.35)",
       "primary-btn-rim": "rgba(255, 255, 255, 0.28)",
-      "scrim-bg": "rgba(2, 6, 23, 0.56)"
+      "scrim-bg": "rgba(2, 6, 23, 0.56)",
+      "flow-connector": "var(--slate-200)",
+      "flow-conn-border": "var(--slate-200)",
+      "flow-node-border": "var(--slate-100)",
+      "flow-node-bg": "#303644",
+      "flow-text-main": "var(--white)",
+      "flow-bg-panel": "#181b22",
+      "flow-lane-alt-bg": "#22262f",
+      "flow-lane-hover-bg": "#2b303b",
+      "flow-end-bg": "#3a4a63",
+      "flow-decision-fill": "#2f2717",
+      "flow-decision-stroke": "#d99a2b"
     }
   }
 }

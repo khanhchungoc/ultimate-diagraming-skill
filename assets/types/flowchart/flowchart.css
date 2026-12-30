@@ -15,6 +15,28 @@
       min-width: 1400px;
     }
 
+    /* The swimlane canvas has its own, stronger colours and larger text (tokens flow-*). Set on the diagram's own parts, not
+       on the container, so the Boxes view, menus and panels keep the shared ones */
+    #swimlanes-container:not(.boxes-view) { background: var(--flow-bg-panel); }
+    #swimlanes-container:not(.boxes-view) :is(#connector-svg, #lanes-root, .edge-label) {
+      --connector: var(--flow-connector);
+      --conn-border: var(--flow-conn-border);
+      --node-border: var(--flow-node-border);
+      --node-bg: var(--flow-node-bg);
+      --text-main: var(--flow-text-main);
+      --bg-panel: var(--flow-bg-panel);
+      --lane-alt-bg: var(--flow-lane-alt-bg);
+      --lane-hover-bg: var(--flow-lane-hover-bg);
+      --end-bg: var(--flow-end-bg);
+      --diamond-fill: var(--flow-decision-fill);
+      --diamond-stroke: var(--flow-decision-stroke);
+      --step-size: var(--text-xl-plus);
+      --label-weight: var(--weight-regular);
+      --arrow-label-size: var(--text-lg);
+      --lane-title-size: var(--text-xl-plus);
+      --lane-title-weight: var(--weight-medium);
+    }
+    #swimlanes-container:not(.boxes-view) #lanes-root { color: var(--text-main); }
     .swimlane {
       display: flex;
       position: relative;
@@ -187,7 +209,7 @@
     .edge-label-text {
       outline: none;
       min-width: 14px;
-      font-size: var(--text-md);   /* 13px: width estimates use flowLabelMetrics (ortho-router.js) */
+      font-size: var(--arrow-label-size, var(--text-md));   /* swimlanes 14px: width estimates use flowLabelMetrics (ortho-router.js) */
       display: -webkit-box;
       -webkit-box-orient: vertical;
       -webkit-line-clamp: 2;
@@ -218,6 +240,10 @@
     .edge-label.has-label {
       display: inline-flex;
     }
+    /* At rest the mask takes the colour of its lane (flowchart.js syncLabelBackgrounds); a lit pill keeps its own */
+    .edge-label.has-label:not(:hover, .linked, .selected, .hl-in, .hl-out, .is-editing, :focus-within) {   /* components-ok: flowchart wrap label (text-only clip at rest, grows while typed, empty-label box) */
+      background: var(--label-lane-bg, var(--edge-label-bg));
+    }
     /* Flowchart Nodes - 4px Grid Alignment */
     .flow-node {
       position: absolute;
@@ -240,8 +266,8 @@
       align-items: center;
       justify-content: center;
       text-align: center;
-      font-size: var(--text-xl);
-      font-weight: var(--weight-medium);
+      font-size: var(--step-size, var(--text-xl));
+      font-weight: var(--label-weight, var(--weight-medium));
       line-height: var(--t-title-leading);
       user-select: none;
     }
@@ -308,8 +334,8 @@
       pointer-events: none;
     }
     .flow-node.type-decision .diamond-poly {
-      fill: var(--node-bg);
-      stroke: var(--node-border);
+      fill: var(--diamond-fill, var(--node-bg));
+      stroke: var(--diamond-stroke, var(--node-border));
       stroke-width: var(--node-stroke); /* same weight as rect nodes; never changes on hover/select */
       stroke-linejoin: round;
       transition: stroke var(--dur-micro) var(--curve-out), fill var(--dur-fast) var(--curve-inout);
@@ -369,7 +395,7 @@
       position: relative;
       z-index: 2;
       color: var(--text-main);
-      font-weight: var(--weight-medium);
+      font-weight: var(--label-weight, var(--weight-medium));
       max-width: 116px;
       -webkit-line-clamp: 3;   /* a diamond is taller than a step: room for a third line */
       font-size: var(--text-lg-plus);
@@ -443,7 +469,7 @@
       --node-stroke: 0px; /* keeps its own 2px border (a whole pixel, drawn true); no inset ring */
       color: var(--conn-text);
       font-size: var(--text-lg-plus);
-      font-weight: var(--weight-medium);
+      font-weight: var(--label-weight, var(--weight-medium));
       cursor: pointer;
     }
     /* Pairs tell apart in one hue (no extra colours): by letter, 0 pale disc + 2px ring (above), 1 solid disc,
@@ -582,7 +608,8 @@
       cursor: move;
       transform-origin: 0 0;
       transform: translate(var(--pill-x, 12px), var(--pill-y, 12px));
-      font-size: var(--text-xl);
+      font-size: var(--lane-title-size, var(--text-xl));
+      font-weight: var(--lane-title-weight, inherit);
       background: var(--lane-bg);   /* a quiet heading: plain text, the icon keeps the lane colour */
       color: var(--text-main);
       --halo-bg: var(--lane-bg);

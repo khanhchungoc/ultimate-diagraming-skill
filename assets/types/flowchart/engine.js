@@ -65,7 +65,7 @@
         const words = labelWords(t);
         const longest = Math.max(...words.map(w => w.length));
         const singleW = t.length * FONT_M.detail + 16;
-        // Edge labels render at 13px and wrap at LABEL_MAX_W; multi-word labels wrap onto 2 lines
+        // Edge labels render at 14px (widths: flowLabelMetrics) and wrap at LABEL_MAX_W; multi-word labels wrap onto 2 lines
         // narrower than the full cap when they just cross LABEL_MAX_W, while single long words cannot wrap.
         const wrappedW = (words.length > 1 && singleW > LE.LABEL_MAX_W)
           ? Math.min(singleW * 0.65, LE.LABEL_MAX_W)
@@ -75,7 +75,7 @@
       function labelGapOf(t) {
         // Top-to-bottom: the label wraps at LABEL_MAX_W and sits on the vertical arrow, so it needs its height
         const lines = Math.ceil((t.length * FONT_M.detail + 16) / LE.LABEL_MAX_W);
-        return LE.LABEL_ACROSS ? 8 + 17 * Math.min(lines, 3) + 2 * LE.LABEL_STUB : labelWidth(t) + LE.LABEL_STUB + 8;
+        return LE.LABEL_ACROSS ? 8 + 18 * Math.min(lines, 3) + 2 * LE.LABEL_STUB : labelWidth(t) + LE.LABEL_STUB + 8;
       }
 
       // Switch LE to the profile for `data.direction` (Boxes defaults to TB; Swimlanes defaults to LR)
@@ -1591,7 +1591,7 @@
           const w = Math.min(Math.max(40, t.length * FONT_M.edgeWrap + 18), LE.LABEL_MAX_W);
           const lines = Math.ceil((t.length * FONT_M.edgeWrap + 18) / LE.LABEL_MAX_W);
           const vertical = alongFlow ? LE.LABEL_ACROSS : !LE.LABEL_ACROSS;
-          return (vertical ? 24 + 15 * (Math.min(lines, 3) - 1) : w) + 2 * (compact ? CONN.LABEL_PAD_TIGHT : CONN.LABEL_PAD) + CONN.ARROW;
+          return (vertical ? 24 + 18 * (Math.min(lines, 3) - 1) : w) + 2 * (compact ? CONN.LABEL_PAD_TIGHT : CONN.LABEL_PAD) + CONN.ARROW;
         };
         // Across-the-flow distance between a step's edge and a corner circle: the label sits centred on the stub's
         // leg, so its half extent across the flow (its width in TB, its height in LR) must clear the step

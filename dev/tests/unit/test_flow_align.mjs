@@ -77,6 +77,62 @@ const bends = (data) => api.measureArrows(api.alignContext(structuredClone(data)
   });
 }
 
+// --- A main step beside its decision moves on, with everything after it (both directions) ---
+// a > u (decision) > v (beside u, lower in the lane) > w in another lane
+const beside = (direction, more = [], moreArrows = []) => {
+  const [along, low, high] = direction === 'TB' ? [176, 32, 248] : [200, 56, 222];
+  const at = (i) => 56 + i * along;
+  return { ...chart(
+    [step('a', 1, at(0), { y: low }), step('u', 1, at(1), { y: low, type: 'decision' }), step('v', 1, at(1), { y: high }),
+      step('w', 2, at(2)), ...more],
+    [arrow('a', 'u'), arrow('u', 'v', 'Yes'), arrow('v', 'w'), ...moreArrows]), direction };
+};
+const spot = (data) => Object.fromEntries(data.nodes.map((n) => [n.id, { x: n.x, y: n.y }]));
+
+for (const direction of ['LR', 'TB']) {
+  const data = beside(direction);
+  data.lanes[1].height = 424;
+  api.alignLateSteps(data);
+  const s = spot(data);
+  check(s.v.y === s.u.y && s.v.x > s.u.x, `${direction}: the step should move on, in line with its decision: ${JSON.stringify(s)}`);
+  check(s.w.x >= s.v.x, `${direction}: what follows moves with it: ${JSON.stringify(s)}`);
+  check(data.lanes[1].height < 424, `${direction}: the lane should shrink to one row, got ${data.lanes[1].height}`);
+}
+
+{ // a move that would add a crossing is refused
+  const data = beside('LR', [step('p', 2, 56), step('q', 0, 656)], [arrow('u', 'p'), arrow('p', 'q')]);
+  api.alignLateSteps(data);
+  const s = spot(data);
+  check(s.v.y !== s.u.y && s.v.x === s.u.x, `the step should stay beside: ${JSON.stringify(s)}`);
+}
+
+{ // a side step that loops back stays beside its decision
+  const data = beside('LR', [], [arrow('v', 'u')]);
+  api.alignLateSteps(data);
+  const s = spot(data);
+  check(s.v.y !== s.u.y && s.v.x === s.u.x, `a loop-back step should stay beside: ${JSON.stringify(s)}`);
+}
+
+// --- An arrow label's mask takes the colour of the lane under its centre (flowchart.js) ---
+{
+  const js = readFileSync(join(ROOT, 'assets/types/flowchart/flowchart.js'), 'utf8');
+  const from = js.indexOf('function syncLabelBackgrounds() {');
+  const body = js.slice(from, js.indexOf('\n      }\n', from) + 8);
+  const lane = ({ alt = false, lit = false, drop = false } = {}) => ({
+    matches: () => lit, classList: { contains: () => alt }, querySelector: () => (drop ? {} : null),
+  });
+  const label = (top) => ({ style: { top: `${top}px`, setProperty(k, v) { this[k] = v; } } });
+  const labels = [label(50), label(150), label(250), label(350)];
+  new Function('isBoxes', 'isTB', 'routeGeom', 'lanesRoot', 'edgeLabelsGroup', `${body}\nsyncLabelBackgrounds();`)(
+    () => false, () => false, { laneDividers: [100, 200, 300] },
+    { children: [lane(), lane({ alt: true }), lane({ alt: true, lit: true }), lane({ drop: true })] },
+    { querySelectorAll: () => labels });
+  const got = labels.map((l) => l.style['--label-lane-bg']);
+  check(got[0] === 'var(--bg-panel)' && got[1] === 'var(--lane-alt-bg)' && got[2] === 'var(--lane-hover-bg)',
+    `label masks should follow plain, grey and lit lanes: ${got}`);
+  check(got[3].endsWith('var(--bg-panel)') && got[3].includes('--primary-wash'), `a drop lane tints the mask: ${got[3]}`);
+}
+
 // --- Laid-out charts: the pass never adds crossings or bends, and a draft layout skips it ---
 function generated(count) {
   const nodes = [], edges = [];

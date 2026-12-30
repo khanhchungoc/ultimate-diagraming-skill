@@ -455,6 +455,22 @@
         if (hoverLaneEl) hoverLaneEl.classList.remove('lane-hover');
         hoverLaneEl = el;
         if (el) el.classList.add('lane-hover');
+        syncLabelBackgrounds();
+      }
+      // A label masks its arrow with the colour of the lane under its centre (rest state only, flowchart.css). The value
+      // names a lane colour token, so a theme switch needs no new pass
+      function syncLabelBackgrounds() {
+        if (isBoxes() || !routeGeom) return;
+        const lanes = lanesRoot.children, along = isTB() ? 'left' : 'top';
+        edgeLabelsGroup.querySelectorAll('.edge-label.has-label').forEach(label => {
+          const at = parseFloat(label.style[along]);
+          const lane = lanes[routeGeom.laneDividers.filter(d => d < at).length];
+          if (!lane) return;
+          const name = lane.matches('.lane-hover, .lane-selected, :has(.flow-node.selected)') ? 'lane-hover-bg'
+            : lane.classList.contains('lane-alt') ? 'lane-alt-bg' : 'bg-panel';
+          const dropTarget = lane.querySelector('.lane-track.drag-hover-lane');
+          label.style.setProperty('--label-lane-bg', dropTarget ? 'linear-gradient(var(--primary-wash), var(--primary-wash)), var(--bg-panel)' : `var(--${name})`);
+        });
       }
       swimlanesContainer.addEventListener('pointermove', (e) => {
         const tb = isTB();
@@ -1750,6 +1766,7 @@
         });
         if (!draggingNode) lastEdgeBarId = selectedEdgeId;
         applyNodeHover(); // keep the hover highlight across a re-render (e.g. while dragging)
+        syncLabelBackgrounds();
       }
 
       // A drag frame: re-routes only the arrows the moved steps can change (dragAffectedEdges) against boxes taken from
@@ -1790,6 +1807,7 @@
             setLabelMaxW(els.label, els.text, edge, r);
           }
         });
+        syncLabelBackgrounds();
       }
       // The arrows a drag frame re-routes: those on a moved step, those whose drawn path crosses where a moved step was
       // or now is, and the other arrows of the steps at their far ends (the router spreads arrows that share a side)
@@ -2169,6 +2187,7 @@
         document.querySelectorAll('.lane-track').forEach(t => {
           t.classList.toggle('drag-hover-lane', !target && t.dataset.laneId === targetLane.id);
         });
+        syncLabelBackgrounds();
 
         // A node without arrows changes no route of its own; re-routing the others around it would make the
         // arrow under the pointer jump away, so wait for the drop.
@@ -2272,6 +2291,7 @@
         dragBoxes = null;
         hideSnapGuides();
         document.querySelectorAll('.lane-track').forEach(t => t.classList.remove('drag-hover-lane'));
+        syncLabelBackgrounds();
         const target = insertTarget;
         setInsertTarget(null);
         if (draggingNode) {
@@ -2549,6 +2569,7 @@
       // --- SELECTION & DELETION ---
       function markSelectedLane() {
         lanesRoot.querySelectorAll('.swimlane').forEach(l => l.classList.toggle('lane-selected', l.dataset.laneId === selectedLaneId));
+        syncLabelBackgrounds();
       }
 
       function selectLane(laneId) {
@@ -2622,6 +2643,7 @@
       function markSelectedNodes() {
         const many = selectedNodeIds.size > 1;
         document.querySelectorAll('.flow-node[data-node-id]').forEach(el => el.classList.toggle('selected', isNodeSelected(el.dataset.nodeId)));
+        syncLabelBackgrounds();
         swimlanesContainer.classList.toggle('multi-select', many);
         swimlanesContainer.classList.toggle('is-multi', many);   // components/port.css: no connect ports with several selected
         updateSubButtons();
@@ -3178,9 +3200,11 @@
           }
           pd.placement = p;
           document.querySelectorAll('.lane-track').forEach(t => t.classList.toggle('drag-hover-lane', !target && t.dataset.laneId === p.laneId));
+          syncLabelBackgrounds();
         } else {
           hideSnapGuides();
           document.querySelectorAll('.lane-track').forEach(t => t.classList.remove('drag-hover-lane'));
+          syncLabelBackgrounds();
         }
         setInsertTarget(target);
         pd.ghost.classList.toggle('inserting', !!target);
@@ -3223,6 +3247,7 @@
         hideSnapGuides();
         setInsertTarget(null);
         document.querySelectorAll('.lane-track').forEach(t => t.classList.remove('drag-hover-lane'));
+        syncLabelBackgrounds();
         window.removeEventListener('pointermove', onPaletteMove);
         window.removeEventListener('pointerup', onPaletteUp);
         window.removeEventListener('pointercancel', cancelPaletteDrag);
