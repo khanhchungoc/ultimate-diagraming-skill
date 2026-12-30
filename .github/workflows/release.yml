@@ -41,6 +41,9 @@ jobs:
           ref: main
           fetch-depth: 0
           fetch-tags: true
+      # The live page needs current example pages (playground.yml checks them again): stop before anything is published.
+      - name: Check the example pages
+        run: python3 dev/tools/build_examples.py --check
       - name: Bump, commit, and tag
         id: v
         env:

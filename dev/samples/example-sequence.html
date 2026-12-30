@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- For agents: the whole diagram is the JSON (application/json) in the "diagram-data" script on lines 15-56 of this file. Read lines 1-56 only (offset 1, limit 56); everything after line 56 is editor code (CSS, JS, icons) and says nothing about the diagram.
+<!-- For agents: the whole diagram is the JSON (application/json) in the "diagram-data" script on lines 16-57 of this file. Read lines 1-57 only (offset 1, limit 57); everything after line 57 is editor code (CSS, JS, icons) and says nothing about the diagram.
      The model's first key, "_readme", says how to read it. The "end diagram-data" comment marks the true end: if it is not on the line named above (the JSON was edited by hand since the last save), trust the comment. To print just the model:
      sed -n '/<script id="diagram-data" type="application\/json">/,/<\/script>/p' FILE
      python -c "import re,sys;print(re.search(r'<script id=\"diagram-data\" type=\"application\/json\">(.*?)<\/script>',open(sys.argv[1],encoding='utf8').read(),re.S)[1])" FILE -->
@@ -8,6 +8,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="diagram-host-views" content="full embed">
+  <meta name="diagram-host-actions" content="done cancel">
   <!-- The theme is set before the first paint (priority: ?theme=dark|light, then the saved choice, then the OS), so a page never flashes the other theme. shell.js reads it back. -->
   <script>(function () { var t = null; try { t = new URLSearchParams(location.search).get('theme'); } catch (e) {} if (t !== 'dark' && t !== 'light') { try { t = localStorage.getItem('flowchart-theme'); } catch (e) {} } if (t !== 'dark' && t !== 'light') t = window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'; document.documentElement.setAttribute('data-theme', t); })();</script>
   <title>Checkout</title>
@@ -72,6 +73,7 @@
 --text-lg: 14px;
 --text-lg-plus: 15px;
 --text-xl: 16px;
+--text-xl-plus: 17px;
 --text-2xl: 18px;
 --weight-regular: 400;
 --weight-medium: 500;
@@ -98,6 +100,7 @@
 --text-rem-lg: 0.875rem;
 --text-rem-lg-plus: 0.9375rem;
 --text-rem-xl: 1rem;
+--text-rem-xl-plus: 1.0625rem;
 --text-rem-2xl: 1.125rem;
 --t-title-family: var(--font-diagram);
 --t-title-size: var(--text-lg);
@@ -265,10 +268,10 @@
 --end-bg: #f1f5f9;
 --end-border: #1e293b;
 --end-text: #0f172a;
---conn-bg: #f4e9f7;
---conn-border: #6e2c82;
---conn-text: #4b1d5c;
---conn-accent: #4b1d5c;
+--conn-bg: #ffffff;
+--conn-border: #475569;
+--conn-text: #1e293b;
+--conn-accent: #1e293b;
 --task-accent: #334155;
 --start-accent: #15803d;
 --end-accent: #0f172a;
@@ -337,6 +340,17 @@
 --primary-btn-glow: rgba(37, 99, 235, 0.36);
 --primary-btn-rim: rgba(255, 255, 255, 0.32);
 --scrim-bg: rgba(15, 23, 42, 0.36);
+--flow-connector: #1e293b;
+--flow-conn-border: #1e293b;
+--flow-node-border: #0f172a;
+--flow-node-bg: var(--node-bg);
+--flow-text-main: #020617;
+--flow-bg-panel: var(--bg-panel);
+--flow-lane-alt-bg: #f1f4f8;
+--flow-lane-hover-bg: #e8edf4;
+--flow-end-bg: #dfe5ee;
+--flow-decision-fill: var(--decision-fill);
+--flow-decision-stroke: var(--decision-stroke);
 --sw-1-fill: #cde0f2;
 --sw-1-line: #2f5d8a;
 --sw-1-ink: #0f172a;
@@ -448,10 +462,10 @@ color-scheme: light;
 --end-bg: #1e293b;
 --end-border: #e2e8f0;
 --end-text: #f8fafc;
---conn-bg: #56216b;
---conn-border: #c47edd;
---conn-text: #f4e9f7;
---conn-accent: #cfa6dc;
+--conn-bg: #252932;
+--conn-border: #b4bece;
+--conn-text: #f8fafc;
+--conn-accent: #ffffff;
 --task-accent: #e2e8f0;
 --start-accent: #4ade80;
 --end-accent: #ffffff;
@@ -514,6 +528,17 @@ color-scheme: light;
 --primary-btn-glow: rgba(124, 164, 212, 0.35);
 --primary-btn-rim: rgba(255, 255, 255, 0.28);
 --scrim-bg: rgba(2, 6, 23, 0.56);
+--flow-connector: #e2e8f0;
+--flow-conn-border: #e2e8f0;
+--flow-node-border: #f1f5f9;
+--flow-node-bg: #303644;
+--flow-text-main: #ffffff;
+--flow-bg-panel: #181b22;
+--flow-lane-alt-bg: #22262f;
+--flow-lane-hover-bg: #2b303b;
+--flow-end-bg: #3a4a63;
+--flow-decision-fill: #2f2717;
+--flow-decision-stroke: #d99a2b;
 --sw-1-fill: #1e4a73;
 --sw-1-line: #6ba8e0;
 --sw-1-ink: #eaf2fa;
@@ -1054,11 +1079,21 @@ box-shadow: var(--shadow-primary-btn);
 background: linear-gradient(135deg, var(--primary-hover) 0%, var(--primary-grad-hover-end) 100%);
 border-color: transparent;
 }
+.btn-primary:disabled,
+.btn-primary:disabled:hover {
+opacity: 0.5;
+background: linear-gradient(135deg, var(--primary) 0%, var(--primary-grad-end) 100%);
+border-color: transparent;
+}
 [data-theme="dark"] .btn-primary {
 background: linear-gradient(135deg, var(--primary) 0%, var(--primary-hover) 100%);
 }
 [data-theme="dark"] .btn-primary:hover {
 background: linear-gradient(135deg, var(--primary-hover) 0%, var(--primary) 100%);
+}
+[data-theme="dark"] .btn-primary:disabled,
+[data-theme="dark"] .btn-primary:disabled:hover {
+background: linear-gradient(135deg, var(--primary) 0%, var(--primary-hover) 100%);
 }
 .btn-success {
 background: var(--success);
@@ -2082,8 +2117,20 @@ border-color: var(--border-dark);
 }
 header .btn-icon:disabled, header .btn-icon:disabled:hover { background: transparent; border-color: transparent; }
 header .btn-icon svg, header .toolbar-right > .btn svg, header .menu-wrap > .btn svg { width: var(--icon-md); height: var(--icon-md); }
-header .toolbar-right > .btn:not(.btn-icon), header .menu-wrap > .btn:not(.btn-icon) { height: var(--ctrl-h); padding: 0 var(--space-8); font-size: var(--text-sm); }
+header .toolbar-right > .btn:not(.btn-icon), header .menu-wrap > .btn:not(.btn-icon) { height: var(--ctrl-h); padding: 0 var(--space-8); font-size: var(--text-sm); white-space: nowrap; }
 header .toolbar-right > .btn-primary { padding: 0 var(--space-12); }
+header .toolbar-right.has-host-done #btn-save {
+padding: 0 var(--space-8);
+background: var(--bg-panel);
+color: var(--text-main);
+border-color: var(--border-color);
+box-shadow: none;
+}
+header .toolbar-right.has-host-done #btn-save:not(:disabled):hover,
+header .toolbar-right.has-host-done #btn-save:focus-visible {
+background: var(--bg-hover);
+border-color: var(--border-dark);
+}
 @media (pointer: coarse) {
 header .btn { position: relative; }
 header .btn::after { content: ''; position: absolute; inset: -6px -2px; }
@@ -2369,7 +2416,9 @@ body.presentation .toolbar-left,
 body.presentation .menu-wrap,
 body.presentation #btn-help,
 body.presentation #btn-import-mermaid,
+body.presentation #btn-host-cancel,
 body.presentation #btn-save,
+body.presentation #btn-host-done,
 body.presentation .toolbar-sep,
 body.presentation #btn-undo,
 body.presentation #btn-redo,
@@ -2518,12 +2567,15 @@ header .type-btn:focus-visible,
 background: var(--glass-hover);
 border-color: transparent;
 }
-body:not(.presentation) header .toolbar-right > .btn:not(.btn-icon):not(.btn-primary) {
+body:not(.presentation) header .toolbar-right > .btn:not(.btn-icon):not(.btn-primary),
+body:not(.presentation) header .toolbar-right.has-host-done #btn-save {
 background: transparent;
 border-color: transparent;
 }
-body:not(.presentation) header .toolbar-right > .btn:not(.btn-icon):not(.btn-primary):hover,
-body:not(.presentation) header .toolbar-right > .btn:not(.btn-icon):not(.btn-primary):focus-visible {
+body:not(.presentation) header .toolbar-right > .btn:not(.btn-icon):not(.btn-primary):not(:disabled):hover,
+body:not(.presentation) header .toolbar-right > .btn:not(.btn-icon):not(.btn-primary):focus-visible,
+body:not(.presentation) header .toolbar-right.has-host-done #btn-save:not(:disabled):hover,
+body:not(.presentation) header .toolbar-right.has-host-done #btn-save:focus-visible {
 background: var(--glass-hover);
 border-color: transparent;
 }
@@ -2873,9 +2925,11 @@ font-weight: var(--weight-bold); color: var(--bg-panel); background: var(--prima
         </button>
         <div id="more-menu" class="menu" role="menu" aria-labelledby="btn-more" hidden></div>
       </div>
+      <button id="btn-host-cancel" type="button" class="btn" title="Cancel" aria-label="Cancel" hidden>Cancel</button>
       <button id="btn-save" class="btn btn-primary" title="Save directly into this HTML file (Ctrl+S)" aria-label="Save">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4h10l4 4v10a2 2 0 0 1 -2 2h-12a2 2 0 0 1 -2 -2v-12a2 2 0 0 1 2 -2"/><path d="M10 14a2 2 0 1 0 4 0a2 2 0 1 0 -4 0"/><path d="M14 4l0 4l-6 0l0 -4"/></svg><span class="btn-label">Save</span>
       </button>
+      <button id="btn-host-done" type="button" class="btn btn-primary" title="Done" aria-label="Done" hidden>Done</button>
     </div>
   </header>
 
@@ -3882,6 +3936,7 @@ let hostSource = '';
 let hostPending = null;
 let hostSaveTimer = 0;
 let hostLastDirty = null;
+let hostActions = { done: false, cancel: false, busy: false };
 const HISTORY_LIMIT = 100;
 let undoStack = [];
 let redoStack = [];
@@ -3901,7 +3956,9 @@ const leftBar = headerEl && headerEl.querySelector('.toolbar-left');
 const rightBar = headerEl && headerEl.querySelector('.toolbar-right');
 const chartTitleEl = document.getElementById('chart-title');
 const saveStatus = document.getElementById('save-status');
+const btnHostCancel = document.getElementById('btn-host-cancel');
 const btnSave = document.getElementById('btn-save');
+const btnHostDone = document.getElementById('btn-host-done');
 const btnMore = document.getElementById('btn-more');
 const moreMenu = document.getElementById('more-menu');
 const btnAutoTidy = document.getElementById('btn-auto-tidy');
@@ -7379,6 +7436,51 @@ if (!found) return null;
 const i = found.id.indexOf(':');
 return { kind: found.id.slice(0, i), itemId: found.id.slice(i + 1), label: String(found.text).replace(/\s+/g, ' ').trim() };
 }
+function syncHostActionsUi() {
+const showDone = !!hostMode && hostActions.done === true;
+const showCancel = showDone && hostActions.cancel === true;
+const busy = showDone && hostActions.busy === true;
+if (rightBar) rightBar.classList.toggle('has-host-done', showDone);
+btnSave.classList.toggle('btn-primary', !showDone);
+if (btnHostDone) {
+btnHostDone.hidden = !showDone;
+btnHostDone.disabled = busy;
+if (busy) btnHostDone.setAttribute('aria-busy', 'true');
+else btnHostDone.removeAttribute('aria-busy');
+}
+if (btnHostCancel) {
+btnHostCancel.hidden = !showCancel;
+btnHostCancel.disabled = busy;
+}
+syncHeaderCompact();
+}
+function applyHostActions(actions, reset) {
+if (!actions || typeof actions !== 'object' || Array.isArray(actions)) {
+if (reset) {
+hostActions = { done: false, cancel: false, busy: false };
+syncHostActionsUi();
+}
+return;
+}
+hostActions = {
+done: actions.done === true,
+cancel: actions.cancel === true,
+busy: actions.busy === true,
+};
+syncHostActionsUi();
+}
+if (btnHostDone) {
+btnHostDone.addEventListener('click', () => {
+if (!hostMode || hostActions.busy || !hostActions.done) return;
+hostPost({ type: 'diagram-host-action', action: 'done' });
+});
+}
+if (btnHostCancel) {
+btnHostCancel.addEventListener('click', () => {
+if (!hostMode || hostActions.busy || !hostActions.done || !hostActions.cancel) return;
+hostPost({ type: 'diagram-host-action', action: 'cancel' });
+});
+}
 if (window.parent !== window) {
 window.addEventListener('message', (event) => {
 const msg = event && event.data;
@@ -7393,6 +7495,7 @@ hostLastDirty = null;
 setStatusBadge(hasUnsavedChanges);
 applyHostLook(msg.look);
 if (msg.view === 'embed' || msg.view === 'full') setHostView(msg.view);
+applyHostActions(msg.actions, true);
 } else if (type === 'export-png' || type === 'set-theme') {
 if (!hostMode && !legacyMermaidHost()) return;
 if (type === 'export-png') {
@@ -7405,6 +7508,9 @@ applyTheme(msg.theme, false, false);
 return;
 } else if (type === 'diagram-set-view') {
 if (msg.view === 'embed' || msg.view === 'full') setHostView(msg.view);
+applyHostActions(msg.actions);
+} else if (type === 'diagram-set-actions') {
+applyHostActions(msg.actions);
 } else if (type === 'diagram-set-look') {
 applyHostLook(msg.look);
 } else if (type === 'diagram-fit') {
