@@ -571,8 +571,8 @@ print('SAME' if (body_parity and full_parity) else f'DIFF body={body_parity} ful
       await t.open(simplePage);
 
       const copyMermaid = async () => {
-        await t.ev(`window.__clip = []; document.getElementById('btn-export').click()`);
-        await t.clickOn('[data-copy="mermaid"]');
+        await t.ev(`window.__clip = []; document.getElementById('btn-more').click()`);
+        await t.clickOn('#more-menu [data-copy="mermaid"]');
         await sleep(150);
         return t.ev(`window.__clip[0] || ''`);
       };
