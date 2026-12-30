@@ -1581,6 +1581,7 @@
           loopSide: loopSides(chartData.nodes, chartData.edges, chartData.lanes),
           outlineInset: (node, r, side, along) => (SHAPE_OUTLINES[node.type] || isConnector(node) ? outlineInset(node.type, r, side, along) : 0),
           labelMaxW: LE.LABEL_MAX_W,
+          hasBadge: nodeHasSpec,
         });
       }
 

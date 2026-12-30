@@ -8,7 +8,7 @@ import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 
 // The shared curve-path and orthogonal router helpers, loaded ahead of engines in Node
-const routerSrc = ['../assets/shell/curve-path.js', '../assets/shell/ortho-router.js']
+const routerSrc = ['../assets/shell/curve-path.js', '../assets/shell/diamond-ends.js', '../assets/shell/ortho-router.js']
   .map((p) => readFileSync(fileURLToPath(new URL(p, import.meta.url)), 'utf8'))
   .join('\n');
 const factories = new Map();

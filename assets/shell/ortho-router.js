@@ -11,6 +11,7 @@
       //   loopSide      (edge) -> 'far' | 'near': the side a same-lane loop-back U-turns on (flowchart: loopSides())
       //   outlineInset  optional (node, box, side, along) -> px a shaped outline sits inside its box (0 for a plain box)
       //   labelMaxW     widest a wrapped edge label may be
+      //   hasBadge      optional (nodeId) -> true when a note badge sits on the step (no arrow may end under it)
       // Returns { edgeId: { path, points, midX, midY, fromRect, toRect } }; midX/midY is where the label pill goes.
       // Text widths come from TOKENS.font.metrics. Deterministic: the same input gives the same routes.
       // --- PLANAR ORTHOGONAL ROUTING & CHANNEL STAGGERING ENGINE ---
@@ -25,7 +26,7 @@
       // The parts a label may wrap between: words, and the two ends of a range ("$10,000–$250,000" may break after its dash)
       const labelWords = (text) => String(text || '').trim().split(/\s+|(?<=[–—])(?=\S)/);
       function routeEdgesOrthogonal(model) {
-        const { chartData, tb, boxes, laneDividers, loopSide, outlineInset, labelMaxW } = model;
+        const { chartData, tb, boxes, laneDividers, loopSide, outlineInset, labelMaxW, hasBadge } = model;
         const FONT_M = flowLabelMetrics();
         const rects = {};
         const nodeMap = {};
@@ -1682,7 +1683,7 @@
           });
         }
 
-        // 5d. Room before arrowheads (lengthenLastLegs, curve-path.js): a slid route must stay clear of the steps and of its own
+        // 5d. Decision arrows (diamond-ends.js), then room before arrowheads (lengthenLastLegs, curve-path.js): a slid route must stay clear of the steps and of its own
         // two, and may not cross, touch or crowd another arrow more than before. (slice: relate caches a box per array, and the passes
         // above moved points in place.)
         const clash = (pts, e, group) => validEdges.reduce((sum, o) => {
@@ -1692,11 +1693,28 @@
         }, 0);
         const fits = (e, pts, group) => polyClear(pts, [e.from, e.to]) && ownBodyClear(pts, e)
           && clash(pts, e, group) <= clash(edgePolylines[e.id], e, group);
-        // A free vertex is always taken first (COST.sharedBranch); this parts the branches that still share one
         const decisions = chartData.nodes.filter(n => n.type === 'decision').map(n => n.id);
-        fanDecisionBranches(decisions, outEdges, rects, edgePolylines, (e, pts) => fits(e, pts, outEdges[e.from]));
-        partParallelBranches(decisions, outEdges, edgePolylines,
-          (e, pts) => (polyClear(pts, [e.from, e.to]) && ownBodyClear(pts, e) ? clash(pts, e, []) : Infinity));
+        // Arrows of a decision (diamond-ends.js): from one point unless a label would lie on the shared stretch, branches
+        // into one column on one trunk, others moved to straighter ways
+        const labelLength = (e) => Math.min(labelMaxW, Math.max(40, (e.label || '').trim().length * FONT_M.edgeWrap + 18));
+        // the leg a label needs, along x and along y (tb: the flow axis, x here, is the screen's vertical)
+        const need = (e) => tb ? [34, labelLength(e)] : [labelLength(e), 34];
+        const clear = (e, pts) => polyClear(pts, [e.from, e.to]) && ownBodyClear(pts, e);
+        const drawn = (o) => edgePolylines[o.id];
+        // A note badge covers a diamond's slant at the screen's top right: no contact beside a point there
+        const badged = new Set(Object.keys(rects).filter(id => hasBadge && hasBadge(id)).map(id => rects[id]));
+        const underBadge = (r, p) => {
+          if (!badged.has(r)) return false;
+          const dx = tb ? p[1] - r.cy : p[0] - r.cx, dy = tb ? p[0] - r.cx : p[1] - r.cy;
+          return dx > 2 && dy < -2;
+        };
+        fanDecisionBranches(decisions, outEdges, rects, edgePolylines, (e, pts) => !underBadge(rects[e.from], pts[0]) && fits(e, pts, outEdges[e.from])
+          && validEdges.every(o => o === e || !edgePolylines[o.id] || contactsOk(nodeMap, rects, e, pts, o, edgePolylines[o.id])),
+          (e, pts, others) => others ? hasLabelRoom(pts, others, need(e)) || !labelOf(e) : labelFits(e, pts, validEdges, drawn, need));
+        const ends = { nodeMap, rects, edges: validEdges, outEdges, polylines: edgePolylines, ports: edgePorts, relate, laneDividers, facesAway, clear, need, underBadge };
+        ends.keep = shareDecisionTrunks(decisions, ends);
+        straightenDecisionEnds(ends);
+        partParallelBranches(decisions, outEdges, edgePolylines, (e, pts) => (clear(e, pts) ? clash(pts, e, []) : Infinity));
         lengthenLastLegs(validEdges, edgePolylines, fits);
 
         // 5e. Top-to-bottom: back to screen coordinates (flow x -> screen y). A port named in flow terms maps to the
@@ -2144,7 +2162,8 @@
               sharedPenalty = 2500;
               break;
             }
-            if (BoxOverlap(bx, by, lw, lh, st.x, st.y, st.w, st.h, 2)) sharedPenalty = 600;
+            // the split stays in sight: the label keeps clear of the corner where its own stretch begins
+            if (BoxOverlap(bx, by, lw, lh, st.x, st.y, st.w, st.h, 12)) sharedPenalty = 600;
           }
           penalty += sharedPenalty;
           if (penalty === 0) return { x: cand.x, y: cand.y, w: lw, h: lh, wrapped: lw < singleLineWidth };

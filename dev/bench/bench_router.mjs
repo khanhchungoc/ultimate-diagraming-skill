@@ -13,7 +13,7 @@ export const BASELINE_ROUTER = at('../tests/fixtures/router/ortho-router.baselin
 // Loads a router file in its own scope and returns its routeEdgesOrthogonal
 export function loadRouter(routerPath = at('../../assets/shell/ortho-router.js')) {
   const tokens = JSON.parse(readFileSync(at('../../assets/tokens/default.json'), 'utf8'));
-  const prefix = routerPath === BASELINE_ROUTER ? '' : `${readFileSync(at('../../assets/shell/curve-path.js'), 'utf8')}\n`;
+  const prefix = routerPath === BASELINE_ROUTER ? '' : ['curve-path.js', 'diamond-ends.js'].map(f => `${readFileSync(at(`../../assets/shell/${f}`), 'utf8')}\n`).join('');
   return new Function('TOKENS', `${prefix}${readFileSync(routerPath, 'utf8')}\nreturn routeEdgesOrthogonal;`)(tokens);
 }
 
