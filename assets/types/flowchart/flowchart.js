@@ -10,8 +10,8 @@
       // "direction": "TB" draws the diagram top-to-bottom: lanes become columns and steps run downwards. Node data
       // is always kept in flow terms (see engine.js LE_PROFILES): n.x runs along the flow from the start of the lane
       // track and n.y across the lane from its edge. In a left-to-right diagram those are the screen's x and y; in a
-      // top-to-bottom one, n.x is the screen y and n.y the screen x. Every node takes a 96px slot along the flow
-      // (a decision's height), and a 64px step is centred in it so steps and decisions line up on one axis.
+      // top-to-bottom one, n.x is the screen y and n.y the screen x. Every node takes a 104px slot along the flow
+      // (a decision's height), and a 96px step is centred in it so steps and decisions line up on one axis.
       const isTB = () => flowDir(chartData) === 'TB';
       // An on-page connector (engine.js CONN) is a CONN.SIZE circle at its own x/y, not a slot with an offset
       const nodeScreenH = (n) => (isConnector(n) ? CONN.SIZE : n.type === 'decision' ? DECISION_HEIGHT : NODE_HEIGHT);
@@ -455,6 +455,22 @@
         if (hoverLaneEl) hoverLaneEl.classList.remove('lane-hover');
         hoverLaneEl = el;
         if (el) el.classList.add('lane-hover');
+        syncLabelBackgrounds();
+      }
+      // A label masks its arrow with the colour of the lane under its centre (rest state only, flowchart.css). The value
+      // names a lane colour token, so a theme switch needs no new pass
+      function syncLabelBackgrounds() {
+        if (isBoxes() || !routeGeom) return;
+        const lanes = lanesRoot.children, along = isTB() ? 'left' : 'top';
+        edgeLabelsGroup.querySelectorAll('.edge-label.has-label').forEach(label => {
+          const at = parseFloat(label.style[along]);
+          const lane = lanes[routeGeom.laneDividers.filter(d => d < at).length];
+          if (!lane) return;
+          const name = lane.matches('.lane-hover, .lane-selected, :has(.flow-node.selected)') ? 'lane-hover-bg'
+            : lane.classList.contains('lane-alt') ? 'lane-alt-bg' : 'bg-panel';
+          const dropTarget = lane.querySelector('.lane-track.drag-hover-lane');
+          label.style.setProperty('--label-lane-bg', dropTarget ? 'linear-gradient(var(--primary-wash), var(--primary-wash)), var(--bg-panel)' : `var(--${name})`);
+        });
       }
       swimlanesContainer.addEventListener('pointermove', (e) => {
         const tb = isTB();
@@ -860,13 +876,16 @@
         if (to !== from) moveLane(from, to - from);
       });
 
-      // A start/end node with no label collapses to a circle, centred in its normal 144x64 slot
-      const DOT_SIZE = 40;
+      // A start/end node with no label collapses to a circle, centred in its normal step slot (DOT_SIZE: flow-align.js)
       function isDot(n) { return (n.type === 'start' || n.type === 'end') && !(n.label || '').trim(); }
-      function dotOffset(n) { return isDot(n) ? { x: (NODE_WIDTH - DOT_SIZE) / 2, y: (NODE_HEIGHT - DOT_SIZE) / 2 } : { x: 0, y: 0 }; }
+      // A labelled one is a slim pill, TERMINAL_HEIGHT tall (flowchart.css), centred in the same slot
+      function dotOffset(n) {
+        if (n.type !== 'start' && n.type !== 'end') return { x: 0, y: 0 };
+        return isDot(n) ? { x: (NODE_WIDTH - DOT_SIZE) / 2, y: (NODE_HEIGHT - DOT_SIZE) / 2 } : { x: 0, y: (NODE_HEIGHT - TERMINAL_HEIGHT) / 2 };
+      }
 
       // --- SHAPED NODES ---
-      // A shaped node keeps its slot's box (144x64; a decision 144x96), made transparent by flowchart.css, and draws
+      // A shaped node keeps its slot's box (144x96; a decision 144x104), made transparent by flowchart.css, and draws
       // its outline inside it as an SVG stretched to the box (preserveAspectRatio="none", non-scaling stroke). The
       // outline stays 1px inside the box so the 2px stroke ends on the box edge, like a task's border. `.shape-path`
       // is the filled outline, `.shape-line` an inner stroke (the subprocess's + marker, the cylinder's front rim).
@@ -882,16 +901,16 @@
           + `L${f(cx + kx)},${f(h - 1 - ky)}Q${cx},${h - 1} ${f(cx - kx)},${f(h - 1 - ky)}L${f(1 + kx)},${f(cy + ky)}Q1,${cy} ${f(1 + kx)},${f(cy - ky)}Z`;
       }
       const SHAPE_OUTLINES = {
-        decision:   { h: DECISION_HEIGHT, svg: `<path class="shape-path diamond-poly" d="${diamondPath(144, DECISION_HEIGHT)}"/>` },
-        subprocess: { h: 64, svg: '<rect class="shape-path" x="1" y="1" width="142" height="62" rx="8"/><rect class="shape-line sub-mark" x="7" y="7" width="12" height="12" rx="4"/><path class="shape-line sub-mark" d="M13 10V16M10 13H16"/>' },
-        document:   { h: 64, svg: '<path class="shape-path" d="M1 1H143V57C119 49 96 49 72 57C48 65 25 65 1 57Z"/>' },
-        io:         { h: 64, svg: '<polygon class="shape-path" points="13,1 143,1 131,63 1,63"/>' },
-        database:   { h: 64, svg: '<path class="shape-path" d="M1 9A71 8 0 0 1 143 9V55A71 8 0 0 1 1 55Z"/><path class="shape-line" d="M1 9A71 8 0 0 0 143 9"/>' },
-        delay:      { h: 64, svg: '<path class="shape-path" d="M1 1H111A32 31 0 0 1 111 63H1Z"/>' },
+        decision:   { h: DECISION_HEIGHT, svg: `<path class="shape-path diamond-poly" d="${diamondPath(NODE_WIDTH, DECISION_HEIGHT)}"/>` },
+        subprocess: { h: NODE_HEIGHT, svg: '<rect class="shape-path" x="1" y="1" width="142" height="94" rx="8"/><rect class="shape-line sub-mark" x="7" y="7" width="12" height="12" rx="4"/><path class="shape-line sub-mark" d="M13 10V16M10 13H16"/>' },
+        document:   { h: NODE_HEIGHT, svg: '<path class="shape-path" d="M1 1H143V89C119 81 96 81 72 89C48 97 25 97 1 89Z"/>' },
+        io:         { h: NODE_HEIGHT, svg: '<polygon class="shape-path" points="13,1 143,1 131,95 1,95"/>' },
+        database:   { h: NODE_HEIGHT, svg: '<path class="shape-path" d="M1 9A71 8 0 0 1 143 9V87A71 8 0 0 1 1 87Z"/><path class="shape-line" d="M1 9A71 8 0 0 0 143 9"/>' },
+        delay:      { h: NODE_HEIGHT, svg: '<path class="shape-path" d="M1 1H111A32 47 0 0 1 111 95H1Z"/>' },
       };
       function shapeOutlineSvg(type) {
         const s = SHAPE_OUTLINES[type];
-        return s ? `<svg class="shape-outline${type === 'decision' ? ' decision-diamond-svg' : ''}" viewBox="0 0 144 ${s.h}" preserveAspectRatio="none" aria-hidden="true">${s.svg}</svg>` : '';
+        return s ? `<svg class="shape-outline${type === 'decision' ? ' decision-diamond-svg' : ''}" viewBox="0 0 ${NODE_WIDTH} ${s.h}" preserveAspectRatio="none" aria-hidden="true">${s.svg}</svg>` : '';
       }
       // How far inside its box a shaped node's outline is, on screen side `side` of box `r` (screen coordinates),
       // at `along` (screen x for top/bottom, screen y for left/right). 0 where the outline runs on the box edge.
@@ -906,8 +925,8 @@
         if (!s) return 0;
         const horiz = side === 'top' || side === 'bottom';
         const c = Math.max(0, Math.min(1, horiz ? (along - r.x) / r.w : (along - r.y) / r.h));   // 0..1 along the side
-        const sx = r.w / 144, sy = r.h / s.h;                            // viewBox units -> px
-        const vx = c * 144;                                              // viewBox x (top/bottom sides)
+        const sx = r.w / NODE_WIDTH, sy = r.h / s.h;                            // viewBox units -> px
+        const vx = c * NODE_WIDTH;                                          // viewBox x (top/bottom sides)
         const arc = (t) => 1 - Math.sqrt(Math.max(0, 1 - t * t));        // depth of a unit ellipse at offset t from its axis
         switch (type) {
           case 'decision': { // four rounded vertices at the side midpoints: a parabola over the rounded part, then the slanted edge
@@ -921,13 +940,13 @@
             return horiz ? 8 * sy * arc(2 * c - 1) : 0;
           case 'delay':      // half-ellipse on the right: 32 units wide from x = 111, the full height
             if (side === 'right') return 32 * sx * arc(2 * c - 1);
-            if (horiz && vx > 111) return 31 * sy * arc((vx - 111) / 32);
+            if (horiz && vx > 111) return 47 * sy * arc((vx - 111) / 32);
             return 0;
-          case 'document': { // wave on the bottom: two cubic halves from y = 57, up to 51 on the right, down to 63 on the left
+          case 'document': { // wave on the bottom: two cubic halves from y = 89, up to 83 on the right, down to 95 on the left
             if (side !== 'bottom') return 0;
             const right = vx > 72, t = right ? (143 - vx) / 71 : (72 - vx) / 71;
-            const y = 57 + (right ? -1 : 1) * 24 * t * (1 - t);
-            return Math.max(0, 63 - y) * sy;
+            const y = 89 + (right ? -1 : 1) * 24 * t * (1 - t);
+            return Math.max(0, 95 - y) * sy;
           }
           default: return 0;
         }
@@ -1576,6 +1595,7 @@
           loopSide: loopSides(chartData.nodes, chartData.edges, chartData.lanes),
           outlineInset: (node, r, side, along) => (SHAPE_OUTLINES[node.type] || isConnector(node) ? outlineInset(node.type, r, side, along) : 0),
           labelMaxW: LE.LABEL_MAX_W,
+          hasBadge: nodeHasSpec,
         });
       }
 
@@ -1595,7 +1615,7 @@
           if (!labelFont) { const cs = getComputedStyle(labelText); labelFont = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`; }
           const ctx = (measureLabelCtx = measureLabelCtx || document.createElement('canvas').getContext('2d'));
           ctx.font = labelFont;
-          const words = String(edge.label).trim().split(/\s+/);
+          const words = labelWords(edge.label);
           const wordW = Math.max(...words.map(w => ctx.measureText(w).width));
           maxLabelW = Math.max(maxLabelW, Math.ceil(wordW + 16 + 3 + 4));   // padding + border + slack
         }
@@ -1746,6 +1766,7 @@
         });
         if (!draggingNode) lastEdgeBarId = selectedEdgeId;
         applyNodeHover(); // keep the hover highlight across a re-render (e.g. while dragging)
+        syncLabelBackgrounds();
       }
 
       // A drag frame: re-routes only the arrows the moved steps can change (dragAffectedEdges) against boxes taken from
@@ -1786,6 +1807,7 @@
             setLabelMaxW(els.label, els.text, edge, r);
           }
         });
+        syncLabelBackgrounds();
       }
       // The arrows a drag frame re-routes: those on a moved step, those whose drawn path crosses where a moved step was
       // or now is, and the other arrows of the steps at their far ends (the router spreads arrows that share a side)
@@ -2165,6 +2187,7 @@
         document.querySelectorAll('.lane-track').forEach(t => {
           t.classList.toggle('drag-hover-lane', !target && t.dataset.laneId === targetLane.id);
         });
+        syncLabelBackgrounds();
 
         // A node without arrows changes no route of its own; re-routing the others around it would make the
         // arrow under the pointer jump away, so wait for the drop.
@@ -2268,6 +2291,7 @@
         dragBoxes = null;
         hideSnapGuides();
         document.querySelectorAll('.lane-track').forEach(t => t.classList.remove('drag-hover-lane'));
+        syncLabelBackgrounds();
         const target = insertTarget;
         setInsertTarget(null);
         if (draggingNode) {
@@ -2545,6 +2569,7 @@
       // --- SELECTION & DELETION ---
       function markSelectedLane() {
         lanesRoot.querySelectorAll('.swimlane').forEach(l => l.classList.toggle('lane-selected', l.dataset.laneId === selectedLaneId));
+        syncLabelBackgrounds();
       }
 
       function selectLane(laneId) {
@@ -2618,6 +2643,7 @@
       function markSelectedNodes() {
         const many = selectedNodeIds.size > 1;
         document.querySelectorAll('.flow-node[data-node-id]').forEach(el => el.classList.toggle('selected', isNodeSelected(el.dataset.nodeId)));
+        syncLabelBackgrounds();
         swimlanesContainer.classList.toggle('multi-select', many);
         swimlanesContainer.classList.toggle('is-multi', many);   // components/port.css: no connect ports with several selected
         updateSubButtons();
@@ -3174,9 +3200,11 @@
           }
           pd.placement = p;
           document.querySelectorAll('.lane-track').forEach(t => t.classList.toggle('drag-hover-lane', !target && t.dataset.laneId === p.laneId));
+          syncLabelBackgrounds();
         } else {
           hideSnapGuides();
           document.querySelectorAll('.lane-track').forEach(t => t.classList.remove('drag-hover-lane'));
+          syncLabelBackgrounds();
         }
         setInsertTarget(target);
         pd.ghost.classList.toggle('inserting', !!target);
@@ -3219,6 +3247,7 @@
         hideSnapGuides();
         setInsertTarget(null);
         document.querySelectorAll('.lane-track').forEach(t => t.classList.remove('drag-hover-lane'));
+        syncLabelBackgrounds();
         window.removeEventListener('pointermove', onPaletteMove);
         window.removeEventListener('pointerup', onPaletteUp);
         window.removeEventListener('pointercancel', cancelPaletteDrag);
@@ -3486,21 +3515,12 @@
       }
 
       const specsMap = () => (chartData.specs && typeof chartData.specs === 'object' && !Array.isArray(chartData.specs) ? chartData.specs : null);
-      const specBodyOf = (entry) => (typeof entry === 'string' ? entry : (entry && typeof entry === 'object' && !Array.isArray(entry) ? String(entry.body || '') : ''));
-      const specNodesOf = (key, entry) => {
-        if (key === '_overview') return [];
-        if (typeof entry === 'string') return nodeById(key) ? [key] : [];
-        if (entry && typeof entry === 'object' && !Array.isArray(entry) && Array.isArray(entry.nodes)) {
-          return [...new Set(entry.nodes.filter(id => id && nodeById(id)).map(String))];
-        }
-        return [];
-      };
       const specRawOf = (key) => { const m = specsMap(); return m && key in m ? specBodyOf(m[key]) : ''; };
       const specTextOf = (key) => specRawOf(key).trim();
       const specEntriesForNode = (nodeId) => {
         const m = specsMap();
         if (!m || !nodeId) return [];
-        return Object.keys(m).filter(k => k !== '_overview' && specBodyOf(m[k]).trim() && specNodesOf(k, m[k]).includes(nodeId));
+        return Object.keys(m).filter(k => k !== '_overview' && specBodyOf(m[k]).trim() && specNodesOf(k, m[k], id => !!nodeById(id)).includes(nodeId));
       };
       const nodeHasSpec = (nodeId) => specEntriesForNode(nodeId).length > 0;
       const allocSpecKey = () => {
@@ -3605,7 +3625,7 @@
 
       function syncSpecBadgesForKey(key, extraNodes = []) {
         const m = specsMap();
-        const linked = m && key in m ? specNodesOf(key, m[key]) : [];
+        const linked = m && key in m ? specNodesOf(key, m[key], id => !!nodeById(id)) : [];
         const all = new Set([...linked, ...extraNodes]);
         if (key !== '_overview' && nodeById(key)) all.add(key);
         all.forEach(syncNodeSpecBadge);
@@ -3614,7 +3634,7 @@
       function setSpecDraft(key, md) {
         const text = String(md || '');
         const m = specsMap();
-        const prevNodes = m && key in m ? specNodesOf(key, m[key]) : [];
+        const prevNodes = m && key in m ? specNodesOf(key, m[key], id => !!nodeById(id)) : [];
         if (text.trim()) {
           if (!chartData.specs || typeof chartData.specs !== 'object' || Array.isArray(chartData.specs)) chartData.specs = {};
           const cur = chartData.specs[key];
@@ -3639,7 +3659,7 @@
         if (specDirtyKey) {
           const m = specsMap();
           const cur = m ? m[specDirtyKey] : null;
-          const prevNodes = cur != null ? specNodesOf(specDirtyKey, cur) : [];
+          const prevNodes = cur != null ? specNodesOf(specDirtyKey, cur, id => !!nodeById(id)) : [];
           const trimmed = specRawOf(specDirtyKey).trim();
           if (trimmed) {
             if (!chartData.specs) chartData.specs = {};
@@ -3679,7 +3699,7 @@
         if (!m || !(key in m)) return key;
         const body = specBodyOf(m[key]).trim();
         if (!body) return key;
-        const prevNodes = specNodesOf(key, m[key]);
+        const prevNodes = specNodesOf(key, m[key], id => !!nodeById(id));
         const cleanNodes = [...new Set((nextNodeIds || []).filter(id => id && nodeById(id)).map(String))];
         let nextKey = key;
         if (cleanNodes.length === 1) {
@@ -3712,7 +3732,7 @@
         closeSpecLinkPop();
         const m = specsMap();
         if (!m || !(key in m)) return;
-        const prevNodes = specNodesOf(key, m[key]);
+        const prevNodes = specNodesOf(key, m[key], id => !!nodeById(id));
         delete m[key];
         if (!Object.keys(m).length) delete chartData.specs;
         syncSpecBadgesForKey(key, prevNodes);
@@ -3747,7 +3767,7 @@
         const steps = orderedFlowNodes();
         const laneNames = new Map((chartData.lanes || []).map(l => [l.id, l.name || '']));
         const showLaneHint = chartData.swimlanes !== false && (chartData.lanes || []).length >= 2;
-        const linkedSet = new Set(specNodesOf(curKey, m[curKey]));
+        const linkedSet = new Set(specNodesOf(curKey, m[curKey], id => !!nodeById(id)));
         const fold = (v) => String(v || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
         const rows = steps.map(n => {
@@ -4080,7 +4100,7 @@
         Object.keys(m).forEach(k => {
           if (k === '_overview') return;
           if (!specBodyOf(m[k]).trim()) return;
-          const linked = specNodesOf(k, m[k]).sort((a, b) => (flowIndex.get(a) ?? 9999) - (flowIndex.get(b) ?? 9999));
+          const linked = specNodesOf(k, m[k], id => !!nodeById(id)).sort((a, b) => (flowIndex.get(a) ?? 9999) - (flowIndex.get(b) ?? 9999));
           entries.push({ key: k, linked, hasText: true });
         });
         entries.sort((a, b) => {
@@ -4855,6 +4875,9 @@
         slotColors(d, 'lanes');
         const lanes = d.lanes || [], nodes = d.nodes || [], kids = d.children || {};
         if (d.view === flowView({ lanes })) delete d.view;   // the view the lane count already implies needs no key (a saved page equals the generated one)
+        // The engine breaks ties by the order of the steps, so `layout` keeps the order they came in and fromDisk restores it
+        // (mirrors flowchart_to_disk in scripts/disk_format.py)
+        const cameIn = [d, ...Object.values(kids)].map(c => [[...(c.nodes || [])], NODE_LAYOUT]);
         // Flow order: x runs along the flow in both directions (the engine has ranked the steps already)
         flowSort(nodes, lanes.map(l => l.id));
         Object.values(kids).forEach(c => flowSort(c.nodes || [], c.laneOrder || []));
@@ -4862,7 +4885,7 @@
         migrateFlowchartSpecs(d, true);
         Object.values(d.children || {}).forEach(c => { if (c && typeof c === 'object') migrateFlowchartSpecs(c, true); });
         const layout = {};
-        [[lanes, LANE_LAYOUT], [nodes, NODE_LAYOUT], ...Object.values(d.children || {}).map(c => [c.nodes || [], NODE_LAYOUT])].forEach(([items, keys]) => items.forEach(o => {
+        [[lanes, LANE_LAYOUT], ...cameIn].forEach(([items, keys]) => items.forEach(o => {
           const pos = {};
           keys.forEach(k => { if (k in o) { pos[k] = o[k]; delete o[k]; } });
           if (Object.keys(pos).length) layout[o.id] = pos;
@@ -4888,6 +4911,8 @@
         const layout = d.layout || {};
         delete d.layout;
         [...(d.lanes || []), ...(d.nodes || []), ...Object.values(d.children || {}).flatMap(c => c.nodes || [])].forEach(o => Object.assign(o, layout[o.id] || {}));
+        const rank = new Map(Object.keys(layout).map((id, i) => [id, i]));   // the order the steps were laid out in (toDisk)
+        [d, ...Object.values(d.children || {})].forEach(c => (c.nodes || []).sort((a, b) => (rank.get(a.id) ?? rank.size) - (rank.get(b.id) ?? rank.size)));
         slotColors(d, 'lanes');
         migrateFlowchartSpecs(d, false);
         Object.values(d.children || {}).forEach(c => { if (c && typeof c === 'object') migrateFlowchartSpecs(c, false); });

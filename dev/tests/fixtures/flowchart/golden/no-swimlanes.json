@@ -9,7 +9,7 @@
       "name": "Process",
       "color": "1",
       "icon": "users",
-      "height": 360
+      "height": 414
     }
   ],
   "nodes": [
@@ -17,6 +17,8 @@
       "id": "n1",
       "type": "start",
       "label": "Receive Form",
+      "bx": 40,
+      "by": 78,
       "laneId": "lane-main",
       "x": 56,
       "y": 72
@@ -25,6 +27,8 @@
       "id": "n2",
       "type": "task",
       "label": "Check Form",
+      "bx": 244,
+      "by": 78,
       "laneId": "lane-main",
       "x": 256,
       "y": 72
@@ -33,32 +37,40 @@
       "id": "n3",
       "type": "decision",
       "label": "Complete?",
+      "bx": 432,
+      "by": 62,
       "laneId": "lane-main",
       "x": 456,
-      "y": 56
+      "y": 68
     },
     {
       "id": "n4",
       "type": "task",
       "label": "Request Missing Info",
+      "bx": 660,
+      "by": 40,
       "laneId": "lane-main",
       "x": 456,
-      "y": 192
+      "y": 238
     },
     {
       "id": "n5",
       "type": "task",
       "label": "File Form",
+      "bx": 700,
+      "by": 116,
       "laneId": "lane-main",
-      "x": 674.2,
+      "x": 662.8,
       "y": 72
     },
     {
       "id": "n6",
       "type": "end",
       "label": "Done",
+      "bx": 924,
+      "by": 116,
       "laneId": "lane-main",
-      "x": 874.2,
+      "x": 862.8,
       "y": 72
     }
   ],

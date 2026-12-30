@@ -41,7 +41,7 @@ from urllib.request import url2pathname
 sys.dont_write_bytecode = True  # leave no __pycache__ in the installed skill
 
 from contrast import check, expand, over, parse_color, ratio
-from tokens import _HREF, _TONES, TOKENS_VERSION, _is_shadow, merge_theme, resolve_colors
+from tokens import _HREF, _TONES, TOKENS_VERSION, _follow_base as follow_base, _is_shadow, merge_theme, resolve_colors
 
 MODES = ("light", "dark")
 ROOT = Path(__file__).resolve().parent.parent
@@ -1008,6 +1008,8 @@ class Completer:
                 return {k: v for k, v in out.items() if v != {}}
             return a
         out = diff(self.tk, self.default)
+        for mode, colors in out.get("color", {}).items():   # a flowchart colour that only follows its base needs no line
+            out["color"][mode] = {k: v for k, v in colors.items() if v != f"var(--{k[5:]})" or not k.startswith("flow-")}
         # a kept light value keeps its dark value too, so completing the file again sees both modes as given
         for k in out.get("color", {}).get("light", {}):
             if k in self.tk["color"]["dark"]:
@@ -1021,6 +1023,7 @@ def complete_theme(partial: Dict[str, Any], notes: List[str], browser: Optional[
     c = Completer(partial, notes)
     c.complete()
     c.measure(browser, measure)
+    follow_base(c.tk, c.sparse())   # flowchart colours follow the brand's derived base colours, as the page will
     c.fix_contrast()
     c.fix_edges()
     notes.extend(c.fixes)

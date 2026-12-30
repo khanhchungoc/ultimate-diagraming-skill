@@ -6,13 +6,13 @@
       "id": "lane-applicant",
       "name": "Applicant",
       "icon": "user",
-      "height": 192
+      "height": 226
     },
     {
       "id": "lane-reviewer",
       "name": "Credit Reviewer",
       "icon": "shield",
-      "height": 192
+      "height": 226
     }
   ],
   "nodes": [
@@ -38,7 +38,7 @@
       "type": "task",
       "label": "Check Identity",
       "x": 256,
-      "y": 40
+      "y": 52
     },
     {
       "id": "n4",
@@ -46,7 +46,7 @@
       "type": "task",
       "label": "Check Income",
       "x": 456,
-      "y": 40
+      "y": 52
     },
     {
       "id": "n5",
@@ -54,7 +54,7 @@
       "type": "task",
       "label": "Check Credit History",
       "x": 656,
-      "y": 40
+      "y": 52
     },
     {
       "id": "n6",
@@ -62,7 +62,7 @@
       "type": "decision",
       "label": "Risk Acceptable?",
       "x": 856,
-      "y": 24
+      "y": 48
     },
     {
       "id": "c1",
@@ -70,7 +70,7 @@
       "type": "connector",
       "label": "A",
       "x": 1014,
-      "y": 132
+      "y": 164
     },
     {
       "id": "c2",
@@ -78,22 +78,22 @@
       "type": "connector",
       "label": "A",
       "x": 312,
-      "y": 124
+      "y": 168
     },
     {
       "id": "n7",
       "laneId": "lane-reviewer",
       "type": "task",
       "label": "Approve Loan",
-      "x": 1074.2,
-      "y": 40
+      "x": 1062.8,
+      "y": 52
     },
     {
       "id": "n8",
       "laneId": "lane-applicant",
       "type": "end",
       "label": "Loan Granted",
-      "x": 1074.2,
+      "x": 1062.8,
       "y": 64
     }
   ],

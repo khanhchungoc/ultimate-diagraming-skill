@@ -11,15 +11,25 @@
       //   loopSide      (edge) -> 'far' | 'near': the side a same-lane loop-back U-turns on (flowchart: loopSides())
       //   outlineInset  optional (node, box, side, along) -> px a shaped outline sits inside its box (0 for a plain box)
       //   labelMaxW     widest a wrapped edge label may be
+      //   hasBadge      optional (nodeId) -> true when a note badge sits on the step (no arrow may end under it)
       // Returns { edgeId: { path, points, midX, midY, fromRect, toRect } }; midX/midY is where the label pill goes.
       // Text widths come from TOKENS.font.metrics. Deterministic: the same input gives the same routes.
       // --- PLANAR ORTHOGONAL ROUTING & CHANNEL STAGGERING ENGINE ---
       // Top-to-bottom diagrams are routed in flow terms too: node boxes are transposed (x <-> y) before the route
       // search, so every rule written for a left-to-right flow applies unchanged, and the finished polylines are
       // transposed back before hops and labels are placed on screen (step 6).
+      // Text widths for the flowchart's arrow labels: the shared averages are for 12px labels, the flowchart's are 14px 400 (13px 500 in the
+      // Boxes view). Nunito Sans 400 at 14px measures 6.5px a character on the measure_font.py sample, so 13/12 keeps its
+      // 1.09 headroom (edgeWrap 6.6 x 13/12 = 7.15)
+      const flowLabelMetrics = () => {
+        const m = TOKENS.font.metrics, k = 13 / 12;
+        return { ...m, detail: m.detail * k, edgeLabel: m.edgeLabel * k, edgeWrap: m.edgeWrap * k };
+      };
+      // The parts a label may wrap between: words, and the two ends of a range ("$10,000–$250,000" may break after its dash)
+      const labelWords = (text) => String(text || '').trim().split(/\s+|(?<=[–—])(?=\S)/);
       function routeEdgesOrthogonal(model) {
-        const { chartData, tb, boxes, laneDividers, loopSide, outlineInset, labelMaxW } = model;
-        const FONT_M = TOKENS.font.metrics;
+        const { chartData, tb, boxes, laneDividers, loopSide, outlineInset, labelMaxW, hasBadge } = model;
+        const FONT_M = flowLabelMetrics();
         const rects = {};
         const nodeMap = {};
 
@@ -732,7 +742,7 @@
           return { overlap, near, cross };
         };
         // Cost model: overlap >> near-parallel > crossing (~1.75 bends) > bend > length
-        const COST = { overlap: 20000, near: 2500, cross: 1750, bend: 1000, divider: 1500, nearNode: 600, portClash: 2500, sharedBranch: 1200, entryShare: 2600, backwardExit: 3500, upstreamDetour: 4500, sideOvershoot: 1800 };
+        const COST = { overlap: 20000, near: 2500, cross: 1750, bend: 1000, divider: 1500, nearNode: 600, portClash: 2500, sharedBranch: 1200, entryShare: 2600, backwardExit: 3500, oppositeExit: 8000, upstreamDetour: 4500, sideOvershoot: 1800, crampedHead: 25 };
         const routeDefects = (pts, ids) => {
           // Penalties independent of other arrows: hugging a lane divider, crowding a node
           let d = 0;
@@ -763,6 +773,10 @@
           return outEdges[edge.from].filter(o => o !== edge && edgePorts[o.id] && edgePorts[o.id].fromPort === fp
             && (o.label || '').trim().toLowerCase() !== (edge.label || '').trim().toLowerCase()).length;
         };
+        // An arrow may leave sideways and turn, but not from the side facing away from a target that lies fully
+        // beyond the opposite side. A cost, not a ban: a route with no other clear way out may still do it.
+        const facesAway = (f, t, fp) => fp === 'left' ? t.x >= f.x + f.w : fp === 'right' ? t.x + t.w <= f.x
+          : fp === 'top' ? t.y >= f.y + f.h : t.y + t.h <= f.y;
         const ownBodyClear = (pts, edge) => {
           for (const id of [edge.from, edge.to]) {
             const r = rects[id];
@@ -790,6 +804,7 @@
           const fixed = (pts.length - 2) * COST.bend + len;
           let defect = portClashes(edge, fp, tp) * COST.portClash + sharedBranchVertex(edge, fp) * COST.sharedBranch;
           const f = rects[edge.from], t = rects[edge.to];
+          if (facesAway(f, t, fp)) defect += COST.oppositeExit;
           if (t.cx >= f.cx - 30) {
             if (nodeMap[edge.from] && nodeMap[edge.from].type === 'decision' && fp === 'left') {
               defect += COST.backwardExit;
@@ -809,6 +824,7 @@
             const overY = Math.max(0, loY - minY) + Math.max(0, maxY - hiY);
             if (overY > 0) defect += COST.sideOvershoot + overY * 4;
           }
+          defect += Math.max(0, MIN_LAST_LEG - lastLeg(pts)) * COST.crampedHead;   // per px the arrowhead lacks (curve-path.js)
           if (fixed + defect >= limit) return Infinity;
           if (!polyClear(pts, ids)) return Infinity;
           // Only arrows filed near this route's segments can relate to it (any other adds exactly 0);
@@ -1669,6 +1685,40 @@
           });
         }
 
+        // 5d. Decision arrows (diamond-ends.js), then room before arrowheads (lengthenLastLegs, curve-path.js): a slid route must stay clear of the steps and of its own
+        // two, and may not cross, touch or crowd another arrow more than before. (slice: relate caches a box per array, and the passes
+        // above moved points in place.)
+        const clash = (pts, e, group) => validEdges.reduce((sum, o) => {
+          if (o === e || group.includes(o) || !edgePolylines[o.id]) return sum;
+          const r = relate(pts, edgePolylines[o.id].slice(), o.from === e.from, o.to === e.to, false);
+          return sum + (r.overlap > 0 ? 10 : 0) + r.near + r.cross;
+        }, 0);
+        const fits = (e, pts, group) => polyClear(pts, [e.from, e.to]) && ownBodyClear(pts, e)
+          && clash(pts, e, group) <= clash(edgePolylines[e.id], e, group);
+        const decisions = chartData.nodes.filter(n => n.type === 'decision').map(n => n.id);
+        // Arrows of a decision (diamond-ends.js): from one point unless a label would lie on the shared stretch, branches
+        // into one column on one trunk, others moved to straighter ways
+        const labelLength = (e) => Math.min(labelMaxW, Math.max(40, (e.label || '').trim().length * FONT_M.edgeWrap + 18));
+        // the leg a label needs, along x and along y (tb: the flow axis, x here, is the screen's vertical)
+        const need = (e) => tb ? [34, labelLength(e)] : [labelLength(e), 34];
+        const clear = (e, pts) => polyClear(pts, [e.from, e.to]) && ownBodyClear(pts, e);
+        const drawn = (o) => edgePolylines[o.id];
+        // A note badge covers a diamond's slant at the screen's top right: no contact beside a point there
+        const badged = new Set(Object.keys(rects).filter(id => hasBadge && hasBadge(id)).map(id => rects[id]));
+        const underBadge = (r, p) => {
+          if (!badged.has(r)) return false;
+          const dx = tb ? p[1] - r.cy : p[0] - r.cx, dy = tb ? p[0] - r.cx : p[1] - r.cy;
+          return dx > 2 && dy < -2;
+        };
+        fanDecisionBranches(decisions, outEdges, rects, edgePolylines, (e, pts) => !underBadge(rects[e.from], pts[0]) && fits(e, pts, outEdges[e.from])
+          && validEdges.every(o => o === e || !edgePolylines[o.id] || contactsOk(nodeMap, rects, e, pts, o, edgePolylines[o.id])),
+          (e, pts, others) => others ? hasLabelRoom(pts, others, need(e)) || !labelOf(e) : labelFits(e, pts, validEdges, drawn, need));
+        const ends = { nodeMap, rects, edges: validEdges, outEdges, polylines: edgePolylines, ports: edgePorts, relate, laneDividers, facesAway, clear, need, underBadge };
+        ends.keep = shareDecisionTrunks(decisions, ends);
+        straightenDecisionEnds(ends);
+        partParallelBranches(decisions, outEdges, edgePolylines, (e, pts) => (clear(e, pts) ? clash(pts, e, []) : Infinity));
+        lengthenLastLegs(validEdges, edgePolylines, fits);
+
         // 5e. Top-to-bottom: back to screen coordinates (flow x -> screen y). A port named in flow terms maps to the
         // screen side it faces: along the flow ('right') is down, against it ('left') up, across the lanes sideways.
         if (tb) {
@@ -1803,6 +1853,21 @@
             && outEdges[e.from].some(o => o !== e && (o.label || '').trim() && edgePorts[o.id] && edgePorts[o.id].fromPort === p.fromPort)
           );
           const labelPos = pickClearLabelPosition(points, p.fromPort, e.label, nodesNear, placedLabels, otherSegsNear, labelMaxW, isSharedDecisionFan);
+          if (e.label && e.label.trim() && nodeMap[e.from].type === 'decision') {
+            // A label on a vertical leg may cover a neighbouring vertical line: slide it sideways just enough to show that
+            // line again, while its own line still runs through the label
+            const half = (labelPos.wrapped ? labelPos.w : e.label.trim().length * FONT_M.edgeWrap / 1.09 + 8) / 2, room = half - 8;
+            const own = points.some((q, j) => j && Math.abs(q[0] - points[j - 1][0]) < 1 && Math.abs(q[0] - labelPos.x) < 1
+              && (q[1] - labelPos.y) * (points[j - 1][1] - labelPos.y) < 0);
+            if (own) {
+              const covered = otherSegsNear(labelPos.x - half - 4, labelPos.y - 10, labelPos.x + half + 4, labelPos.y + 10)
+                .filter(([, a, b]) => Math.abs(a[0] - b[0]) < 1 && Math.abs(a[0] - labelPos.x) < half + 4 && Math.abs(a[0] - labelPos.x) > 6
+                  && Math.max(a[1], b[1]) > labelPos.y - 10 && Math.min(a[1], b[1]) < labelPos.y + 10).map(([, a]) => a[0] - labelPos.x);
+              const right = covered.filter(d => d > 0), left = covered.filter(d => d < 0);
+              if (right.length && !left.length) labelPos.x -= Math.min(room, half + 4 - Math.min(...right));
+              else if (left.length && !right.length) labelPos.x += Math.min(room, half + 4 + Math.max(...left));
+            }
+          }
           if (e.label && e.label.trim()) {
             // Reserve the box the label is drawn in: one line is estimated generously; a wrapped label is as wide
             // as its wrap width and as tall as its lines (a 28px box let the next label sit on its second line)
@@ -1830,7 +1895,7 @@
       // otherSegsNear(x1, y1, x2, y2): other arrows' segments [_, start, end] that may touch it, in arrow then segment order.
       // Both may return extra items (every test below is exact); they keep the search off a scan of the whole diagram.
       function pickClearLabelPosition(points, fromPort, labelText, nodesNear, placedLabels, otherSegsNear, labelMaxW, isSharedDecisionFan = false) {
-        const FONT_M = TOKENS.font.metrics;
+        const FONT_M = flowLabelMetrics();
         const textLen = labelText ? labelText.trim().length : 0;
         const singleLineWidth = Math.max(40, textLen * FONT_M.edgeWrap + 18);
         let lw = singleLineWidth;
@@ -1851,11 +1916,11 @@
         const wrapAt = Math.min(horizClearance || Infinity, labelMaxW);
         if (singleLineWidth > wrapAt) {
           // Never narrower than the longest word, so words are not split mid-word
-          const longestWord = Math.max(0, ...String(labelText || '').trim().split(/\s+/).map(w => w.length));
+          const longestWord = Math.max(0, ...labelWords(labelText).map(w => w.length));
           const minWordW = Math.max(40, longestWord * FONT_M.label + 20);
           lw = Math.max(minWordW, Math.min(singleLineWidth, wrapAt));
           const lines = Math.ceil(singleLineWidth / lw);
-          lh = Math.max(24, lines * 15 + 8);
+          lh = Math.max(24, lines * 18 + 8);
         }
 
         const candidates = [];
@@ -2051,6 +2116,9 @@
           }
         }
 
+        // No room anywhere on a short straight arrow: its middle, so the label covers neither step nor the arrowhead
+        if (points.length === 2 && Math.abs(points[0][1] - points[1][1]) < 1 && Math.abs(points[1][0] - points[0][0]) < lw) candidates.length = 1;
+
         // The first spot that touches nothing wins. When every spot touches something, take the least bad one
         // (a node or another label is far worse than sitting on another arrow) instead of the first.
         let fallback = null;
@@ -2096,7 +2164,8 @@
               sharedPenalty = 2500;
               break;
             }
-            if (BoxOverlap(bx, by, lw, lh, st.x, st.y, st.w, st.h, 2)) sharedPenalty = 600;
+            // the split stays in sight: the label keeps clear of the corner where its own stretch begins
+            if (BoxOverlap(bx, by, lw, lh, st.x, st.y, st.w, st.h, 12)) sharedPenalty = 600;
           }
           penalty += sharedPenalty;
           if (penalty === 0) return { x: cand.x, y: cand.y, w: lw, h: lh, wrapped: lw < singleLineWidth };

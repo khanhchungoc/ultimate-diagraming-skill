@@ -6,19 +6,19 @@
       "id": "lane-customer",
       "name": "Customer",
       "icon": "user",
-      "height": 192
+      "height": 226
     },
     {
       "id": "lane-support",
       "name": "Support",
       "icon": "headset",
-      "height": 192
+      "height": 226
     },
     {
       "id": "lane-eng",
       "name": "Engineering",
       "icon": "cog",
-      "height": 192
+      "height": 226
     }
   ],
   "nodes": [
@@ -44,7 +44,7 @@
       "type": "decision",
       "label": "Known Issue?",
       "x": 256,
-      "y": 48
+      "y": 60
     },
     {
       "id": "c1",
@@ -52,7 +52,7 @@
       "type": "connector",
       "label": "A",
       "x": 486,
-      "y": 80
+      "y": 96
     },
     {
       "id": "n4",
@@ -68,7 +68,7 @@
       "type": "decision",
       "label": "Reproducible?",
       "x": 456,
-      "y": 48
+      "y": 60
     },
     {
       "id": "c2",
@@ -76,14 +76,14 @@
       "type": "connector",
       "label": "A",
       "x": 614,
-      "y": 4
+      "y": 16
     },
     {
       "id": "n6",
       "laneId": "lane-eng",
       "type": "task",
       "label": "Fix Bug",
-      "x": 674.2,
+      "x": 662.8,
       "y": 64
     },
     {
@@ -91,7 +91,7 @@
       "laneId": "lane-eng",
       "type": "task",
       "label": "Deploy Fix",
-      "x": 874.2,
+      "x": 862.8,
       "y": 64
     },
     {
@@ -99,7 +99,7 @@
       "laneId": "lane-customer",
       "type": "task",
       "label": "Confirm Fix",
-      "x": 874.2,
+      "x": 862.8,
       "y": 64
     },
     {
@@ -107,15 +107,15 @@
       "laneId": "lane-support",
       "type": "connector",
       "label": "A",
-      "x": 1074,
-      "y": 148
+      "x": 973,
+      "y": 96
     },
     {
       "id": "n9",
       "laneId": "lane-support",
       "type": "task",
       "label": "Close Ticket",
-      "x": 1018.2,
+      "x": 1036.8,
       "y": 64
     },
     {
@@ -123,7 +123,7 @@
       "laneId": "lane-support",
       "type": "end",
       "label": "Ticket Closed",
-      "x": 1218.2,
+      "x": 1236.8,
       "y": 64
     }
   ],

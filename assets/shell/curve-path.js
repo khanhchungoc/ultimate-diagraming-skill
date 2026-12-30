@@ -96,3 +96,41 @@
         }
         return d;
       }
+
+      // The last straight leg before an arrowhead: long enough for the corner's curve (8px), a clear stretch and the head (10px)
+      const MIN_LAST_LEG = 30, MIN_FIRST_LEG = 12;
+      const lastLeg = (pts) => {
+        const a = pts[pts.length - 2], b = pts[pts.length - 1];
+        return Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]);
+      };
+      // Gives cramped arrowheads room: slides the channel before a short last leg away from the target. Arrows that share the
+      // channel into one contact point move together. `ok(edge, pts)` rejects a move that hits a step or another arrow; then
+      // a smaller move is tried. An arrow with a single bend has no channel to slide and stays as it is.
+      function lengthenLastLegs(edges, polylines, ok) {
+        const done = new Set();
+        edges.forEach(e => {
+          const pts = polylines[e.id];
+          if (done.has(e.id) || !pts || pts.length < 4 || lastLeg(pts) >= MIN_LAST_LEG) return;
+          const end = pts[pts.length - 1], turn = pts[pts.length - 2];
+          const ax = Math.abs(end[1] - turn[1]) < 1 ? 0 : 1, dir = Math.sign(turn[ax] - end[ax]);
+          if (!dir) return;
+          const group = edges.filter(o => {
+            const q = polylines[o.id];
+            return q && o.to === e.to && q.length >= 4 && Math.abs(q[q.length - 1][0] - end[0]) < 1
+              && Math.abs(q[q.length - 1][1] - end[1]) < 1 && Math.abs(q[q.length - 2][ax] - turn[ax]) < 1;
+          });
+          group.forEach(o => done.add(o.id));
+          for (let d = Math.ceil(MIN_LAST_LEG - lastLeg(pts)); d >= 2; d -= 2) {
+            const moved = group.map(o => {
+              const q = polylines[o.id].map(p => [...p]), n = q.length, before = q[n - 3][ax] - q[n - 4][ax];
+              q[n - 2][ax] += d * dir;
+              q[n - 3][ax] += d * dir;
+              const after = q[n - 3][ax] - q[n - 4][ax];
+              return Math.sign(after) === Math.sign(before) && Math.abs(after) >= MIN_FIRST_LEG ? q : null;
+            });
+            if (!moved.every((q, i) => q && ok(group[i], q, group))) continue;
+            group.forEach((o, i) => { polylines[o.id] = moved[i]; });
+            break;
+          }
+        });
+      }

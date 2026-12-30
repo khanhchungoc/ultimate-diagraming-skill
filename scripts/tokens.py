@@ -279,6 +279,15 @@ def _expand_primitives(tokens: Dict[str, Any]) -> None:
                 tokens["color"][mode][k] = prim[m[1]]
 
 
+def _follow_base(tokens: Dict[str, Any], theme: Dict[str, Any]) -> None:
+    """A flowchart canvas colour (flow-<name>) follows <name> when the theme sets <name> and not flow-<name>."""
+    for mode in ("light", "dark"):
+        given = theme.get("color", {}).get(mode, {})
+        for k in tokens["color"][mode]:
+            if k.startswith("flow-") and k not in given and k[5:] in given:
+                tokens["color"][mode][k] = f"var(--{k[5:]})"
+
+
 def merge_theme(theme: Optional[Dict[str, Any]], source: str = "theme") -> Dict[str, Any]:
     """default.json with a parsed theme deep-merged over it (lists, such as palette, are replaced whole), validated."""
     tokens = json.loads(DEFAULT_PATH.read_text(encoding="utf-8"))
@@ -286,6 +295,7 @@ def merge_theme(theme: Optional[Dict[str, Any]], source: str = "theme") -> Dict[
         if not isinstance(theme, dict) or theme.get("tokensVersion") != TOKENS_VERSION:
             raise ValueError(f"tokens: unsupported tokensVersion {theme.get('tokensVersion') if isinstance(theme, dict) else theme!r} in {source}")
         _merge(tokens, theme)
+        _follow_base(tokens, theme)
     _expand_primitives(tokens)
     _validate(tokens)
     return tokens
@@ -435,6 +445,9 @@ if __name__ == "__main__":
     assert m["name"] == "x" and m["color"]["light"]["primary"] == "#ff0000"
     assert m["color"]["light"]["bg-page"] == "#f8fafc", "merge keeps untouched keys"
     assert resolve_colors(m, "light")["primary-hover"] == "#ff0000", "var() resolves"
+    m = load_tokens(theme({"color": {"light": {"connector": "#123456"}}}))
+    assert resolve_colors(m, "light")["flow-connector"] == "#123456", "flowchart arrows follow a theme's connector"
+    assert resolve_colors(m, "dark")["flow-connector"] == d["flow-connector"], "dark keeps its own"
     assert load_tokens(theme({"radius": {"md": "3px 8px 8px 3px"}}))["radius"]["md"] == "3px 8px 8px 3px", "shorthand radius"
     assert load_tokens(theme({"motion": {"dur-x": "120ms", "curve-x": "cubic-bezier(0.2, 0, 0, 1)", "spring-x": "linear(0, 0.5 50%, 1)"}}))["motion"]["dur-x"] == "120ms"
     for bad in ({"motion": {"x": "100ms; } a{b}"}}, {"motion": {"x": "cubic-bezier(1, 2)"}}, {"motion": {"x": "linear()"}},

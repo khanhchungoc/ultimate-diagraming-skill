@@ -22,7 +22,6 @@ from tokens import load_tokens, tokens_data
 
 SCRIPTS_DIR = Path(__file__).resolve().parent
 ASSETS_DIR = SCRIPTS_DIR.parent / "assets"
-ROUTER_PATH = ASSETS_DIR / "shell" / "ortho-router.js"   # the shared orthogonal router, loaded ahead of every engine
 DEFAULT_TIMEOUT = 120
 _active_session: contextvars.ContextVar[Optional["_NodeSession"]] = contextvars.ContextVar(
     "_active_layout_session", default=None
@@ -35,6 +34,12 @@ class EngineUnavailable(RuntimeError):
 
 def _engine_path(kind: str) -> Path:
     return ASSETS_DIR / "types" / kind / "engine.js"
+
+
+def _helper_paths(kind: str) -> list:
+    """The shared scripts a type's page loads ahead of its engine (meta.json "shellHelpers")."""
+    meta = json.loads((ASSETS_DIR / "types" / kind / "meta.json").read_text(encoding="utf-8"))
+    return [ASSETS_DIR / "shell" / name for name in meta.get("shellHelpers", ())]
 
 
 def _utf8_env() -> Dict[str, str]:
@@ -94,7 +99,8 @@ class _NodeSession:
             proc.kill()
             proc.wait()
 
-    def run(self, kind: str, data: Dict[str, Any], timeout: int, tokens: Dict[str, Any], keep: bool) -> Optional[Dict[str, Any]]:
+    def run(self, kind: str, data: Dict[str, Any], timeout: int, tokens: Dict[str, Any], keep: bool,
+            stage: str = "") -> Optional[Dict[str, Any]]:
         """Send one layout request; drop the worker and return None on failure or timeout."""
         tdata = tokens_data(tokens)
         tjson = json.dumps(tdata, separators=(",", ":"), sort_keys=True)
@@ -102,6 +108,7 @@ class _NodeSession:
             "engine": str(_engine_path(kind)),
             "diagram": data,
             "keep": keep,
+            "stage": stage,
         }
         try:
             if self._proc is None or self._proc.poll() is not None:
@@ -144,12 +151,13 @@ def layout_session() -> Iterator[None]:
         session.close()
 
 
-def _via_node(kind: str, data: Dict[str, Any], timeout: int, tokens: Dict[str, Any], keep: bool = False) -> Optional[Dict[str, Any]]:
+def _via_node(kind: str, data: Dict[str, Any], timeout: int, tokens: Dict[str, Any], keep: bool = False,
+              stage: str = "") -> Optional[Dict[str, Any]]:
     node = shutil.which("node")
     if not node:
         return None
     proc = subprocess.run(
-        [node, str(SCRIPTS_DIR / "run_engine.mjs"), str(_engine_path(kind))] + (["--keep"] if keep else []),
+        [node, str(SCRIPTS_DIR / "run_engine.mjs"), str(_engine_path(kind))] + (["--keep"] if keep else []) + ([f"--{stage}"] if stage else []),
         input=json.dumps({"tokens": tokens_data(tokens), "diagram": data}), capture_output=True, text=True,
         encoding="utf-8", errors="replace", env=_utf8_env(), timeout=timeout,
     )
@@ -158,7 +166,8 @@ def _via_node(kind: str, data: Dict[str, Any], timeout: int, tokens: Dict[str, A
     return json.loads(proc.stdout)
 
 
-def _via_browser(data: Dict[str, Any], timeout: int, browser: Optional[str], tokens: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+def _via_browser(data: Dict[str, Any], timeout: int, browser: Optional[str], tokens: Dict[str, Any],
+                 stage: str = "") -> Optional[Dict[str, Any]]:
     # Use a DevTools session rather than one-shot --dump-dom, which hangs in some sandboxes.
     from measure_font import chrome_session
     from render_screenshot import find_browser, page_value
@@ -169,11 +178,13 @@ def _via_browser(data: Dict[str, Any], timeout: int, browser: Optional[str], tok
         return None
     kind = data.get("diagramType") or "flowchart"
     route = _engine_path(kind).with_name("route.js")   # a type's own gutter routing loads before its engine
-    engine_src = "\n".join(f.read_text(encoding="utf-8") for f in (ROUTER_PATH, route, _engine_path(kind)) if f.is_file())
+    engine_src = "\n".join(f.read_text(encoding="utf-8") for f in (*_helper_paths(kind), route, _engine_path(kind)) if f.is_file())
     payload = json.dumps({"tokens": tokens_data(tokens), "diagram": data})
+    call_js = ("finishDiagram(__req.diagram)" if stage == "finish"
+               else f"layoutDiagram(__req.diagram, {{draft: {json.dumps(stage == 'draft')}}})")
     js = (
         f"(() => {{\nconst __req = {payload};\nconst TOKENS = __req.tokens;\n"
-        f"{engine_src}\nlayoutDiagram(__req.diagram);\nreturn JSON.stringify(__req.diagram);\n}})()"
+        f"{engine_src}\n{call_js};\nreturn JSON.stringify(__req.diagram);\n}})()"
     )
     try:
         with chrome_session(str(chrome), timeout, ()) as call:
@@ -184,20 +195,21 @@ def _via_browser(data: Dict[str, Any], timeout: int, browser: Optional[str], tok
 
 
 def run_layout(kind: str, data: Dict[str, Any], timeout: int = DEFAULT_TIMEOUT, browser: Optional[str] = None,
-               tokens: Optional[Dict[str, Any]] = None, keep: bool = False) -> Dict[str, Any]:
+               tokens: Optional[Dict[str, Any]] = None, keep: bool = False, stage: str = "") -> Dict[str, Any]:
     """Return `data` with positions computed by the type's JS engine (Node first, then headless Chrome).
     `tokens` is the merged token set (the theme); the default set when omitted.
-    `keep`: keep the positions `data` already has (Node only; the engine only redraws lines and labels)."""
+    `keep`: keep the positions `data` already has (Node only; the engine only redraws lines and labels).
+    `stage` (flowchart): "draft" lays out a trial without the final pass, "finish" runs only that pass on a laid-out chart."""
     tokens = tokens or load_tokens()
     session = _active_session.get()
-    laid = session.run(kind, data, timeout, tokens, keep) if session is not None else None
+    laid = session.run(kind, data, timeout, tokens, keep, stage) if session is not None else None
     if laid is None:
-        laid = _via_node(kind, data, timeout, tokens, keep)
+        laid = _via_node(kind, data, timeout, tokens, keep, stage)
     if laid is None and keep:
         raise EngineUnavailable("--keep-layout needs Node.js: the browser fallback would lay everything out again.")
     if laid is None:
         # The page prints scaffold progress; the browser path only needs the positions it publishes.
-        laid = _via_browser(json.loads(json.dumps(data)), timeout, browser, tokens)
+        laid = _via_browser(json.loads(json.dumps(data)), timeout, browser, tokens, stage)
     if laid is None:
         raise EngineUnavailable(
             "Layout needs Node.js (https://nodejs.org) or Chrome/Chromium to run the layout engine. "

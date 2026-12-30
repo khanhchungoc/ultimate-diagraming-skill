@@ -306,6 +306,9 @@ def flowchart_to_disk(data: Dict[str, Any]) -> Dict[str, Any]:
     _slot_colors(d, "lanes")
     lanes, nodes = d.get("lanes") or [], d.get("nodes") or []
     kids = d.get("children") or {}
+    # The engine breaks ties by the order of the steps, so `layout` keeps the order they came in and from_disk restores it:
+    # Tidy on a saved page then gives the layout the page was saved with
+    came_in = [(list(c.get("nodes") or []), NODE_LAYOUT) for c in (d, *kids.values())]
     # Flow order: x runs along the flow in both directions (the engine has ranked the steps already)
     for items, order in [(nodes, [lane.get("id") for lane in lanes])] + [(c.get("nodes") or [], c.get("laneOrder") or []) for c in kids.values()]:
         lane_index = {i: k for k, i in enumerate(order)}
@@ -317,7 +320,7 @@ def flowchart_to_disk(data: Dict[str, Any]) -> Dict[str, Any]:
         if isinstance(c, dict):
             _migrate_flowchart_specs(c, on_write=True)
     layout: Dict[str, Any] = {}
-    for items, keys in [(lanes, LANE_LAYOUT), (nodes, NODE_LAYOUT)] + [(c.get("nodes") or [], NODE_LAYOUT) for c in kids.values()]:
+    for items, keys in [(lanes, LANE_LAYOUT)] + came_in:
         for o in items:
             pos = {k: o.pop(k) for k in keys if k in o}
             if pos:
@@ -335,6 +338,10 @@ def flowchart_from_disk(data: Dict[str, Any]) -> Dict[str, Any]:
     kid_nodes = [n for c in (d.get("children") or {}).values() for n in c.get("nodes") or []]
     for o in (d.get("lanes") or []) + (d.get("nodes") or []) + kid_nodes:
         o.update(layout.get(o.get("id")) or {})
+    rank = {k: i for i, k in enumerate(layout)}
+    for c in (d, *(d.get("children") or {}).values()):  # the order the steps were laid out in (flowchart_to_disk)
+        if c.get("nodes"):
+            c["nodes"].sort(key=lambda n: rank.get(n.get("id"), len(rank)))
     _slot_colors(d, "lanes")
     _migrate_flowchart_specs(d, on_write=False)
     for c in (d.get("children") or {}).values():

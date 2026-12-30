@@ -6,13 +6,13 @@
       "id": "lane-employee",
       "name": "Employee",
       "icon": "user",
-      "height": 192
+      "height": 226
     },
     {
       "id": "lane-finance",
       "name": "Finance",
       "icon": "banknote",
-      "height": 192
+      "height": 226
     }
   ],
   "nodes": [
@@ -46,7 +46,7 @@
       "type": "decision",
       "label": "Within Policy?",
       "x": 456,
-      "y": 48
+      "y": 60
     },
     {
       "id": "n5",
@@ -61,7 +61,7 @@
       "laneId": "lane-finance",
       "type": "database",
       "label": "Record Expense",
-      "x": 674.2,
+      "x": 662.8,
       "y": 64
     },
     {
@@ -69,7 +69,7 @@
       "laneId": "lane-finance",
       "type": "delay",
       "label": "Wait for Payment Run",
-      "x": 874.2,
+      "x": 862.8,
       "y": 64
     },
     {
@@ -77,7 +77,7 @@
       "laneId": "lane-finance",
       "type": "document",
       "label": "Issue Remittance Advice",
-      "x": 1074.2,
+      "x": 1062.8,
       "y": 64
     },
     {
@@ -85,7 +85,7 @@
       "laneId": "lane-employee",
       "type": "end",
       "label": "Expense Paid",
-      "x": 1074.2,
+      "x": 1062.8,
       "y": 72
     }
   ],

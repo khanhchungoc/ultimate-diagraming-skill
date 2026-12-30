@@ -433,9 +433,9 @@
 }
 
 .spec-md-callout-warning {
-  background: var(--decision-fill);
-  border-color: var(--decision-stroke);
-  color: var(--decision-text);
+  background: var(--node-bg);
+  border-color: var(--node-border);
+  color: var(--text-main);
 }
 
 .spec-md-callout-caution {

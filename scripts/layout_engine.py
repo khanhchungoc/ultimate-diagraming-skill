@@ -52,7 +52,7 @@ from version_check import REPO as GITHUB_REPO, start_async_check as start_versio
 REPO_URL = f"https://github.com/{GITHUB_REPO}"
 
 
-DEFAULT_COL_WIDTH = 220
+DEFAULT_COL_WIDTH = 200
 START_X = 56
 
 # Complexity budget (a diagram beyond these is too dense to read at Fit zoom on a 1920px screen)
@@ -61,10 +61,10 @@ SCHEMA_VERSION = 1
 ERD_SCHEMA_VERSION = 3  # ERD layout v3 (disk_format.ERD_SCHEMA_VERSION)
 
 # Zero budget limits: diagrams can be as large as the user requires.
-DEFAULT_NODE_WIDTH = 164
-DEFAULT_NODE_HEIGHT = 74
+DEFAULT_NODE_WIDTH = 144
+DEFAULT_NODE_HEIGHT = 96
 DECISION_NODE_HEIGHT = 104
-LANE_MIN_HEIGHT = 204
+LANE_MIN_HEIGHT = 226
 LANE_BOTTOM_PADDING = 36
 
 # Direction choice for a flowchart whose JSON leaves "direction" out (choose_flowchart_direction). The screen the page
@@ -98,8 +98,8 @@ class FlowchartAudit:
         # Node x/y are in flow terms (x along the flow, y across the lane) in both directions; a top-to-bottom
         # diagram ("direction": "TB") has its own sizes in those terms (engine.js LE_PROFILES.TB)
         if data.get("direction") == "TB":
-            self.node_w, self.base_h, self.dec_h = 104, 164, 164
-            self.lane_min, self.bottom_pad, self.col_w = 260, 32, 148
+            self.node_w, self.base_h, self.dec_h = 104, 144, 144
+            self.lane_min, self.bottom_pad, self.col_w = 240, 32, 176
         else:
             self.node_w, self.base_h, self.dec_h = DEFAULT_NODE_WIDTH, DEFAULT_NODE_HEIGHT, DECISION_NODE_HEIGHT
             self.lane_min, self.bottom_pad, self.col_w = LANE_MIN_HEIGHT, LANE_BOTTOM_PADDING, DEFAULT_COL_WIDTH
@@ -1754,14 +1754,14 @@ def _choose_flowchart_direction(data: Dict[str, Any], timeout: int, browser: Opt
                                 tokens: Optional[Dict[str, Any]] = None) -> Tuple[Dict[str, Any], Optional[Any], Optional[Dict[str, Any]], str]:
     """Lay out a flowchart without "direction" in the direction that reads best; return (laid data, audit, report, why)."""
     if _flowchart_view(data) == "boxes":
-        tb = run_layout("flowchart", {**data, "direction": "TB"}, timeout=timeout, browser=browser, tokens=tokens)
+        tb = run_layout("flowchart", {**data, "direction": "TB"}, timeout=timeout, browser=browser, tokens=tokens, stage="draft")
         return tb, None, None, "top to bottom (Boxes view default)"
-    lr = run_layout("flowchart", {**data, "direction": "LR"}, timeout=timeout, browser=browser, tokens=tokens)
+    lr = run_layout("flowchart", {**data, "direction": "LR"}, timeout=timeout, browser=browser, tokens=tokens, stage="draft")
     along, across = _flowchart_canvas(lr)
     fit_half = min(1.0, HALF_VIEW_W / along, VIEW_H / across)
     if fit_half >= READABLE_ZOOM:
         return lr, None, None, ""
-    tb = run_layout("flowchart", {**data, "direction": "TB"}, timeout=timeout, browser=browser, tokens=tokens)
+    tb = run_layout("flowchart", {**data, "direction": "TB"}, timeout=timeout, browser=browser, tokens=tokens, stage="draft")
     tb_along, tb_across = _flowchart_canvas(tb)
     lr_zoom = min(1.0, VIEW_H / across)
     half_tb_zoom = min(1.0, HALF_VIEW_W / tb_across)
@@ -1858,7 +1858,7 @@ def split_long_arrows(data: Dict[str, Any], laid: Dict[str, Any], audit: Any, re
         if not report["long_arrows"] or letters >= LONG_ARROW_MAX_PAIRS:
             break
         split, info = add_connector_pairs(base, laid, report["long_arrows"], LONG_ARROW_MAX_PAIRS - letters)
-        laid2 = run_layout("flowchart", split, timeout=timeout, browser=browser, tokens=tokens)
+        laid2 = run_layout("flowchart", split, timeout=timeout, browser=browser, tokens=tokens, stage="draft")
         audit2 = make_audit(laid2, tokens)
         report2 = audit2.verify_collisions()
         if quality(report2) >= quality(report):
@@ -1867,6 +1867,15 @@ def split_long_arrows(data: Dict[str, Any], laid: Dict[str, Any], audit: Any, re
         laid, audit, report = laid2, audit2, report2
         print("\n".join(info if not prefix else [i.replace("[INFO] ", f"[INFO] {prefix}", 1) for i in info]))
     return laid, audit, report
+
+
+def finish_flowchart(laid: Dict[str, Any], timeout: int, browser: Optional[str],
+                     tokens: Optional[Dict[str, Any]] = None) -> Tuple[Dict[str, Any], Any, Dict[str, Any]]:
+    """The final pass (assets/shell/flow-align.js) on the chosen trial layout; returns (laid out data, audit, report).
+    Trials are laid out without it, so it never changes which lane order, direction or split wins."""
+    laid = run_layout("flowchart", laid, timeout=timeout, browser=browser, tokens=tokens, stage="finish")
+    audit = make_audit(laid, tokens)
+    return laid, audit, audit.verify_collisions()
 
 
 def layout_children(data: Dict[str, Any], report: Dict[str, Any], keep: bool, timeout: int, browser: Optional[str],
@@ -1885,11 +1894,13 @@ def layout_children(data: Dict[str, Any], report: Dict[str, Any], keep: bool, ti
             flat, note = order_flowchart_lanes(flat, timeout, browser, tokens)
             if note:
                 print(f"[INFO] {name}: {note}")
-        laid = run_layout("flowchart", flat, timeout=timeout, browser=browser, tokens=tokens, keep=keep)
+        laid = run_layout("flowchart", flat, timeout=timeout, browser=browser, tokens=tokens, keep=keep, stage="draft")
         audit = make_audit(laid, tokens)
         rep = audit.verify_collisions()
         if not keep and rep["long_arrows"]:
             laid, audit, rep = split_long_arrows(flat, laid, audit, rep, timeout, browser, tokens, prefix=f"{name}: ")
+        if not keep:
+            laid, _, rep = finish_flowchart(laid, timeout, browser, tokens)
         data = sub.merge_tab(data, slug, laid)
         for key in ("issues", "data_issues", "budget_warnings"):
             report[key] = list(report[key]) + [f"{name}: {i}" for i in rep[key]]
@@ -1932,7 +1943,7 @@ def order_flowchart_lanes(data: Dict[str, Any], timeout: int, browser: Optional[
     new = {**data, "lanes": [by_id[i] for i in order]}
 
     def cost(d: Dict[str, Any]) -> int:
-        report = make_audit(run_layout("flowchart", {"direction": "LR", **d}, timeout=timeout, browser=browser, tokens=tokens), tokens).verify_collisions()
+        report = make_audit(run_layout("flowchart", {"direction": "LR", **d}, timeout=timeout, browser=browser, tokens=tokens, stage="draft"), tokens).verify_collisions()
         return report["long_arrows_count"] + report["edge_crossings"]
 
     if cost(new) > cost(data):
@@ -2376,7 +2387,8 @@ def main():
                         data, args.timeout, args.browser, tokens
                     )
                 else:
-                    laid_out_data = run_layout(data["diagramType"], data, timeout=args.timeout, browser=args.browser, tokens=tokens, keep=keep)
+                    laid_out_data = run_layout(data["diagramType"], data, timeout=args.timeout, browser=args.browser, tokens=tokens, keep=keep,
+                                               stage="draft" if data["diagramType"] == "flowchart" and not keep else "")
                 if direction_note:
                     print(f"[INFO] Direction: {direction_note}. To force one, set \"direction\" in the JSON.")
                 if audit is None or report is None:
@@ -2384,6 +2396,8 @@ def main():
                     report = audit.verify_collisions()
                 if data["diagramType"] == "flowchart" and not keep and report["long_arrows"]:
                     laid_out_data, audit, report = split_long_arrows(data, laid_out_data, audit, report, args.timeout, args.browser, tokens)
+                if data["diagramType"] == "flowchart" and not keep:
+                    laid_out_data, audit, report = finish_flowchart(laid_out_data, args.timeout, args.browser, tokens)
                 if kids:
                     laid_out_data = sub.merge_tab(full, None, laid_out_data)
                     laid_out_data = layout_children(laid_out_data, report, keep, args.timeout, args.browser, tokens)

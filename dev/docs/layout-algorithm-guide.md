@@ -108,6 +108,7 @@ Moved from the agent-facing visual checklist: the engine guarantees these, so a 
    - **Always separate**: the two arrows of a two-way pair (A↔B), and a decision's labelled branches (each leaves from its own side).
 
    Merged and spread ends are both correct. A bug is an arrowhead touching a departure point, or two spread ends closer than 24px.
+8. **Final pass** (`assets/shell/flow-align.js`, up to 70 arrows; moving steps up to 48). First, a main step beside its decision (same lane, same place along the flow) that hands off to another lane moves one place on, in line with the decision, with everything after it: a row down in TB, a column right in LR; the lane shrinks if nothing else is beside. It is refused if crossings, clashes, shared lines or arrows through steps rise, and a step with a loop back stays beside. Then, along the flow only, an empty stretch between step columns closes, and a step or short run moves later into a free column when at least 2 bends and crossings go, crossings never rise, unrelated arrows gain no shared line and the order holds. The last two moves grow the diagram by at most one column.
 
 ---
 

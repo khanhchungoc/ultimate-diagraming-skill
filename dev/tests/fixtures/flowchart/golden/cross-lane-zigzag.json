@@ -7,19 +7,19 @@
       "id": "lane-a",
       "name": "A",
       "color": "#e0f2fe",
-      "height": 192
+      "height": 226
     },
     {
       "id": "lane-b",
       "name": "B",
       "color": "#fef3c7",
-      "height": 192
+      "height": 226
     },
     {
       "id": "lane-c",
       "name": "C",
       "color": "#dcfce7",
-      "height": 192
+      "height": 226
     }
   ],
   "nodes": [
@@ -76,7 +76,7 @@
       "laneId": "lane-a",
       "type": "end",
       "label": "Finish",
-      "x": 456,
+      "x": 630,
       "y": 64
     }
   ],

@@ -8,18 +8,18 @@
       // the lane its screen width. NODE_W/NODE_H/DEC_H are a node's extent along/across the flow.
       const LE_PROFILES = {
         LR: {
-          COL_WIDTH: 220, TIGHT_STEP: 164, START_X: 56, ROW_HEIGHT: 132,
-          NODE_W: 164, MIN_GAP: 32, LABEL_MAX_W: 140, LABEL_STUB: 16, NODE_H: 74, DEC_H: 104, LANE_MIN: 204, TOP_PAD: 36, BOTTOM_PAD: 36, NEAR_MIN: 24, LOOP_ROOM: 72, LOOP_STEP: 16,
+          COL_WIDTH: 200, TIGHT_STEP: 174, START_X: 56, ROW_HEIGHT: 166,
+          NODE_W: 144, MIN_GAP: 32, LABEL_MAX_W: 140, LABEL_STUB: 16, NODE_H: 96, DEC_H: 104, LANE_MIN: 226, TOP_PAD: 36, BOTTOM_PAD: 36, NEAR_MIN: 24, LOOP_ROOM: 72, LOOP_STEP: 16,
           LABEL_ACROSS: false
         },
         TB: {
-          COL_WIDTH: 148, TIGHT_STEP: 104, START_X: 56, ROW_HEIGHT: 236,
-          NODE_W: 104, MIN_GAP: 32, LABEL_MAX_W: 140, LABEL_STUB: 16, NODE_H: 164, DEC_H: 164, LANE_MIN: 260, TOP_PAD: 32, BOTTOM_PAD: 32, NEAR_MIN: 24, LOOP_ROOM: 72, LOOP_STEP: 16,
+          COL_WIDTH: 176, TIGHT_STEP: 144, START_X: 56, ROW_HEIGHT: 216,
+          NODE_W: 104, MIN_GAP: 32, LABEL_MAX_W: 140, LABEL_STUB: 16, NODE_H: 144, DEC_H: 144, LANE_MIN: 240, TOP_PAD: 32, BOTTOM_PAD: 32, NEAR_MIN: 24, LOOP_ROOM: 72, LOOP_STEP: 16,
           LABEL_ACROSS: true   // an arrow label sits across a vertical arrow, so it needs its height, not its width, of room
         }
       };
       const LE = Object.assign({}, LE_PROFILES.LR);
-      const FONT_M = TOKENS.font.metrics;   // average character widths (TOKENS is defined by the page or by scripts/run_engine.mjs)
+      const FONT_M = flowLabelMetrics();   // average character widths (TOKENS is defined by the page or by scripts/run_engine.mjs)
 
       // Which side of its lane a same-lane loop-back runs on (a loop-back: an arrow between two nodes of one lane
       // that runs back against the flow). Normally the far side: below the nodes, right of them top-to-bottom.
@@ -60,6 +60,24 @@
         };
         return { far: room(spans.far), near: room(spans.near) };
       }
+      // Room a labelled arrow needs: its width (capped, then wrapped) and the gap it asks for along the flow
+      function labelWidth(t) {
+        const words = labelWords(t);
+        const longest = Math.max(...words.map(w => w.length));
+        const singleW = t.length * FONT_M.detail + 16;
+        // Edge labels render at 14px (widths: flowLabelMetrics) and wrap at LABEL_MAX_W; multi-word labels wrap onto 2 lines
+        // narrower than the full cap when they just cross LABEL_MAX_W, while single long words cannot wrap.
+        const wrappedW = (words.length > 1 && singleW > LE.LABEL_MAX_W)
+          ? Math.min(singleW * 0.65, LE.LABEL_MAX_W)
+          : Math.min(singleW, LE.LABEL_MAX_W);
+        return Math.max(longest * FONT_M.detail + 18, wrappedW);
+      }
+      function labelGapOf(t) {
+        // Top-to-bottom: the label wraps at LABEL_MAX_W and sits on the vertical arrow, so it needs its height
+        const lines = Math.ceil((t.length * FONT_M.detail + 16) / LE.LABEL_MAX_W);
+        return LE.LABEL_ACROSS ? 8 + 18 * Math.min(lines, 3) + 2 * LE.LABEL_STUB : labelWidth(t) + LE.LABEL_STUB + 8;
+      }
+
       // Switch LE to the profile for `data.direction` (Boxes defaults to TB; Swimlanes defaults to LR)
       function useDirection(data) {
         Object.assign(LE, LE_PROFILES[flowDir(data) === 'TB' ? 'TB' : 'LR']);
@@ -165,21 +183,8 @@
         edges.forEach(e => {
           const t = String(e.label || '').trim();
           if (!t) return;
-          const words = t.split(/\s+/);
-          const longest = Math.max(...words.map(w => w.length));
-          const singleW = t.length * FONT_M.detail + 16;
-          // Edge labels render at 12px (detail size) and wrap at LABEL_MAX_W; multi-word labels wrap onto 2 lines
-          // narrower than the full cap when they just cross LABEL_MAX_W, while single long words cannot wrap.
-          const wrappedW = (words.length > 1 && singleW > LE.LABEL_MAX_W)
-            ? Math.min(singleW * 0.65, LE.LABEL_MAX_W)
-            : Math.min(singleW, LE.LABEL_MAX_W);
-          const w = Math.max(longest * FONT_M.detail + 18, wrappedW);
-          // Top-to-bottom: the label wraps at LABEL_MAX_W and sits on the vertical arrow, so it needs its height
-          const lines = Math.ceil(singleW / LE.LABEL_MAX_W);
-          labelW[KEY(e.from, e.to)] = w;
-          labelGap[KEY(e.from, e.to)] = LE.LABEL_ACROSS
-            ? 8 + 17 * Math.min(lines, 3) + 2 * LE.LABEL_STUB
-            : w + LE.LABEL_STUB + 8;
+          labelW[KEY(e.from, e.to)] = labelWidth(t);
+          labelGap[KEY(e.from, e.to)] = labelGapOf(t);
         });
 
         // Horizontal step an arrow needs: normal = column width, zero = 0, tight = node width; a labelled
@@ -274,6 +279,7 @@
         };
 
         // Steps 3-6: order inside lanes, lane heights, x/y, nudge-to-align
+        let seatApart = false;
         const placeNodes = (ranks, xs, zero, tight) => {
           const groups = new Map();
           nodes.forEach(n => {
@@ -478,6 +484,16 @@
                 col += 1;
                 if (col >= cap) { col = 0; row += 1; }
               }
+            });
+          });
+          // Tracks above are handed out per rank, but two ranks can share an x (a zero-length or snapped column): a step
+          // that would land on top of another in its lane takes the next free track, so no step is ever hidden. Only switched on
+          // for a finished layout that has such an overlap, so it never steers the search.
+          if (seatApart) lanes.forEach(l => {
+            const seated = [];
+            nodes.filter(n => n.laneId === l.id).sort((a, b) => sub[a.id] - sub[b.id] || X[a.id] - X[b.id]).forEach(n => {
+              while (seated.some(m => sub[m.id] === sub[n.id] && Math.abs(X[m.id] - X[n.id]) < LE.NODE_W)) sub[n.id] += 1;
+              seated.push(n);
             });
           });
           const subrows = {};
@@ -1273,6 +1289,11 @@
           }
         }
         placeNodes(best.ranks, finalXs, best.zero, best.tight);
+        if (nodes.some((n, i) => nodes.slice(i + 1).some(m => m.laneId === n.laneId && Math.abs(m.x - n.x) < LE.NODE_W
+          && n.y < m.y + nodeH(m) && m.y < n.y + nodeH(n)))) {
+          seatApart = true;
+          placeNodes(best.ranks, finalXs, best.zero, best.tight);
+        }
         // Cross-lane bend reduction (b): shift a leaf/loop-back branch blocked by a stacked sibling above/below it
         // into open left slack so its cross-lane incoming arrow drops straight in instead of jogging around the sibling.
         {
@@ -1355,7 +1376,8 @@
 
       // Entry point shared by every diagram type: lay out `data` in place (no DOM access).
       // Called by the page's Auto-Tidy button and by scripts/run_engine.mjs.
-      function layoutDiagram(data) {
+      // `opts.draft`: a trial layout the CLI only compares with others, without the final pass (finishDiagram)
+      function layoutDiagram(data, opts) {
         if (flowView(data) === 'boxes') {
           // The Boxes view has its own light layout (milliseconds, where the swimlane one takes seconds on a big flow). A diagram
           // that has never had swimlane positions also gets them, so the Boxes toggle can switch back; the page lays those out
@@ -1369,7 +1391,16 @@
         const c = collapseConnectors(nodes, edges);
         runLayoutEngine(lanes, c.steps, c.edges);
         centreLooseConnectors(c.inConns);
-        if (!c.sats.length && !c.loose.length) return;
+        if (c.sats.length || c.loose.length) settleConnectors(lanes, c);
+        if (!(opts && opts.draft)) finishDiagram(data);
+      }
+
+      // The final pass over a laid-out swimlane flowchart (flow-align.js); the Boxes view has none
+      function finishDiagram(data) {
+        if (flowView(data) !== 'boxes') alignLateSteps(data);
+      }
+
+      function settleConnectors(lanes, c) {
         // A connector that fits nowhere widens the column next to its step (the only case where one moves a step),
         // then every connector is placed again on the new layout
         const room = placeConnectors(lanes, c);
@@ -1560,7 +1591,7 @@
           const w = Math.min(Math.max(40, t.length * FONT_M.edgeWrap + 18), LE.LABEL_MAX_W);
           const lines = Math.ceil((t.length * FONT_M.edgeWrap + 18) / LE.LABEL_MAX_W);
           const vertical = alongFlow ? LE.LABEL_ACROSS : !LE.LABEL_ACROSS;
-          return (vertical ? 24 + 15 * (Math.min(lines, 3) - 1) : w) + 2 * (compact ? CONN.LABEL_PAD_TIGHT : CONN.LABEL_PAD) + CONN.ARROW;
+          return (vertical ? 24 + 18 * (Math.min(lines, 3) - 1) : w) + 2 * (compact ? CONN.LABEL_PAD_TIGHT : CONN.LABEL_PAD) + CONN.ARROW;
         };
         // Across-the-flow distance between a step's edge and a corner circle: the label sits centred on the stub's
         // leg, so its half extent across the flow (its width in TB, its height in LR) must clear the step
