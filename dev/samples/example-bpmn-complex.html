@@ -2828,12 +2828,13 @@ justify-content: center;
 box-sizing: border-box;
 overflow: hidden;
 border: 1px solid var(--border-dark);
-border-radius: var(--radius-2xl);
-background: var(--lane-alt-bg);
+border-radius: var(--radius-4xl);
+background: var(--bg-panel);
 box-shadow: var(--shadow-canvas);
-font-size: var(--text-xl);
-font-weight: var(--weight-semibold);
+font-size: var(--lane-title-size);
+font-weight: var(--lane-title-weight);
 }
+body.embed .bpmn-participant { box-shadow: none; }
 .bpmn-layer { position: absolute; inset: 0; pointer-events: none; }
 .bpmn-layer > * { pointer-events: auto; }
 .bpmn-layer.is-labels { z-index: 25; }
@@ -11841,7 +11842,8 @@ offs = side % 2 === ATTACHED_SIDES[b.side] % 2 ? [0, -MESSAGE_OFF, MESSAGE_OFF] 
 offs.forEach(off => {
 if (Math.abs(off) > (dx ? b.h : b.w) / 2 - 8) return;
 const reach = k => (kind === 'round' || kind === 'icon' ? Math.sqrt(k * k - off * off) : k);
-add(side, [dx ? cx + dx * reach(b.w / 2) : cx + off, dy ? cy + dy * reach(b.h / 2) : cy + off], turn + Math.abs(off) * 0.5);
+const offCost = off ? ((kind === 'round' || kind === 'icon') ? 40 : Math.abs(off) * 0.5) : 0;
+add(side, [dx ? cx + dx * reach(b.w / 2) : cx + off, dy ? cy + dy * reach(b.h / 2) : cy + off], turn + offCost);
 });
 });
 return spots;

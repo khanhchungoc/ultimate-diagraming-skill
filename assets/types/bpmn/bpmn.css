@@ -62,12 +62,13 @@
       box-sizing: border-box;
       overflow: hidden;
       border: 1px solid var(--border-dark);
-      border-radius: var(--radius-2xl);
-      background: var(--lane-alt-bg);
+      border-radius: var(--radius-4xl);
+      background: var(--bg-panel);
       box-shadow: var(--shadow-canvas);
-      font-size: var(--text-xl);
-      font-weight: var(--weight-semibold);
+      font-size: var(--lane-title-size);
+      font-weight: var(--lane-title-weight);
     }
+    body.embed .bpmn-participant { box-shadow: none; }
 
     .bpmn-layer { position: absolute; inset: 0; pointer-events: none; }
     .bpmn-layer > * { pointer-events: auto; }

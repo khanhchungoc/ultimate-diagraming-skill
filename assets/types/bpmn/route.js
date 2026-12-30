@@ -406,7 +406,8 @@
             if (Math.abs(off) > (dx ? b.h : b.w) / 2 - 8) return;
             // on a circle the end sits on its outline, so the head touches the ring
             const reach = k => (kind === 'round' || kind === 'icon' ? Math.sqrt(k * k - off * off) : k);
-            add(side, [dx ? cx + dx * reach(b.w / 2) : cx + off, dy ? cy + dy * reach(b.h / 2) : cy + off], turn + Math.abs(off) * 0.5);
+            const offCost = off ? ((kind === 'round' || kind === 'icon') ? 40 : Math.abs(off) * 0.5) : 0;
+            add(side, [dx ? cx + dx * reach(b.w / 2) : cx + off, dy ? cy + dy * reach(b.h / 2) : cy + off], turn + offCost);
           });
         });
         return spots;
