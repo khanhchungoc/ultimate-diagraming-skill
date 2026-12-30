@@ -863,7 +863,12 @@
       // A start/end node with no label collapses to a circle, centred in its normal step slot
       const DOT_SIZE = 40;
       function isDot(n) { return (n.type === 'start' || n.type === 'end') && !(n.label || '').trim(); }
-      function dotOffset(n) { return isDot(n) ? { x: (NODE_WIDTH - DOT_SIZE) / 2, y: (NODE_HEIGHT - DOT_SIZE) / 2 } : { x: 0, y: 0 }; }
+      // A labelled one is a slim pill, TERMINAL_HEIGHT tall (flowchart.css), centred in the same slot
+      const TERMINAL_HEIGHT = 56;
+      function dotOffset(n) {
+        if (n.type !== 'start' && n.type !== 'end') return { x: 0, y: 0 };
+        return isDot(n) ? { x: (NODE_WIDTH - DOT_SIZE) / 2, y: (NODE_HEIGHT - DOT_SIZE) / 2 } : { x: 0, y: (NODE_HEIGHT - TERMINAL_HEIGHT) / 2 };
+      }
 
       // --- SHAPED NODES ---
       // A shaped node keeps its slot's box (144x96; a decision 144x104), made transparent by flowchart.css, and draws

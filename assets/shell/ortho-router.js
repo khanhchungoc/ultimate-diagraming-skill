@@ -732,7 +732,7 @@
           return { overlap, near, cross };
         };
         // Cost model: overlap >> near-parallel > crossing (~1.75 bends) > bend > length
-        const COST = { overlap: 20000, near: 2500, cross: 1750, bend: 1000, divider: 1500, nearNode: 600, portClash: 2500, sharedBranch: 1200, entryShare: 2600, backwardExit: 3500, oppositeExit: 8000, upstreamDetour: 4500, sideOvershoot: 1800 };
+        const COST = { overlap: 20000, near: 2500, cross: 1750, bend: 1000, divider: 1500, nearNode: 600, portClash: 2500, sharedBranch: 1200, entryShare: 2600, backwardExit: 3500, oppositeExit: 8000, upstreamDetour: 4500, sideOvershoot: 1800, crampedHead: 25 };
         const routeDefects = (pts, ids) => {
           // Penalties independent of other arrows: hugging a lane divider, crowding a node
           let d = 0;
@@ -814,6 +814,7 @@
             const overY = Math.max(0, loY - minY) + Math.max(0, maxY - hiY);
             if (overY > 0) defect += COST.sideOvershoot + overY * 4;
           }
+          defect += Math.max(0, MIN_LAST_LEG - lastLeg(pts)) * COST.crampedHead;   // per px the arrowhead lacks (curve-path.js)
           if (fixed + defect >= limit) return Infinity;
           if (!polyClear(pts, ids)) return Infinity;
           // Only arrows filed near this route's segments can relate to it (any other adds exactly 0);
@@ -1673,6 +1674,17 @@
             });
           });
         }
+
+        // 5d. Room before arrowheads (lengthenLastLegs, curve-path.js): a slid route must stay clear of the steps and of its own
+        // two, and may not cross, touch or crowd another arrow more than before. (slice: relate caches a box per array, and the passes
+        // above moved points in place.)
+        const clash = (pts, e, group) => validEdges.reduce((sum, o) => {
+          if (o === e || group.includes(o) || !edgePolylines[o.id]) return sum;
+          const r = relate(pts, edgePolylines[o.id].slice(), o.from === e.from, o.to === e.to, false);
+          return sum + (r.overlap > 0 ? 10 : 0) + r.near + r.cross;
+        }, 0);
+        lengthenLastLegs(validEdges, edgePolylines, (e, pts, group) => polyClear(pts, [e.from, e.to]) && ownBodyClear(pts, e)
+          && clash(pts, e, group) <= clash(edgePolylines[e.id], e, group));
 
         // 5e. Top-to-bottom: back to screen coordinates (flow x -> screen y). A port named in flow terms maps to the
         // screen side it faces: along the flow ('right') is down, against it ('left') up, across the lanes sideways.

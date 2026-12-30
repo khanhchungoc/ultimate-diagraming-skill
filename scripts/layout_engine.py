@@ -99,7 +99,7 @@ class FlowchartAudit:
         # diagram ("direction": "TB") has its own sizes in those terms (engine.js LE_PROFILES.TB)
         if data.get("direction") == "TB":
             self.node_w, self.base_h, self.dec_h = 104, 144, 144
-            self.lane_min, self.bottom_pad, self.col_w = 240, 32, 164
+            self.lane_min, self.bottom_pad, self.col_w = 240, 32, 176
         else:
             self.node_w, self.base_h, self.dec_h = DEFAULT_NODE_WIDTH, DEFAULT_NODE_HEIGHT, DECISION_NODE_HEIGHT
             self.lane_min, self.bottom_pad, self.col_w = LANE_MIN_HEIGHT, LANE_BOTTOM_PADDING, DEFAULT_COL_WIDTH

@@ -1,4 +1,4 @@
-    /* A plain canvas, so only the lanes carry colour */
+    /* A plain canvas: no dot grid behind the lanes */
     #viewport { background-image: none; }
     /* Swimlanes Container */
     #swimlanes-container {
@@ -274,6 +274,12 @@
       --ring: var(--end-border);
       color: var(--end-text);
     }
+    /* Labelled start/end: a slim pill, centred in the 144x96 slot (flowchart.js TERMINAL_HEIGHT) */
+    .flow-node:is(.type-start, .type-end) {
+      height: 56px;
+      margin: 20px 0; /* tokens-ok: centers the 56px pill in the 96px slot */
+      padding-inline: var(--space-16);
+    }
     /* Unlabelled start/end: a plain circle, centred in the usual 144x96 slot (margins = (slot - size) / 2) */
     .flow-node.terminal-dot {
       width: 40px;
@@ -535,13 +541,13 @@
        own background colour, so an arrow passing behind it is cut cleanly around it instead of running through.
        Both sit above arrows (15), nodes (20) and edge labels (30). */
     .swimlane {
-      --lane-bg: color-mix(in srgb, var(--sw-pill-bg) var(--lane-tint-mix), var(--bg-panel));   /* a faint tint of the lane's own colour; every second lane is stronger */
+      --lane-bg: var(--bg-panel);   /* no lane-colour tint (the heading icon and stripe carry the colour): lanes alternate */
       /* Stripe and pill colours: the lane colour as a swatch (see shell.css) */
       --swatch-color: var(--lane-color);
       --lane-stripe: var(--sw-stripe);
       --lane-pill-solid: var(--sw-pill-solid);
     }
-    .swimlane.lane-alt { --lane-bg: color-mix(in srgb, var(--sw-pill-bg) var(--lane-tint-alt-mix), var(--bg-panel)); }
+    .swimlane.lane-alt { --lane-bg: var(--lane-alt-bg); }
     .swimlane.lane-hover, .swimlane.lane-selected, .swimlane:has(.flow-node.selected) { --lane-bg: var(--lane-hover-bg); }
     .lane-rail {
       position: absolute;

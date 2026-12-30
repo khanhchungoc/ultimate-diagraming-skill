@@ -8,12 +8,12 @@
       // the lane its screen width. NODE_W/NODE_H/DEC_H are a node's extent along/across the flow.
       const LE_PROFILES = {
         LR: {
-          COL_WIDTH: 200, TIGHT_STEP: 168, START_X: 56, ROW_HEIGHT: 166,
+          COL_WIDTH: 200, TIGHT_STEP: 174, START_X: 56, ROW_HEIGHT: 166,
           NODE_W: 144, MIN_GAP: 32, LABEL_MAX_W: 140, LABEL_STUB: 16, NODE_H: 96, DEC_H: 104, LANE_MIN: 226, TOP_PAD: 36, BOTTOM_PAD: 36, NEAR_MIN: 24, LOOP_ROOM: 72, LOOP_STEP: 16,
           LABEL_ACROSS: false
         },
         TB: {
-          COL_WIDTH: 164, TIGHT_STEP: 120, START_X: 56, ROW_HEIGHT: 216,
+          COL_WIDTH: 176, TIGHT_STEP: 144, START_X: 56, ROW_HEIGHT: 216,
           NODE_W: 104, MIN_GAP: 32, LABEL_MAX_W: 140, LABEL_STUB: 16, NODE_H: 144, DEC_H: 144, LANE_MIN: 240, TOP_PAD: 32, BOTTOM_PAD: 32, NEAR_MIN: 24, LOOP_ROOM: 72, LOOP_STEP: 16,
           LABEL_ACROSS: true   // an arrow label sits across a vertical arrow, so it needs its height, not its width, of room
         }
