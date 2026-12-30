@@ -275,18 +275,17 @@
         corners: [first, tb && last, false, !tb && last] });
     });
 
-    // An outside party (closed pool) is a lane of its own: same surface, stripe and name pill, in a neutral colour
-    const parties = [];
     list(d.participants).forEach((p) => {
       const r = geo.participants[p.id];
       if (!r) return;
-      const bar = el('div', 'bpmn-surface bpmn-participant', canvas);
+      const bar = el('div', 'bpmn-participant', canvas);
       bar.dataset.participantId = p.id;
       place(bar, r);
+      el('span', 'bpmn-pool-name', bar, p.name);
       bar.title = str(p.name);
       bar.setAttribute('role', 'img');
       bar.setAttribute('aria-label', `Closed pool: ${str(p.name)}`);
-      parties.push({ r, name: p.name, lane: { name: p.name }, id: `participant:${p.id}`, corners: [true, true, true, true] });
+      item(`participant:${p.id}`, p.name, bar);
     });
 
     const root = svg('svg', { class: 'bpmn-lines', width: geo.w, height: geo.h }, canvas);
@@ -295,7 +294,6 @@
     const nodeLayer = el('div', 'bpmn-layer', canvas);
     const labelLayer = el('div', 'bpmn-layer is-labels', canvas);
     if (laneRows.length) namePlates(laneRows, tb, box);
-    parties.forEach((o) => namePlates([o], tb, o.r));
 
     // Nodes in reading order along the flow, each followed by the events on its border
     const along = (r) => (tb ? [r.y, r.x] : [r.x, r.y]);
@@ -399,7 +397,7 @@
 
   // --- DISPLAY OPTIONS: redraw, morph the boxes from where they were, then fit ---
   const SPECS = [
-    { selector: '.bpmn-surface:not(.bpmn-participant)', key: () => 'surface', mode: 'size' },
+    { selector: '.bpmn-surface', key: () => 'surface', mode: 'size' },
     { selector: '.bpmn-node[data-node-id]', key: 'nodeId', mode: 'pos' },
     { selector: '.bpmn-node[data-event-id]', key: 'eventId', mode: 'pos' },
     { selector: '.edge-label[data-edge-id]', key: 'edgeId', mode: 'pos' },

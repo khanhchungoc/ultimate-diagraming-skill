@@ -12,7 +12,7 @@
       // Input ids are only used as Map keys and as keys of prototype-less objects: any string is safe.
       const BPMN = {
         TASK_W: 144, TASK_H: 96, EVENT: 44, GATEWAY: 60,
-        LANE_GUTTER: 12, LANE_PILL_PAD: 48, LANE_PILL_MAX: 260, LANE_PILL_H: 32, POOL_HEADER: 36, BAR: 56, BAR_TB: 144, BAR_GAP: 72, BAR_STACK: 16,
+        LANE_GUTTER: 12, LANE_PILL_PAD: 48, LANE_PILL_MAX: 260, LANE_PILL_H: 32, POOL_HEADER: 36, BAR: 56, BAR_GAP: 72, BAR_STACK: 16,
         LABEL_W: 140, LABEL_LINES: 3, LABEL_LINE_H: 18, ROOM_LR: 80, ROOM_TB: 128, NOTE_W: 160, NOTE_PAD: 8, TASK_ICON: 18, SUB_MARK: 16, MARGIN: 8, END_PAD: 48,
       };
       const BPMN_EVENTS = new Set(['start', 'end', 'catch', 'throw']);
@@ -239,8 +239,7 @@
 
         // Closed pools, stacked outwards from the pool
         const bars = bpmnBarSides(data, model);
-        const bar = tb ? BPMN.BAR_TB : BPMN.BAR;
-        const sizeOf = list => (list.length ? list.length * (bar + BPMN.BAR_STACK) - BPMN.BAR_STACK + BPMN.BAR_GAP : 0);
+        const sizeOf = list => (list.length ? list.length * (BPMN.BAR + BPMN.BAR_STACK) - BPMN.BAR_STACK + BPMN.BAR_GAP : 0);
         const before = bars.filter(b => !b.after), after = bars.filter(b => b.after);
         const left = tb ? sizeOf(before) : header, top = tb ? header : sizeOf(before);
         const frame = bpmnFrame(model.lanes, tb, left + (tb ? 0 : gutter), top + (tb ? gutter : 0));
@@ -299,16 +298,13 @@
         const lanesEnd = (tb ? left : top) + across;
         const pool = data.pool ? (tb ? { x: left, y: 0, w: across, h: header + along } : { x: 0, y: top, w: header + along, h: across }) : null;
         if (pool) pool.header = tb ? { x: left, y: 0, w: across, h: header } : { x: 0, y: top, w: header, h: across };
-        const barRect = (at) => (tb ? { x: at, y: 0, w: bar, h: header + along } : { x: 0, y: at, w: header + along, h: bar });
-        const participants = new Map(), shapes = new Map(), pills = [];
+        const barRect = (at) => (tb ? { x: at, y: 0, w: BPMN.BAR, h: header + along } : { x: 0, y: at, w: header + along, h: BPMN.BAR });
+        const participants = new Map(), shapes = new Map();
         [[before, false], [after, true]].forEach(([list, isAfter]) => list.forEach((b, i) => {
-          const off = BPMN.BAR_GAP + i * (bar + BPMN.BAR_STACK);
-          const rect = barRect(isAfter ? lanesEnd + off : (tb ? left : top) - off - bar);
+          const off = BPMN.BAR_GAP + i * (BPMN.BAR + BPMN.BAR_STACK);
+          const rect = barRect(isAfter ? lanesEnd + off : (tb ? left : top) - off - BPMN.BAR);
           participants.set(b.p.id, rect);
-          // its name pill, at rest: message arrows end past it
-          const pillW = tb ? Math.min(bpmnPillW(b.p.name), rect.w - 16) : bpmnPillW(b.p.name), pillH = tb ? BPMN.LANE_PILL_H + 20 : BPMN.LANE_PILL_H;
-          pills.push({ x: rect.x + (tb ? (rect.w - pillW) / 2 : 12), y: rect.y + 12, w: pillW, h: pillH });
-          shapes.set(b.p.id, { box: rect, kind: 'bar', reserve: tb ? pillH + 28 : pillW + 28, side: ATTACHED_SIDES[tb ? (isAfter ? 'left' : 'right') : (isAfter ? 'top' : 'bottom')] });
+          shapes.set(b.p.id, { box: rect, kind: 'bar', side: ATTACHED_SIDES[tb ? (isAfter ? 'left' : 'right') : (isAfter ? 'top' : 'bottom')] });
         }));
 
         // Message arrows: last, around everything drawn so far
@@ -331,10 +327,11 @@
         const headers = pool ? [pool.header] : [];
         const messages = routeMessageEdges({
           messages: list.map(m => ({ id: m.id, from: m.from, to: m.to, label: bpmnText(m.label) })),
-          shapes, boxes, eventBoxes: icons, ctx: attached.ctx, borders: pool ? bpmnBorders(pool) : [], labelMaxW: LE.LABEL_MAX_W, reserved: reserved.concat(headers, pills), laneDividers, tb,
+          shapes, boxes, eventBoxes: icons, ctx: attached.ctx, borders: pool ? bpmnBorders(pool) : [], labelMaxW: LE.LABEL_MAX_W, reserved: reserved.concat(headers), laneDividers, tb,
         });
 
         // lane name pills at rest: notes keep off them
+        const pills = [];
         model.lanes.forEach(l => {
           if (!bpmnText(l.src.name)) return;
           const r = laneRect(l, along), w = tb ? Math.min(bpmnPillW(l.src.name), r.w - 16) : bpmnPillW(l.src.name);

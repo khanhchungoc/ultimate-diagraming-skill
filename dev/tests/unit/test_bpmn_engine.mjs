@@ -17,7 +17,7 @@ const py = (code, input) => JSON.parse(execFileSync(python, ['-c', `import sys, 
 const tokens = py('from tokens import load_tokens, tokens_data\nprint(json.dumps(tokens_data(load_tokens())))');
 const src = ['shell/curve-path.js', 'shell/diamond-ends.js', 'shell/ortho-router.js', 'shell/lane-layout.js', 'types/bpmn/route.js', 'types/bpmn/engine.js']
   .map(f => readFileSync(join(root, 'assets', f), 'utf8')).join('\n');
-const engine = new Function('TOKENS', `${src}\nreturn { layoutDiagram, routeDiagram, bpmnPillW };`)(tokens);
+const engine = new Function('TOKENS', `${src}\nreturn { layoutDiagram, routeDiagram };`)(tokens);
 
 const files = readdirSync(fixtures).filter(f => f.endsWith('.bpmn')).sort();
 assert.ok(files.length >= 8, 'fixtures found');
@@ -132,17 +132,6 @@ const up = run(models['attached-up.bpmn'], 'LR');
 assert.deepEqual(Object.values(up.geo.events).map(e => e.side), ['top'], 'icon faces a target above');
 const claimTb = run(models['claim.bpmn'], 'TB');
 assert.deepEqual(claimTb.events.map(v => bends(claimTb, v.id)), [[0], [0], [0]], 'claim TB: straight attached arrows');
-
-// a message ends on an outside party past its name pill, however long the name
-for (const direction of ['LR', 'TB']) {
-  const model = stress(8);
-  model.participants[0].name = 'A very long outside organisation name';
-  model.messages = [{ id: 'first', from: 's', to: 'them' }];
-  const { geo } = run(model, direction);
-  const bar = geo.participants.them, end = geo.messages.first.points.at(-1);
-  const clear = direction === 'LR' ? end[0] - bar.x > 12 + engine.bpmnPillW(model.participants[0].name) : end[1] - bar.y > 12 + 32;
-  assert.ok(clear, `${direction}: message end ${end} is clear of the pill on ${JSON.stringify(bar)}`);
-}
 
 // message ends and legs: clear of the flow's arrows, and of the border of an attached icon's host
 models.complex = py('from bpmn_io import read_bpmn\nprint(json.dumps(read_bpmn(sys.stdin.buffer.read())[0]))',
