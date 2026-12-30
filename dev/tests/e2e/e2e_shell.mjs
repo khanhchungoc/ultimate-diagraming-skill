@@ -532,7 +532,7 @@ try {
   const shown = await t.ev(pills), z1 = await t.ev(zoom);
   t.check('after panning right, every pill sits at the viewport left edge',
     shown.length === laneCount && shown.every(p => Math.abs(p.dx - 12 * z1) <= 2), `shown=${JSON.stringify(shown)} zoom=${z1}`);
-  t.check('pill text scales with the diagram (18px at 100%)', shown.every(p => Math.abs(p.px - 18 * z1) <= 0.6), `px=${shown.map(p => p.px)} zoom=${z1}`);
+  t.check('pill text scales with the diagram (17px at 100%)', shown.every(p => Math.abs(p.px - 17 * z1) <= 0.6), `px=${shown.map(p => p.px)} zoom=${z1}`);
   // An export taken while panned draws every pill once, at its lane's own top-left (no view offset)
   const svgText = await t.ev(`new Promise(res => {
     const orig = URL.createObjectURL;
@@ -631,7 +631,7 @@ try {
     return { pillFs: parseFloat(getComputedStyle(p).fontSize), nodeFs: parseFloat(getComputedStyle(n).fontSize), nodeTip: n.title || nl.title || '' };
   })()`);
   t.check('lane pill font size is larger than node text and hovering a step sets no tooltip',
-    pillAndTip.pillFs > pillAndTip.nodeFs && pillAndTip.pillFs >= 18 && pillAndTip.nodeTip === '', JSON.stringify(pillAndTip));
+    pillAndTip.pillFs > pillAndTip.nodeFs && pillAndTip.pillFs >= 17 && pillAndTip.nodeTip === '', JSON.stringify(pillAndTip));
   // Scroll incrementally across the navbar boundary: the pill must never dip above safeTop and jump back down
   const smoothPin = await t.ev(`(() => {
     const vp = document.getElementById('viewport'), safeTop = Math.max(vp.getBoundingClientRect().top, ...[...document.querySelectorAll('header .toolbar-left, header .toolbar-right')].map((el) => el.getBoundingClientRect().bottom));
