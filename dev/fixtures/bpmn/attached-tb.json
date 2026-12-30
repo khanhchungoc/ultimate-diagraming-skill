@@ -1,0 +1,96 @@
+{
+  "diagramType": "flowchart",
+  "title": "Top-down review with timer",
+  "direction": "TB",
+  "lanes": [
+    {
+      "id": "lane-handler",
+      "name": "Claim Handler",
+      "icon": "user"
+    },
+    {
+      "id": "lane-lead",
+      "name": "Team Lead",
+      "icon": "briefcase"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "start",
+      "laneId": "lane-handler",
+      "type": "start",
+      "label": "Start"
+    },
+    {
+      "id": "review",
+      "laneId": "lane-handler",
+      "type": "task",
+      "label": "Review Request"
+    },
+    {
+      "id": "answer",
+      "laneId": "lane-handler",
+      "type": "task",
+      "label": "Send Answer"
+    },
+    {
+      "id": "done",
+      "laneId": "lane-handler",
+      "type": "end",
+      "label": "Done"
+    },
+    {
+      "id": "remind",
+      "laneId": "lane-lead",
+      "type": "task",
+      "label": "Remind Owner"
+    },
+    {
+      "id": "log",
+      "laneId": "lane-lead",
+      "type": "task",
+      "label": "Log Delay"
+    }
+  ],
+  "edges": [
+    {
+      "id": "flow_start_review",
+      "from": "start",
+      "to": "review",
+      "label": ""
+    },
+    {
+      "id": "flow_review_answer",
+      "from": "review",
+      "to": "answer",
+      "label": ""
+    },
+    {
+      "id": "flow_answer_done",
+      "from": "answer",
+      "to": "done",
+      "label": ""
+    },
+    {
+      "id": "flow_review_remind",
+      "from": "review",
+      "to": "remind",
+      "label": "After 24h",
+      "event": "ev_timer"
+    },
+    {
+      "id": "flow_remind_log",
+      "from": "remind",
+      "to": "log",
+      "label": ""
+    }
+  ],
+  "events": [
+    {
+      "id": "ev_timer",
+      "host": "review",
+      "kind": "timer",
+      "interrupting": true
+    }
+  ]
+}

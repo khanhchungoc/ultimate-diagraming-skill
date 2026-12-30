@@ -1,0 +1,96 @@
+{
+  "diagramType": "flowchart",
+  "title": "Claim review with timer",
+  "direction": "LR",
+  "lanes": [
+    {
+      "id": "lane-handler",
+      "name": "Claim Handler",
+      "icon": "user"
+    },
+    {
+      "id": "lane-lead",
+      "name": "Team Lead",
+      "icon": "briefcase"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "received",
+      "laneId": "lane-handler",
+      "type": "start",
+      "label": "Claim In"
+    },
+    {
+      "id": "review",
+      "laneId": "lane-handler",
+      "type": "task",
+      "label": "Review Claim"
+    },
+    {
+      "id": "decide",
+      "laneId": "lane-handler",
+      "type": "task",
+      "label": "Decide Payout"
+    },
+    {
+      "id": "closed",
+      "laneId": "lane-handler",
+      "type": "end",
+      "label": "Closed"
+    },
+    {
+      "id": "escalate",
+      "laneId": "lane-lead",
+      "type": "task",
+      "label": "Escalate Claim"
+    },
+    {
+      "id": "assign",
+      "laneId": "lane-lead",
+      "type": "task",
+      "label": "Assign Senior"
+    }
+  ],
+  "edges": [
+    {
+      "id": "flow_received_review",
+      "from": "received",
+      "to": "review",
+      "label": ""
+    },
+    {
+      "id": "flow_review_decide",
+      "from": "review",
+      "to": "decide",
+      "label": ""
+    },
+    {
+      "id": "flow_decide_closed",
+      "from": "decide",
+      "to": "closed",
+      "label": ""
+    },
+    {
+      "id": "flow_review_escalate",
+      "from": "review",
+      "to": "escalate",
+      "label": "After 48h",
+      "event": "ev_timer"
+    },
+    {
+      "id": "flow_escalate_assign",
+      "from": "escalate",
+      "to": "assign",
+      "label": ""
+    }
+  ],
+  "events": [
+    {
+      "id": "ev_timer",
+      "host": "review",
+      "kind": "timer",
+      "interrupting": true
+    }
+  ]
+}

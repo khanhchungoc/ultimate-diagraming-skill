@@ -1,0 +1,235 @@
+{
+  "diagramType": "flowchart",
+  "title": "Claim handling, end to end",
+  "direction": "LR",
+  "lanes": [
+    {
+      "id": "lane-customer",
+      "name": "Customer",
+      "icon": "user"
+    },
+    {
+      "id": "lane-handler",
+      "name": "Claim Handler",
+      "icon": "user"
+    },
+    {
+      "id": "lane-lead",
+      "name": "Team Lead",
+      "icon": "briefcase"
+    },
+    {
+      "id": "lane-finance",
+      "name": "Finance",
+      "icon": "cpu"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "start",
+      "laneId": "lane-customer",
+      "type": "start",
+      "label": "Start"
+    },
+    {
+      "id": "file",
+      "laneId": "lane-customer",
+      "type": "task",
+      "label": "File Claim"
+    },
+    {
+      "id": "register",
+      "laneId": "lane-handler",
+      "type": "task",
+      "label": "Register Claim"
+    },
+    {
+      "id": "complete",
+      "laneId": "lane-handler",
+      "type": "decision",
+      "label": "Complete?"
+    },
+    {
+      "id": "ask",
+      "laneId": "lane-customer",
+      "type": "task",
+      "label": "Add Documents"
+    },
+    {
+      "id": "assess",
+      "laneId": "lane-handler",
+      "type": "task",
+      "label": "Assess Damage"
+    },
+    {
+      "id": "large",
+      "laneId": "lane-handler",
+      "type": "decision",
+      "label": "Over $5k?"
+    },
+    {
+      "id": "approve",
+      "laneId": "lane-lead",
+      "type": "task",
+      "label": "Approve Payout"
+    },
+    {
+      "id": "offer",
+      "laneId": "lane-handler",
+      "type": "task",
+      "label": "Send Offer"
+    },
+    {
+      "id": "pay",
+      "laneId": "lane-finance",
+      "type": "task",
+      "label": "Pay Claim"
+    },
+    {
+      "id": "notify",
+      "laneId": "lane-customer",
+      "type": "end",
+      "label": "Settled"
+    },
+    {
+      "id": "escalate",
+      "laneId": "lane-lead",
+      "type": "task",
+      "label": "Escalate Delay"
+    },
+    {
+      "id": "manual",
+      "laneId": "lane-finance",
+      "type": "task",
+      "label": "Manual Transfer"
+    },
+    {
+      "id": "cancel",
+      "laneId": "lane-customer",
+      "type": "end",
+      "label": "Withdrawn"
+    }
+  ],
+  "edges": [
+    {
+      "id": "flow_start_file",
+      "from": "start",
+      "to": "file",
+      "label": ""
+    },
+    {
+      "id": "flow_file_register",
+      "from": "file",
+      "to": "register",
+      "label": ""
+    },
+    {
+      "id": "flow_register_complete",
+      "from": "register",
+      "to": "complete",
+      "label": ""
+    },
+    {
+      "id": "flow_complete_assess",
+      "from": "complete",
+      "to": "assess",
+      "label": "Yes"
+    },
+    {
+      "id": "flow_complete_ask",
+      "from": "complete",
+      "to": "ask",
+      "label": "No"
+    },
+    {
+      "id": "flow_assess_large",
+      "from": "assess",
+      "to": "large",
+      "label": ""
+    },
+    {
+      "id": "flow_large_approve",
+      "from": "large",
+      "to": "approve",
+      "label": "Yes"
+    },
+    {
+      "id": "flow_large_offer",
+      "from": "large",
+      "to": "offer",
+      "label": "No"
+    },
+    {
+      "id": "flow_approve_offer",
+      "from": "approve",
+      "to": "offer",
+      "label": ""
+    },
+    {
+      "id": "flow_offer_pay",
+      "from": "offer",
+      "to": "pay",
+      "label": ""
+    },
+    {
+      "id": "flow_pay_notify",
+      "from": "pay",
+      "to": "notify",
+      "label": ""
+    },
+    {
+      "id": "flow_assess_escalate",
+      "from": "assess",
+      "to": "escalate",
+      "label": "After 5 days",
+      "event": "ev_late"
+    },
+    {
+      "id": "flow_ask_cancel",
+      "from": "ask",
+      "to": "cancel",
+      "label": "Cancel note",
+      "event": "ev_cancel"
+    },
+    {
+      "id": "flow_pay_manual",
+      "from": "pay",
+      "to": "manual",
+      "label": "Bank error",
+      "event": "ev_bank"
+    },
+    {
+      "id": "flow_approve_escalate",
+      "from": "approve",
+      "to": "escalate",
+      "label": "After 1 day",
+      "event": "ev_wait"
+    }
+  ],
+  "events": [
+    {
+      "id": "ev_late",
+      "host": "assess",
+      "kind": "timer",
+      "interrupting": false
+    },
+    {
+      "id": "ev_cancel",
+      "host": "ask",
+      "kind": "message",
+      "interrupting": true
+    },
+    {
+      "id": "ev_bank",
+      "host": "pay",
+      "kind": "error",
+      "interrupting": true
+    },
+    {
+      "id": "ev_wait",
+      "host": "approve",
+      "kind": "timer",
+      "interrupting": true
+    }
+  ]
+}

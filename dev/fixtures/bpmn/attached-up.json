@@ -1,0 +1,90 @@
+{
+  "diagramType": "flowchart",
+  "title": "Escalation to the lane above",
+  "direction": "LR",
+  "lanes": [
+    {
+      "id": "lane-lead",
+      "name": "Team Lead",
+      "icon": "briefcase"
+    },
+    {
+      "id": "lane-handler",
+      "name": "Claim Handler",
+      "icon": "user"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "start",
+      "laneId": "lane-handler",
+      "type": "start",
+      "label": "Start"
+    },
+    {
+      "id": "check",
+      "laneId": "lane-handler",
+      "type": "task",
+      "label": "Check Documents"
+    },
+    {
+      "id": "approve",
+      "laneId": "lane-handler",
+      "type": "task",
+      "label": "Approve Claim"
+    },
+    {
+      "id": "done",
+      "laneId": "lane-handler",
+      "type": "end",
+      "label": "Done"
+    },
+    {
+      "id": "review",
+      "laneId": "lane-lead",
+      "type": "task",
+      "label": "Lead Review"
+    }
+  ],
+  "edges": [
+    {
+      "id": "flow_start_check",
+      "from": "start",
+      "to": "check",
+      "label": ""
+    },
+    {
+      "id": "flow_check_approve",
+      "from": "check",
+      "to": "approve",
+      "label": ""
+    },
+    {
+      "id": "flow_approve_done",
+      "from": "approve",
+      "to": "done",
+      "label": ""
+    },
+    {
+      "id": "flow_check_review",
+      "from": "check",
+      "to": "review",
+      "label": "Missing docs",
+      "event": "ev_msg"
+    },
+    {
+      "id": "flow_review_done",
+      "from": "review",
+      "to": "done",
+      "label": ""
+    }
+  ],
+  "events": [
+    {
+      "id": "ev_msg",
+      "host": "check",
+      "kind": "message",
+      "interrupting": true
+    }
+  ]
+}
