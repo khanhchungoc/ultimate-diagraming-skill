@@ -732,7 +732,7 @@
           return { overlap, near, cross };
         };
         // Cost model: overlap >> near-parallel > crossing (~1.75 bends) > bend > length
-        const COST = { overlap: 20000, near: 2500, cross: 1750, bend: 1000, divider: 1500, nearNode: 600, portClash: 2500, sharedBranch: 1200, entryShare: 2600, backwardExit: 3500, upstreamDetour: 4500, sideOvershoot: 1800 };
+        const COST = { overlap: 20000, near: 2500, cross: 1750, bend: 1000, divider: 1500, nearNode: 600, portClash: 2500, sharedBranch: 1200, entryShare: 2600, backwardExit: 3500, oppositeExit: 8000, upstreamDetour: 4500, sideOvershoot: 1800 };
         const routeDefects = (pts, ids) => {
           // Penalties independent of other arrows: hugging a lane divider, crowding a node
           let d = 0;
@@ -763,6 +763,10 @@
           return outEdges[edge.from].filter(o => o !== edge && edgePorts[o.id] && edgePorts[o.id].fromPort === fp
             && (o.label || '').trim().toLowerCase() !== (edge.label || '').trim().toLowerCase()).length;
         };
+        // An arrow may leave sideways and turn, but not from the side facing away from a target that lies fully
+        // beyond the opposite side. A cost, not a ban: a route with no other clear way out may still do it.
+        const facesAway = (f, t, fp) => fp === 'left' ? t.x >= f.x + f.w : fp === 'right' ? t.x + t.w <= f.x
+          : fp === 'top' ? t.y >= f.y + f.h : t.y + t.h <= f.y;
         const ownBodyClear = (pts, edge) => {
           for (const id of [edge.from, edge.to]) {
             const r = rects[id];
@@ -790,6 +794,7 @@
           const fixed = (pts.length - 2) * COST.bend + len;
           let defect = portClashes(edge, fp, tp) * COST.portClash + sharedBranchVertex(edge, fp) * COST.sharedBranch;
           const f = rects[edge.from], t = rects[edge.to];
+          if (facesAway(f, t, fp)) defect += COST.oppositeExit;
           if (t.cx >= f.cx - 30) {
             if (nodeMap[edge.from] && nodeMap[edge.from].type === 'decision' && fp === 'left') {
               defect += COST.backwardExit;

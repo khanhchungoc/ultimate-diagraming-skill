@@ -52,7 +52,7 @@ from version_check import REPO as GITHUB_REPO, start_async_check as start_versio
 REPO_URL = f"https://github.com/{GITHUB_REPO}"
 
 
-DEFAULT_COL_WIDTH = 220
+DEFAULT_COL_WIDTH = 200
 START_X = 56
 
 # Complexity budget (a diagram beyond these is too dense to read at Fit zoom on a 1920px screen)
@@ -61,10 +61,10 @@ SCHEMA_VERSION = 1
 ERD_SCHEMA_VERSION = 3  # ERD layout v3 (disk_format.ERD_SCHEMA_VERSION)
 
 # Zero budget limits: diagrams can be as large as the user requires.
-DEFAULT_NODE_WIDTH = 164
-DEFAULT_NODE_HEIGHT = 74
+DEFAULT_NODE_WIDTH = 144
+DEFAULT_NODE_HEIGHT = 96
 DECISION_NODE_HEIGHT = 104
-LANE_MIN_HEIGHT = 204
+LANE_MIN_HEIGHT = 226
 LANE_BOTTOM_PADDING = 36
 
 # Direction choice for a flowchart whose JSON leaves "direction" out (choose_flowchart_direction). The screen the page
@@ -98,8 +98,8 @@ class FlowchartAudit:
         # Node x/y are in flow terms (x along the flow, y across the lane) in both directions; a top-to-bottom
         # diagram ("direction": "TB") has its own sizes in those terms (engine.js LE_PROFILES.TB)
         if data.get("direction") == "TB":
-            self.node_w, self.base_h, self.dec_h = 104, 164, 164
-            self.lane_min, self.bottom_pad, self.col_w = 260, 32, 148
+            self.node_w, self.base_h, self.dec_h = 104, 144, 144
+            self.lane_min, self.bottom_pad, self.col_w = 240, 32, 164
         else:
             self.node_w, self.base_h, self.dec_h = DEFAULT_NODE_WIDTH, DEFAULT_NODE_HEIGHT, DECISION_NODE_HEIGHT
             self.lane_min, self.bottom_pad, self.col_w = LANE_MIN_HEIGHT, LANE_BOTTOM_PADDING, DEFAULT_COL_WIDTH

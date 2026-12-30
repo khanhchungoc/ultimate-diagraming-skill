@@ -8,13 +8,13 @@
       // the lane its screen width. NODE_W/NODE_H/DEC_H are a node's extent along/across the flow.
       const LE_PROFILES = {
         LR: {
-          COL_WIDTH: 220, TIGHT_STEP: 164, START_X: 56, ROW_HEIGHT: 132,
-          NODE_W: 164, MIN_GAP: 32, LABEL_MAX_W: 140, LABEL_STUB: 16, NODE_H: 74, DEC_H: 104, LANE_MIN: 204, TOP_PAD: 36, BOTTOM_PAD: 36, NEAR_MIN: 24, LOOP_ROOM: 72, LOOP_STEP: 16,
+          COL_WIDTH: 200, TIGHT_STEP: 168, START_X: 56, ROW_HEIGHT: 166,
+          NODE_W: 144, MIN_GAP: 32, LABEL_MAX_W: 140, LABEL_STUB: 16, NODE_H: 96, DEC_H: 104, LANE_MIN: 226, TOP_PAD: 36, BOTTOM_PAD: 36, NEAR_MIN: 24, LOOP_ROOM: 72, LOOP_STEP: 16,
           LABEL_ACROSS: false
         },
         TB: {
-          COL_WIDTH: 148, TIGHT_STEP: 104, START_X: 56, ROW_HEIGHT: 236,
-          NODE_W: 104, MIN_GAP: 32, LABEL_MAX_W: 140, LABEL_STUB: 16, NODE_H: 164, DEC_H: 164, LANE_MIN: 260, TOP_PAD: 32, BOTTOM_PAD: 32, NEAR_MIN: 24, LOOP_ROOM: 72, LOOP_STEP: 16,
+          COL_WIDTH: 164, TIGHT_STEP: 120, START_X: 56, ROW_HEIGHT: 216,
+          NODE_W: 104, MIN_GAP: 32, LABEL_MAX_W: 140, LABEL_STUB: 16, NODE_H: 144, DEC_H: 144, LANE_MIN: 240, TOP_PAD: 32, BOTTOM_PAD: 32, NEAR_MIN: 24, LOOP_ROOM: 72, LOOP_STEP: 16,
           LABEL_ACROSS: true   // an arrow label sits across a vertical arrow, so it needs its height, not its width, of room
         }
       };
@@ -274,6 +274,7 @@
         };
 
         // Steps 3-6: order inside lanes, lane heights, x/y, nudge-to-align
+        let seatApart = false;
         const placeNodes = (ranks, xs, zero, tight) => {
           const groups = new Map();
           nodes.forEach(n => {
@@ -478,6 +479,16 @@
                 col += 1;
                 if (col >= cap) { col = 0; row += 1; }
               }
+            });
+          });
+          // Tracks above are handed out per rank, but two ranks can share an x (a zero-length or snapped column): a step
+          // that would land on top of another in its lane takes the next free track, so no step is ever hidden. Only switched on
+          // for a finished layout that has such an overlap, so it never steers the search.
+          if (seatApart) lanes.forEach(l => {
+            const seated = [];
+            nodes.filter(n => n.laneId === l.id).sort((a, b) => sub[a.id] - sub[b.id] || X[a.id] - X[b.id]).forEach(n => {
+              while (seated.some(m => sub[m.id] === sub[n.id] && Math.abs(X[m.id] - X[n.id]) < LE.NODE_W)) sub[n.id] += 1;
+              seated.push(n);
             });
           });
           const subrows = {};
@@ -1273,6 +1284,11 @@
           }
         }
         placeNodes(best.ranks, finalXs, best.zero, best.tight);
+        if (nodes.some((n, i) => nodes.slice(i + 1).some(m => m.laneId === n.laneId && Math.abs(m.x - n.x) < LE.NODE_W
+          && n.y < m.y + nodeH(m) && m.y < n.y + nodeH(n)))) {
+          seatApart = true;
+          placeNodes(best.ranks, finalXs, best.zero, best.tight);
+        }
         // Cross-lane bend reduction (b): shift a leaf/loop-back branch blocked by a stacked sibling above/below it
         // into open left slack so its cross-lane incoming arrow drops straight in instead of jogging around the sibling.
         {

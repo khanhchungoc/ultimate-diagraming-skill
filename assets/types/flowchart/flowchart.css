@@ -1,3 +1,5 @@
+    /* A plain canvas, so only the lanes carry colour */
+    #viewport { background-image: none; }
     /* Swimlanes Container */
     #swimlanes-container {
       position: relative;
@@ -16,7 +18,7 @@
     .swimlane {
       display: flex;
       position: relative;
-      border-bottom: 1px dashed var(--border-dark);
+      border-bottom: 1px solid var(--border-dark);
       min-height: var(--lane-min-height);
       transition: background-color var(--dur-micro) var(--curve-inout);
     }
@@ -229,8 +231,8 @@
       border: none;
       border-radius: var(--radius-lg);
       padding: calc(var(--space-4) + var(--node-stroke)) calc(var(--space-8) + var(--node-stroke));
-      width: 164px;
-      height: 74px;
+      width: 144px;
+      height: 96px;
       cursor: move;
       z-index: 20;
       box-shadow: inset 0 0 0 var(--node-stroke) var(--ring), var(--shadow-sm);
@@ -247,7 +249,7 @@
     .flow-node { --node-accent: var(--task-accent); }
     .flow-node.type-start { --node-accent: var(--start-accent); }
     .flow-node.type-end { --node-accent: var(--end-accent); }
-    .flow-node.type-decision { --node-accent: var(--decision-accent); }
+    .flow-node.type-decision { --node-accent: var(--task-accent); }
     .flow-node.selected,
     .flow-node:has(.actionbar) { z-index: 53; }
     body.spec-focus-active .flow-node.selected {
@@ -272,17 +274,17 @@
       --ring: var(--end-border);
       color: var(--end-text);
     }
-    /* Unlabelled start/end: a plain circle, centred in the usual 164x74 slot (margins = (slot - size) / 2) */
+    /* Unlabelled start/end: a plain circle, centred in the usual 144x96 slot (margins = (slot - size) / 2) */
     .flow-node.terminal-dot {
       width: 40px;
       height: 40px;
-      margin: 17px 62px; /* tokens-ok: centers 40x40 dot in 164x74 node box */
+      margin: 28px 52px; /* tokens-ok: centers 40x40 dot in 144x96 node box */
       padding: 0;
       border-radius: var(--radius-round);
     }
     .flow-node.terminal-dot .node-label { width: 100%; height: 100%; min-width: 0; }
     .flow-node.type-decision {
-      width: 164px;
+      width: 144px;
       height: 104px;
       background: transparent !important;
       border: none !important;
@@ -299,8 +301,8 @@
       pointer-events: none;
     }
     .flow-node.type-decision .diamond-poly {
-      fill: var(--decision-fill);
-      stroke: var(--decision-stroke);
+      fill: var(--node-bg);
+      stroke: var(--node-border);
       stroke-width: var(--node-stroke); /* same weight as rect nodes; never changes on hover/select */
       stroke-linejoin: round;
       transition: stroke var(--dur-micro) var(--curve-out), fill var(--dur-fast) var(--curve-inout);
@@ -316,7 +318,7 @@
     body.spec-focus-active .flow-node.selected:is(.type-decision, .type-subprocess, .type-io, .type-document, .type-database, .type-delay) :is(.decision-diamond-svg, .shape-outline) {
       filter: drop-shadow(0 0 var(--space-4) var(--primary-ring));
     }
-    /* Classic flowchart shapes (subprocess, io, document, database, delay): the task's 144x64 slot and colours,
+    /* Classic flowchart shapes (subprocess, io, document, database, delay): the task's 144x96 slot and colours,
        the box transparent and the outline drawn inside it (SHAPE_OUTLINES in flowchart.js); the outline carries
        the meaning. Each label is inset clear of its outline. */
     .flow-node:is(.type-subprocess, .type-io, .type-document, .type-database, .type-delay) {
@@ -359,7 +361,7 @@
     .flow-node.type-decision .node-label {
       position: relative;
       z-index: 2;
-      color: var(--decision-text);
+      color: var(--text-main);
       font-weight: var(--weight-medium);
       max-width: 116px;
       -webkit-line-clamp: 3;   /* a diamond is taller than a step: room for a third line */
@@ -420,7 +422,7 @@
     body.reconnecting .port:not(.port-end) { opacity: 0 !important; pointer-events: none !important; }
     body.reconnecting .port-end { cursor: grabbing; }
 
-    /* On-page connector: a 32px circle with its letter, a pale violet disc with a solid violet ring, so it never
+    /* On-page connector: a 32px circle with its letter, a plain disc with a solid slate ring, so it never
        reads as a terminator (solid slate pill). No ports (a pair is never wired by hand) and no note chip (a connector is
        not a step). Clickable in ?present: a click jumps to the other end. */
     .flow-node.type-connector {
@@ -533,13 +535,13 @@
        own background colour, so an arrow passing behind it is cut cleanly around it instead of running through.
        Both sit above arrows (15), nodes (20) and edge labels (30). */
     .swimlane {
-      --lane-bg: var(--bg-panel);   /* no lane-colour tint (the pill and stripe carry the colour): lanes alternate */
+      --lane-bg: color-mix(in srgb, var(--sw-pill-bg) var(--lane-tint-mix), var(--bg-panel));   /* a faint tint of the lane's own colour; every second lane is stronger */
       /* Stripe and pill colours: the lane colour as a swatch (see shell.css) */
       --swatch-color: var(--lane-color);
       --lane-stripe: var(--sw-stripe);
       --lane-pill-solid: var(--sw-pill-solid);
     }
-    .swimlane.lane-alt { --lane-bg: var(--lane-alt-bg); }
+    .swimlane.lane-alt { --lane-bg: color-mix(in srgb, var(--sw-pill-bg) var(--lane-tint-alt-mix), var(--bg-panel)); }
     .swimlane.lane-hover, .swimlane.lane-selected, .swimlane:has(.flow-node.selected) { --lane-bg: var(--lane-hover-bg); }
     .lane-rail {
       position: absolute;
@@ -573,7 +575,9 @@
       cursor: move;
       transform-origin: 0 0;
       transform: translate(var(--pill-x, 12px), var(--pill-y, 12px));
-      font-size: var(--text-2xl);
+      font-size: var(--text-xl);
+      background: var(--lane-bg);   /* a quiet heading: plain text, the icon keeps the lane colour */
+      color: var(--text-main);
       --halo-bg: var(--lane-bg);
     }
     .lane-pill:has(.actionbar) { z-index: 53; }
@@ -584,8 +588,8 @@
     .swimlane.lane-hover .lane-pill,
     .swimlane:has(.flow-node.selected) .lane-pill,
     .swimlane.lane-selected .lane-pill {
-      background: var(--lane-pill-solid);
-      color: var(--sw-on-solid);
+      background: var(--sw-pill-bg);
+      color: var(--sw-pill-ink);
     }
     /* The lane's action bar (components/actionbar.css) over its pill, shown only while the lane is selected; placeLaneBar flips
        it under the pill near the top of the window. Not hidden while the lane is dragged (removing the drag source from
@@ -596,7 +600,7 @@
     /* The dock's Delete is not needed: the bars carry it */
     #btn-delete-selection { display: none !important; }
     body:has(.lane-pill.is-editing) .lane-bar { display: none !important; }
-    .lane-pill .lane-icon { width: auto; height: auto; border: none; background: none; border-radius: 0; color: inherit; }
+    .lane-pill .lane-icon { width: auto; height: auto; border: none; background: none; border-radius: 0; color: var(--lane-stripe); }
     /* Exports draw each pill and stripe at the lane's own top-left, whatever the view, in the resting style */
     body.exporting .lane-pill { transform: translate(12px, 12px) !important; }
     body.exporting .lane-rail { left: 0 !important; border-left-width: 3px !important; }
@@ -616,11 +620,11 @@
     .btn-shape[data-node-type="start"] svg > *    { fill: var(--start-bg);      stroke: var(--start-border); }
     .btn-shape[data-node-type="end"] svg > *      { fill: var(--end-bg);        stroke: var(--end-border); }
     .btn-shape[data-node-type="task"] svg > *     { fill: var(--node-bg);       stroke: var(--node-border); }
-    .btn-shape[data-node-type="decision"] svg > * { fill: var(--decision-fill); stroke: var(--decision-stroke); }
+    .btn-shape[data-node-type="decision"] svg > * { fill: var(--node-bg);       stroke: var(--node-border); }
     .btn-shape[data-node-type="start"]:hover svg > *    { stroke: var(--start-accent); }
     .btn-shape[data-node-type="end"]:hover svg > *      { stroke: var(--end-accent); }
     .btn-shape[data-node-type="task"]:hover svg > *     { stroke: var(--task-accent); }
-    .btn-shape[data-node-type="decision"]:hover svg > * { stroke: var(--decision-accent); }
+    .btn-shape[data-node-type="decision"]:hover svg > * { stroke: var(--task-accent); }
     /* Classic shapes: the task's colours; .tile-line is an inner stroke (bars, rim) left unfilled */
     .btn-shape:is([data-node-type="subprocess"], [data-node-type="io"], [data-node-type="document"],
       [data-node-type="database"], [data-node-type="delay"]) svg > * { fill: var(--node-bg); stroke: var(--node-border); }
@@ -629,7 +633,7 @@
     .btn-shape svg > .tile-line { fill: none; }
     /* Inner + badge on Subprocess is tiny at 32px: keep it slightly lighter so the plus stays crisp */
     .btn-shape[data-node-type="subprocess"] svg > .tile-line { stroke-width: var(--stroke-thin); }
-    /* Connector tile: matches real canvas connectors (2px violet circles, 1.25px arrow stubs, 1.5px dashed guide) */
+    /* Connector tile: matches real canvas connectors (2px slate circles, 1.25px arrow stubs, 1.5px dashed guide) */
     .btn-shape.btn-connector-tool svg > circle { fill: var(--conn-bg); stroke: var(--conn-border); stroke-width: var(--ring-md); }
     .btn-shape.btn-connector-tool svg > .tile-line { stroke: var(--connector); stroke-width: var(--stroke-thin); }
     .btn-shape.btn-connector-tool svg > .tile-gap { stroke: var(--conn-border); stroke-width: var(--ring-thin); }
@@ -722,7 +726,7 @@
       flex-direction: column;
       min-height: 0;
       border-bottom: none;
-      border-right: 1px dashed var(--border-dark);
+      border-right: 1px solid var(--border-dark);
     }
     #swimlanes-container.dir-tb .swimlane:last-child { border-right: none; }
     #swimlanes-container.dir-tb .lane-gutter { width: auto; height: var(--lane-gutter, 0px); }
@@ -916,8 +920,8 @@
     .boxes-view .flow-node:is(.type-box, .type-decision) .node-label:not([contenteditable="true"]) { max-height: 100%; }
     .boxes-view .flow-node.terminal-dot { margin: 0; }
     .boxes-view .flow-node.type-decision:not(:hover):not(.selected) .diamond-poly {
-      fill: var(--decision-fill);
-      stroke: var(--decision-stroke);
+      fill: var(--node-bg);
+      stroke: var(--node-border);
     }
     .boxes-view .flow-node.type-decision .diamond-poly { vector-effect: non-scaling-stroke; }
     .boxes-view .flow-node.type-decision .node-label {
@@ -1583,16 +1587,15 @@
 
     .spec-lane-badge {
       flex: none;
-      display: inline-flex;
-      align-items: center;
-      max-width: min(120px, 42%);
-      padding: var(--space-2) var(--space-8);
+      display: block;
+      max-width: 45%;
+      padding: 0;
       border: 0;
-      border-radius: var(--radius-pill);
-      background: var(--sw-pill-bg, var(--bg-soft));
-      color: var(--sw-pill-ink, var(--text-soft));
+      border-radius: 0;
+      background: none;
+      color: var(--text-soft);
       font-size: var(--text-rem-xs);
-      font-weight: var(--weight-semibold);
+      font-weight: var(--weight-medium);
       line-height: var(--leading-tight);
       overflow: hidden;
       text-overflow: ellipsis;
