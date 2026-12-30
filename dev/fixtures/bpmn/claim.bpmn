@@ -1,0 +1,89 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" id="defs" targetNamespace="urn:example:claim">
+  <collaboration id="collab" name="Insurance Claim Handling">
+    <participant id="insurer" name="Insurer" processRef="claim"/>
+    <participant id="customer" name="Customer"/>
+    <messageFlow id="m_submit" name="Claim form" sourceRef="customer" targetRef="received"/>
+    <messageFlow id="m_ask" name="Request for documents" sourceRef="ask_docs" targetRef="customer"/>
+    <messageFlow id="m_withdraw" name="Withdrawal" sourceRef="customer" targetRef="withdrawn"/>
+    <messageFlow id="m_result" name="Decision letter" sourceRef="notify" targetRef="customer"/>
+  </collaboration>
+  <process id="claim" isExecutable="false">
+    <laneSet id="lanes">
+      <lane id="handler" name="Claim Handler">
+        <flowNodeRef>received</flowNodeRef>
+        <flowNodeRef>register</flowNodeRef>
+        <flowNodeRef>complete</flowNodeRef>
+        <flowNodeRef>ask_docs</flowNodeRef>
+        <flowNodeRef>notify</flowNodeRef>
+        <flowNodeRef>cancelled</flowNodeRef>
+        <flowNodeRef>closed</flowNodeRef>
+        <flowNodeRef>ask_docs_end</flowNodeRef>
+      </lane>
+      <lane id="assessor" name="Assessor">
+        <flowNodeRef>split</flowNodeRef>
+        <flowNodeRef>assess</flowNodeRef>
+        <flowNodeRef>join</flowNodeRef>
+        <flowNodeRef>decide</flowNodeRef>
+        <flowNodeRef>reject</flowNodeRef>
+        <flowNodeRef>escalate</flowNodeRef>
+        <flowNodeRef>escalated</flowNodeRef>
+      </lane>
+      <lane id="finance" name="Finance">
+        <flowNodeRef>fraud</flowNodeRef>
+        <flowNodeRef>pay</flowNodeRef>
+      </lane>
+    </laneSet>
+    <startEvent id="received" name="Claim received">
+      <messageEventDefinition id="received_def"/>
+    </startEvent>
+    <userTask id="register" name="Register claim"/>
+    <exclusiveGateway id="complete" name="Complete?" default="f_missing"/>
+    <userTask id="ask_docs" name="Request documents"/>
+    <parallelGateway id="split"/>
+    <userTask id="assess" name="Assess damage"/>
+    <serviceTask id="fraud" name="Check fraud score"/>
+    <parallelGateway id="join"/>
+    <exclusiveGateway id="decide" name="Approve?"/>
+    <manualTask id="reject" name="Write rejection reason"/>
+    <subProcess id="pay" name="Pay claim"/>
+    <userTask id="notify" name="Notify customer"/>
+    <endEvent id="closed" name="Claim closed"/>
+    <endEvent id="cancelled" name="Claim cancelled"/>
+    <task id="escalate" name="Escalate to senior assessor"/>
+    <endEvent id="escalated" name="Escalated"/>
+    <boundaryEvent id="overdue" name="3 days" attachedToRef="assess">
+      <timerEventDefinition id="overdue_def"/>
+    </boundaryEvent>
+    <boundaryEvent id="withdrawn" name="Withdrawn" attachedToRef="register">
+      <messageEventDefinition id="withdrawn_def"/>
+    </boundaryEvent>
+    <boundaryEvent id="reminder" name="7 days" attachedToRef="ask_docs" cancelActivity="false">
+      <messageEventDefinition id="reminder_def"/>
+    </boundaryEvent>
+    <sequenceFlow id="f1" sourceRef="received" targetRef="register"/>
+    <sequenceFlow id="f2" sourceRef="register" targetRef="complete"/>
+    <sequenceFlow id="f_missing" name="No" sourceRef="complete" targetRef="ask_docs"/>
+    <sequenceFlow id="f_complete" name="Yes" sourceRef="complete" targetRef="split"/>
+    <sequenceFlow id="f3" sourceRef="ask_docs" targetRef="register"/>
+    <sequenceFlow id="f4" sourceRef="split" targetRef="assess"/>
+    <sequenceFlow id="f5" sourceRef="split" targetRef="fraud"/>
+    <sequenceFlow id="f6" sourceRef="assess" targetRef="join"/>
+    <sequenceFlow id="f7" sourceRef="fraud" targetRef="join"/>
+    <sequenceFlow id="f8" sourceRef="join" targetRef="decide"/>
+    <sequenceFlow id="f9" name="Yes" sourceRef="decide" targetRef="pay"/>
+    <sequenceFlow id="f10" name="No" sourceRef="decide" targetRef="reject"/>
+    <sequenceFlow id="f11" sourceRef="pay" targetRef="notify"/>
+    <sequenceFlow id="f12" sourceRef="reject" targetRef="notify"/>
+    <sequenceFlow id="f13" sourceRef="notify" targetRef="closed"/>
+    <sequenceFlow id="f14" sourceRef="overdue" targetRef="escalate"/>
+    <sequenceFlow id="f15" sourceRef="escalate" targetRef="escalated"/>
+    <sequenceFlow id="f16" sourceRef="withdrawn" targetRef="cancelled"/>
+    <sequenceFlow id="f17" sourceRef="reminder" targetRef="ask_docs_end"/>
+    <endEvent id="ask_docs_end" name="Reminder sent"/>
+    <textAnnotation id="sla">
+      <text>Target: decision within 10 working days.</text>
+    </textAnnotation>
+    <association id="a1" sourceRef="decide" targetRef="sla"/>
+  </process>
+</definitions>

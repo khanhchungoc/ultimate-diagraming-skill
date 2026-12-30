@@ -1,6 +1,6 @@
 # Plan: read-only BPMN diagram type (`diagramType: "bpmn"`)
 
-**Status:** In progress. Approved 2026-12-30. Step 1 (trial) is under review.
+**Status:** In progress. Approved 2026-12-30. Steps 1 and 2 are complete. Step 1 was approved on 2026-12-30.
 
 The agent writes a `.bpmn` file without positions. The tool checks it, lays it out, and builds one read-only page with the look of the flowchart.
 
@@ -39,6 +39,7 @@ Not in the MVP: editing, several open pools, expanded subprocesses, and data obj
 
 ## Checks
 
+- On `main` (00cec1a), `check_golden.py` passes 40 of 61 cases and `check_router_equiv.mjs` differs in 125 of 128. Compare each change with the `main` output, not with the saved references.
 - Flowchart layouts and routes stay identical (`check_golden.py`, `check_router_equiv.mjs`).
 - Each stop has light and dark screenshots.
 - The browser tests for changed items run on all device types before a merge.
