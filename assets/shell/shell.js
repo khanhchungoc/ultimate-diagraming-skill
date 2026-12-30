@@ -26,7 +26,11 @@
       // The type's engine.js must define layoutDiagram(data): lay out `data` in place, no DOM access.
       // Shared scope for plugins: chartData, scale/panX/panY, viewport, stage, updateStatus(), fitView().
       let plugin = null;
-      function registerDiagramPlugin(p) { plugin = p; if (typeof syncCopyMenu === 'function') syncCopyMenu(); }
+      function registerDiagramPlugin(p) {
+        plugin = p;
+        document.body.classList.toggle('read-only', !!p.readOnly);   // shell.css hides every edit control
+        if (typeof syncCopyMenu === 'function') syncCopyMenu();
+      }
 
       // --- SWATCHES: the colours a flowchart lane, a sequence participant or frame, or an ERD table may carry ---
       // Diagram data stores a palette slot ("1".."9", TOKENS.palette from assets/tokens/default.json) or a custom hex. A
@@ -810,6 +814,59 @@
         }
         return { confirm, closeConfirm, isConfirmOpen: () => !!confirmEl, buildIconPicker, openIconPicker, closeIconPicker, isIconPickerOpen: () => !!iconPickerEl, noteCard, chevron, port, actionBar, abButton, abSep, abBreak, chromeTop, roomAbove, barSize, fitBar, pinBar, clearBars, repositionBars, colorKey, icon, iconEl, logo, hasLogo: (n) => getLogoEntry(n) !== undefined, toast: (m) => showToast(m) };
       })();
+
+      // --- LANE ICONS AND LABEL FIT (flowchart and bpmn) ---
+      // Lane icons: lane.icon names an entry of the icon registry (ICONS, assets/icons/default.json). A lane without one
+      // (older files, hand-edited JSON) gets a guess from its name, so every lane pill still carries an icon.
+      const LANE_ICON_GUESS = [
+        [/risk|compliance|security|legal|audit|fraud|admin/, 'shield'],
+        [/customer|client|applicant|requester|end.?user|\buser\b/, 'user'],
+        [/support|help.?desk|service.?desk|call.?cent/, 'headset'],
+        [/finance|billing|treasury|account(?:s|ing)\b/, 'banknote'],
+        [/payment|card/, 'credit-card'],
+        [/warehouse|logistic|shipping|delivery|fulfil/, 'truck'],
+        [/inventory|package|parcel/, 'package'],
+        [/mail|notif|message/, 'mail'],
+        [/external|third.?party|partner|vendor|integration/, 'globe'],
+        [/devops|\bops\b|operat|platform|infra|sre|release/, 'cog'],
+        [/test|\bqa\b|quality|verif/, 'check'],
+        [/\bba\b|analyst|product|requirement|\bpo\b/, 'clipboard'],
+        [/front.?end|\bui\b|\bux\b|web|portal|browser|mobile/, 'monitor'],
+        [/develop|engineer|back.?end|software|\bapi\b|\bcode/, 'code'],
+        [/data|storage/, 'database'],
+        [/engine|system|automat|service|bot|workflow|underwrit/, 'cpu'],
+        [/cloud/, 'cloud'],
+        [/sales|account manager|officer|manager|broker/, 'briefcase'],
+        [/core|lead|exec|board|committee|steer|management/, 'flag']
+      ];
+      function laneIconName(lane) {
+        if (lane.icon && ICONS[lane.icon]) return lane.icon;
+        const name = String(lane.name || '').toLowerCase();
+        const hit = LANE_ICON_GUESS.find(([re]) => re.test(name));
+        return hit ? hit[1] : 'users';
+      }
+      // A label that needs more lines than its clamp steps its font down 1px at a time, to FIT_MIN_PX (TOKENS.type.fitMin).
+      // data-base-px keeps the designed size for the legibility report, so a fitted label does not count as small text.
+      const FIT_MIN_PX = parseFloat(TOKENS.type.fitMin);
+      // The same for many labels at once, reading before writing so a render forces one layout, not one per label:
+      // every size is reset, then all are measured together, and only the few that overflow step down (each step
+      // needs a fresh measure of that label alone)
+      function fitNodeLabels(labels) {
+        for (let i = 0; i < labels.length; i++) { labels[i].style.fontSize = ''; delete labels[i].dataset.basePx; }
+        const over = (label) => label.scrollHeight > label.clientHeight + 2 || label.scrollWidth > label.clientWidth + 2;
+        const tooBig = [];
+        for (let i = 0; i < labels.length; i++) {
+          const label = labels[i];
+          if (label.isConnected && over(label)) tooBig.push({ label, base: parseFloat(getComputedStyle(label).fontSize) });
+        }
+        for (const { label, base } of tooBig) {
+          label.dataset.basePx = base;
+          for (let px = Math.ceil(base) - 1; px >= FIT_MIN_PX; px--) {
+            label.style.fontSize = `${px}px`;
+            if (!over(label)) break;
+          }
+        }
+      }
 
       // --- ENGINE SOURCE (for plugins that run a background Web Worker, e.g. ERD) ---
       // Captured synchronously while this script runs so both inline <script> and external <script src="app.js">
@@ -1775,8 +1832,10 @@
         document.title = chartTitleEl.textContent;
         publishedTitle = document.title;
 
+        if (plugin.readOnly) chartTitleEl.removeAttribute('title');
         chartTitleEl.addEventListener('dblclick', (e) => {
           e.stopPropagation();
+          if (plugin.readOnly) return;
           chartTitleEl.contentEditable = 'true';
           chartTitleEl.focus();
           const range = document.createRange();
@@ -2024,8 +2083,9 @@
       function setStatusBadge(unsaved) {
         hasUnsavedChanges = unsaved;
         if (unsaved) reloadExpected = false;
-        if (artifactMode === 'view-only') {
-          setStatusBadgeText("View only", "badge badge-status", unsaved ? 'Your edits are not kept. Use Export > HTML file to keep them.' : 'You cannot save this artifact.');
+        if (artifactMode === 'view-only' || (plugin && plugin.readOnly)) {
+          if (hostMode) hostPostDirty(false);
+          setStatusBadgeText("View only", "badge badge-status", plugin.readOnly ? 'This diagram type cannot be edited here.' : unsaved ? 'Your edits are not kept. Use Export > HTML file to keep them.' : 'You cannot save this artifact.');
           return;
         }
         if (artifactMode === 'publish' && !unsaved) {
@@ -4679,6 +4739,7 @@
       }
 
       async function saveToFile() {
+        if (plugin.readOnly) return;
         if (hostSaveMode()) return hostedSave();
         const downloadDirect = async () => {
           try {

@@ -182,7 +182,7 @@
 
         // The pool and its lanes. A lane's name sits at its start, in a gutter the steps keep clear of.
         const pill = Math.max(...model.lanes.map(l => (tb ? BPMN.LANE_GUTTER * 3
-          : Math.min(220, bpmnText(l.src.name).length * FONT_M.label + BPMN.LANE_PILL_PAD))));
+          : Math.min(260, bpmnText(l.src.name).length * FONT_M.label * 1.2 + BPMN.LANE_PILL_PAD))));
         const gutter = Math.max(0, Math.ceil(BPMN.LANE_GUTTER * 2 + pill - (LE.START_X - 24)));
         const header = data.pool ? BPMN.POOL_HEADER : 0;
         const slotAlong = tb ? LE.NODE_W : BPMN.TASK_W;

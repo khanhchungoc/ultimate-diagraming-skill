@@ -777,35 +777,7 @@
         return g;
       }
 
-      // Lane icons: lane.icon names an entry of the icon registry (ICONS, assets/icons/default.json). A lane without one
-      // (older files, hand-edited JSON) gets a guess from its name, so every lane pill still carries an icon.
-      const LANE_ICON_GUESS = [
-        [/risk|compliance|security|legal|audit|fraud|admin/, 'shield'],
-        [/customer|client|applicant|requester|end.?user|\buser\b/, 'user'],
-        [/support|help.?desk|service.?desk|call.?cent/, 'headset'],
-        [/finance|billing|treasury|account(?:s|ing)\b/, 'banknote'],
-        [/payment|card/, 'credit-card'],
-        [/warehouse|logistic|shipping|delivery|fulfil/, 'truck'],
-        [/inventory|package|parcel/, 'package'],
-        [/mail|notif|message/, 'mail'],
-        [/external|third.?party|partner|vendor|integration/, 'globe'],
-        [/devops|\bops\b|operat|platform|infra|sre|release/, 'cog'],
-        [/test|\bqa\b|quality|verif/, 'check'],
-        [/\bba\b|analyst|product|requirement|\bpo\b/, 'clipboard'],
-        [/front.?end|\bui\b|\bux\b|web|portal|browser|mobile/, 'monitor'],
-        [/develop|engineer|back.?end|software|\bapi\b|\bcode/, 'code'],
-        [/data|storage/, 'database'],
-        [/engine|system|automat|service|bot|workflow|underwrit/, 'cpu'],
-        [/cloud/, 'cloud'],
-        [/sales|account manager|officer|manager|broker/, 'briefcase'],
-        [/core|lead|exec|board|committee|steer|management/, 'flag']
-      ];
-      function laneIconName(lane) {
-        if (lane.icon && ICONS[lane.icon]) return lane.icon;
-        const name = String(lane.name || '').toLowerCase();
-        const hit = LANE_ICON_GUESS.find(([re]) => re.test(name));
-        return hit ? hit[1] : 'users';
-      }
+      // Lane icons: laneIconName (shell.js)
       function laneIconEl(lane, size = 20) {
         const chip = document.createElement('span');
         chip.className = 'lane-icon';
@@ -954,33 +926,10 @@
 
       // Every node fits its text by width in pixels, not characters ("Dispatch Replacement Laptop" is too wide for a task's
       // two lines at full size, "Dispatch Replacement" + "Laptop" fits once stepped down; narrow shapes need it most): "Specification?" fits a diamond
-      // line, "Standard Spec?" (same length, wider letters) does not. A label that needs a third line steps its
-      // font down 1px at a time, to FIT_MIN_PX (TOKENS.type.fitMin), until it fits the 2-line clamp. data-base-px keeps the
-      // designed size for the legibility report (shell.js), so a fitted label does not count as small text.
-      const FIT_MIN_PX = parseFloat(TOKENS.type.fitMin);
+      // line, "Standard Spec?" (same length, wider letters) does not. The stepping down is fitNodeLabels (shell.js).
       function fitNodeLabel(label, type) {
         if (type !== 'connector') fitNodeLabels([label]);
       }
-      // The same for many labels at once, reading before writing so a render forces one layout, not one per label:
-      // every size is reset, then all are measured together, and only the few that overflow step down (each step
-      // needs a fresh measure of that label alone)
-      function fitNodeLabels(labels) {
-        for (let i = 0; i < labels.length; i++) { labels[i].style.fontSize = ''; delete labels[i].dataset.basePx; }
-        const over = (label) => label.scrollHeight > label.clientHeight + 2 || label.scrollWidth > label.clientWidth + 2;
-        const tooBig = [];
-        for (let i = 0; i < labels.length; i++) {
-          const label = labels[i];
-          if (label.isConnected && over(label)) tooBig.push({ label, base: parseFloat(getComputedStyle(label).fontSize) });
-        }
-        for (const { label, base } of tooBig) {
-          label.dataset.basePx = base;
-          for (let px = Math.ceil(base) - 1; px >= FIT_MIN_PX; px--) {
-            label.style.fontSize = `${px}px`;
-            if (!over(label)) break;
-          }
-        }
-      }
-
       // --- ON-PAGE CONNECTORS ---
       // A pair of lettered circles standing for one long arrow (engine.js ON-PAGE CONNECTORS has the data rules and
       // the layout). A pair is made by splitting a selected arrow (the Split chip), never by wiring circles by hand:

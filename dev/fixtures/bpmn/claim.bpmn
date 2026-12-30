@@ -59,7 +59,7 @@
       <messageEventDefinition id="withdrawn_def"/>
     </boundaryEvent>
     <boundaryEvent id="reminder" name="7 days" attachedToRef="ask_docs" cancelActivity="false">
-      <messageEventDefinition id="reminder_def"/>
+      <timerEventDefinition id="reminder_def"/>
     </boundaryEvent>
     <sequenceFlow id="f1" sourceRef="received" targetRef="register"/>
     <sequenceFlow id="f2" sourceRef="register" targetRef="complete"/>

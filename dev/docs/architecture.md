@@ -118,6 +118,7 @@ A type's `<type>.js` ends by calling `registerDiagramPlugin({...})`. The shell c
 | `contentEl` | Element whose size is fitted/panned |
 | `report` | CSS selectors the render report scans: `node`, `label`, `labelText`, `nodeText`. Elements must carry `data-node-id` / `data-edge-id`. |
 | `render()` | Draw `chartData` |
+| `readOnly` (optional) | `true` for a view-only type (BPMN). The shell adds `body.read-only` (shell.css hides Save, undo, redo, Tidy, Delete and every `[data-edit]` control or help row), locks the title, shows "View only" and makes save do nothing. Search, theme, Present, export, Fit and Display stay. A type without `fromMermaid` has no Mermaid import or paste. |
 | `tidy()` (optional) | The Tidy button: the plugin lays out, renders and records the undo step itself (it may run the engine in a Web Worker and finish later). Missing means the shell calls `layoutDiagram(chartData)`, `render()` and `updateStatus(true)`. The ERD uses it (see ERD layout and curves) |
 | `tidyResult()` | Publish positions as `<script id="tidy-result">` (used by `?tidy` and the parity check) |
 | `isBackground(el)` | True for blank canvas, so a drag pans instead of selecting |

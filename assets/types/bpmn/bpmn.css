@@ -1,1 +1,197 @@
-/* Placeholder: the page renderer comes next. */
+    /* A plain canvas: no dot grid behind the lanes */
+    #viewport { background-image: none; }
+    /* The flowchart's swimlane colours (tokens flow-*), set on the diagram only. The flowchart's own lane rules depend on its
+       flex columns and pinned headers, so the lanes here (placed from data.geo) have their own rules on the same tokens. */
+    #bpmn-canvas {
+      position: relative;
+      margin: var(--space-40);
+      --connector: var(--flow-connector);
+      --node-border: var(--flow-node-border);
+      --node-bg: var(--flow-node-bg);
+      --text-main: var(--flow-text-main);
+      --bg-panel: var(--flow-bg-panel);
+      --lane-alt-bg: var(--flow-lane-alt-bg);
+      --end-bg: var(--flow-end-bg);
+      color: var(--text-main);
+      user-select: none;
+    }
+    .bpmn-surface {
+      position: absolute;
+      box-sizing: border-box;
+      overflow: hidden;
+      border: 1px solid var(--border-dark);
+      border-radius: var(--radius-4xl);
+      background: var(--bg-panel);
+      box-shadow: var(--shadow-canvas);
+    }
+    body.embed .bpmn-surface { box-shadow: none; }
+    .bpmn-lane {
+      position: absolute;
+      box-sizing: border-box;
+      background: var(--bg-panel);
+    }
+    .bpmn-lane.is-alt { background: var(--lane-alt-bg); }
+    .dir-lr .bpmn-lane { border-left: 3px solid var(--sw-stripe, var(--border-dark)); border-bottom: 1px solid var(--border-dark); }
+    .dir-tb .bpmn-lane { border-top: 3px solid var(--sw-stripe, var(--border-dark)); border-right: 1px solid var(--border-dark); }
+    .dir-lr .bpmn-lane.is-last { border-bottom: none; }
+    .dir-tb .bpmn-lane.is-last { border-right: none; }
+    /* Without a pool the lanes carry the surface's corners, so the stripe follows the curve */
+    .dir-lr .bpmn-lane.is-first-corner { border-top-left-radius: var(--radius-4xl); }
+    .dir-lr .bpmn-lane.is-last-corner { border-bottom-left-radius: var(--radius-4xl); }
+    .dir-tb .bpmn-lane.is-first-corner { border-top-left-radius: var(--radius-4xl); }
+    .dir-tb .bpmn-lane.is-last-corner { border-top-right-radius: var(--radius-4xl); }
+    .no-colors .bpmn-lane { border-left-color: var(--border-dark); border-top-color: var(--border-dark); }
+
+    .bpmn-pool-header {
+      position: absolute;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-sizing: border-box;
+      overflow: hidden;
+      background: var(--bg-panel);
+      font-size: var(--text-xl);
+      font-weight: var(--weight-semibold);
+    }
+    .dir-lr .bpmn-pool-header { border-right: 1px solid var(--border-dark); }
+    .dir-tb .bpmn-pool-header { border-bottom: 1px solid var(--border-dark); }
+    .bpmn-pool-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; max-height: 100%; padding: var(--space-4); }
+    .dir-lr .bpmn-pool-header .bpmn-pool-name,
+    .dir-tb .bpmn-participant .bpmn-pool-name { writing-mode: vertical-rl; transform: rotate(180deg); }   /* reads bottom to top */
+    .bpmn-participant {
+      position: absolute;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-sizing: border-box;
+      overflow: hidden;
+      border: 1px solid var(--border-dark);
+      border-radius: var(--radius-2xl);
+      background: var(--lane-alt-bg);
+      box-shadow: var(--shadow-canvas);
+      font-size: var(--text-xl);
+      font-weight: var(--weight-semibold);
+    }
+
+    .bpmn-layer { position: absolute; inset: 0; pointer-events: none; }
+    .bpmn-layer > * { pointer-events: auto; }
+    .bpmn-layer.is-labels { z-index: 25; }
+    .bpmn-layer.is-pills { z-index: 40; }
+    .bpmn-lane-pill {
+      position: absolute;
+      --sw-pill-bg: var(--bg-panel);
+      --halo-bg: var(--bg-panel);
+      background: var(--bg-panel);
+      color: var(--text-main);
+      font-size: var(--text-xl-plus);
+      font-weight: var(--weight-medium);
+    }
+    .bpmn-lane-pill.is-alt { --halo-bg: var(--lane-alt-bg); background: var(--lane-alt-bg); }
+    .bpmn-lane-pill:hover { box-shadow: var(--halo); }
+    .dir-tb .bpmn-lane-pill { transform: translateX(-50%); white-space: normal; text-align: center; border-radius: var(--radius-lg); }
+    .bpmn-lane-icon { display: inline-flex; flex: none; color: var(--sw-stripe, var(--text-soft)); }
+    .no-colors .bpmn-lane-icon { color: var(--text-soft); }
+    .bpmn-lane-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+
+    /* Steps: the flowchart's card */
+    .bpmn-node { position: absolute; }
+    .bpmn-layer > .bpmn-node { z-index: 20; }
+    .bpmn-layer > .bpmn-attached { z-index: 22; }
+    .bpmn-task {
+      box-sizing: border-box;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: var(--space-8) var(--space-8);
+      border-radius: var(--radius-lg);
+      background: var(--node-bg);
+      --ring: var(--node-border);
+      --ring-w: var(--ring-thin);
+      box-shadow: inset 0 0 0 var(--ring-w) var(--ring), var(--shadow-sm);
+      font-size: var(--text-xl-plus);
+      line-height: var(--t-title-leading);
+      text-align: center;
+    }
+    .bpmn-task.has-icon { padding-top: var(--space-24); }
+    .bpmn-task.type-subprocess { padding-bottom: var(--space-20); }
+    .bpmn-task-icon { position: absolute; left: var(--space-8); top: var(--space-8); display: inline-flex; color: var(--text-soft); }
+    .bpmn-node-title {
+      width: 100%;
+      overflow: hidden;
+      word-break: break-word;
+      display: -webkit-box;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 3;
+      line-clamp: 3;
+    }
+    .bpmn-sub-mark { position: absolute; left: calc(50% - 8px); bottom: var(--space-4); fill: none; stroke: var(--node-border); stroke-width: 1.25; }
+
+    /* Symbols */
+    .bpmn-symbol { display: block; overflow: visible; fill: none; color: var(--text-main); }
+    .bpmn-ring { fill: var(--node-bg); stroke: var(--node-border); stroke-width: var(--ring-thin); }
+    .bpmn-ring.is-inner { fill: none; }
+    .is-start .bpmn-ring { fill: var(--start-bg); stroke: var(--start-border); }
+    .is-start { color: var(--start-text); }
+    .is-end .bpmn-ring { fill: var(--end-bg); stroke: var(--end-border); stroke-width: 4px; }
+    .is-end { color: var(--end-text); }
+    .bpmn-glyph { fill: none; stroke: currentColor; stroke-width: 1.5px; stroke-linecap: round; stroke-linejoin: round; }
+    .bpmn-glyph.is-filled { fill: currentColor; }
+    .bpmn-glyph.is-cut { stroke: var(--node-bg); }
+    .is-end .bpmn-glyph.is-cut { stroke: var(--end-bg); }
+    .bpmn-hand { stroke: currentColor; stroke-width: var(--ring-md); stroke-linecap: round; }
+    .bpmn-diamond { fill: var(--flow-decision-fill); stroke: var(--flow-decision-stroke); stroke-width: var(--ring-thin); stroke-linejoin: miter; }
+    .is-gateway .bpmn-mark { fill: none; stroke: currentColor; stroke-width: 3.5px; stroke-linecap: round; }
+
+    /* Lines. The pill is components/edge.css */
+    .bpmn-lines { position: absolute; left: 0; top: 0; z-index: 15; overflow: visible; pointer-events: none; }
+    .bpmn-lines .edge-line { stroke-width: var(--ring-thin); }
+    .bpmn-lines .edge-line.is-message { stroke-dasharray: 6 5; }
+    .bpmn-lines .edge-line.hl-in { stroke: var(--edge-in); stroke-width: 2.25px; marker-end: url(#arrowhead-in); }
+    .bpmn-lines .edge-line.hl-out { stroke: var(--edge-out); stroke-width: 2.25px; marker-end: url(#arrowhead-out); }
+    .bpmn-lines .edge-line.is-message.hl-in { marker-start: url(#bpmn-msg-start-in); marker-end: url(#bpmn-msg-end-in); }
+    .bpmn-lines .edge-line.is-message.hl-out { marker-start: url(#bpmn-msg-start-out); marker-end: url(#bpmn-msg-end-out); }
+    .bpmn-head { stroke-width: 0.75px; stroke-linejoin: round; }
+    .bpmn-open-head { fill: var(--bg-panel); stroke-width: 1.25px; stroke-linejoin: round; }
+    .bpmn-default-mark { fill: none; stroke: var(--connector); stroke-width: var(--ring-thin); stroke-linecap: round; }
+    .bpmn-note-bracket { fill: none; stroke: var(--node-border); stroke-width: var(--ring-thin); }
+    .bpmn-note-link { fill: none; stroke: var(--connector); stroke-width: var(--ring-thin); stroke-dasharray: 1 4; stroke-linecap: round; }
+
+    .edge-label {   /* components-ok: position only */
+      transform: translate(-50%, -50%);
+      z-index: 30;
+    }
+    /* As in the flowchart, a resting label is only its text on the line; the pill shows on hover and highlight */
+    .edge-label:not(:hover, .hl-in, .hl-out) { clip-path: inset(3.5px 4.5px round 3px); background: var(--label-lane-bg); }   /* components-ok: the flowchart's text-only rest look */
+    .bpmn-edge-text {
+      display: -webkit-box;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 2;
+      line-clamp: 2;
+      overflow: hidden;
+      overflow-wrap: break-word;
+      font-size: var(--text-lg);
+    }
+
+    /* Names drawn outside a shape, and notes */
+    .bpmn-label { position: absolute; font-size: var(--text-lg); line-height: var(--lineBox-18, 18px); }
+    .bpmn-label-text, .bpmn-note-text {
+      display: -webkit-box;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 3;
+      line-clamp: 3;
+      overflow: hidden;
+      overflow-wrap: break-word;
+    }
+    .bpmn-note { position: absolute; box-sizing: border-box; padding: var(--space-8) var(--space-8) var(--space-8) var(--space-12); font-size: var(--text-md); line-height: var(--line-18); color: var(--text-muted); }
+    .bpmn-note-text { -webkit-line-clamp: 6; line-clamp: 6; }
+
+    /* The notice about simplified symbols */
+    .bpmn-notice { position: fixed; right: var(--dock-inset); bottom: calc(var(--dock-inset) + env(safe-area-inset-bottom, 0px)); z-index: 160; }
+    .bpmn-notice[hidden] { display: none; }
+    .bpmn-notice > .btn { background: var(--bg-panel); border: 1px solid var(--border-dark); box-shadow: var(--shadow-md); gap: var(--space-4); }
+    .bpmn-notice > .menu { top: auto; bottom: calc(100% + var(--space-4)); width: max-content; max-width: min(360px, calc(100vw - 2 * var(--space-12))); max-height: 50vh; overflow: auto; }
+    .bpmn-notice-list ul { margin: 0; padding: var(--space-4) var(--space-12) var(--space-4) var(--space-24); font-size: var(--t-control-size); line-height: var(--leading-relaxed); }
+    body.embed .bpmn-notice, body.capture .bpmn-notice { display: none; }
+    @media (max-width: 700px) {
+      .bpmn-notice { bottom: calc(var(--dock-inset) + var(--space-48) + env(safe-area-inset-bottom, 0px)); }
+    }
