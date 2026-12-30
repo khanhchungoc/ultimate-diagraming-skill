@@ -1591,7 +1591,7 @@ def auto_lane_icons(data: Dict[str, Any]) -> Tuple[Dict[str, Any], str]:
 # Shared component styles (assets/components/<name>.css), in cascade order. The dock comes before the buttons because
 # its `.toolbar-center .btn` rules and `.btn:disabled` have equal weight and the disabled look must win; toggle comes
 # after both so a pressed toggle wins inside the dock.
-COMPONENTS = ("dock", "badge", "button", "toggle", "toast", "hint", "popover", "note", "swatch", "pill", "edge", "frame", "chevron", "port", "item-states", "actionbar", "colorkey", "search")
+COMPONENTS = ("dock", "badge", "button", "toggle", "toast", "hint", "popover", "note", "swatch", "pill", "lane", "edge", "frame", "chevron", "port", "item-states", "actionbar", "colorkey", "search")
 
 
 def components_css() -> str:

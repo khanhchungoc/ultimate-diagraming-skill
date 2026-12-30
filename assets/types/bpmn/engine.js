@@ -12,8 +12,8 @@
       // Input ids are only used as Map keys and as keys of prototype-less objects: any string is safe.
       const BPMN = {
         TASK_W: 144, TASK_H: 96, EVENT: 44, GATEWAY: 60,
-        LANE_GUTTER: 12, LANE_PILL_PAD: 48, POOL_HEADER: 36, BAR: 56, BAR_GAP: 72, BAR_STACK: 16,
-        LABEL_W: 140, LABEL_LINES: 3, LABEL_LINE_H: 18, ROOM_LR: 80, ROOM_TB: 128, NOTE_W: 160, MARGIN: 8, END_PAD: 48,
+        LANE_GUTTER: 12, LANE_PILL_PAD: 48, LANE_PILL_MAX: 260, LANE_PILL_H: 32, POOL_HEADER: 36, BAR: 56, BAR_TB: 144, BAR_GAP: 72, BAR_STACK: 16,
+        LABEL_W: 140, LABEL_LINES: 3, LABEL_LINE_H: 18, ROOM_LR: 80, ROOM_TB: 128, NOTE_W: 160, NOTE_PAD: 8, TASK_ICON: 18, SUB_MARK: 16, MARGIN: 8, END_PAD: 48,
       };
       const BPMN_EVENTS = new Set(['start', 'end', 'catch', 'throw']);
       const BPMN_GATEWAYS = new Set(['exclusive', 'parallel', 'inclusive', 'eventBased']);
@@ -66,8 +66,52 @@
         }));
       }
 
-      const bpmnAttachedEvents = (model, boxes, tb) => placeAttachedEvents({ boxes, tb, events: model.events.map(v => ({
-        id: v.id, hostId: v.host, toIds: model.attached.filter(e => e.event === v.id).map(e => e.to) })) });
+      // What an event icon must leave free on a task: the type icon's corner and the subprocess mark
+      function bpmnKeep(model, boxes) {
+        return new Map(model.nodes.filter(n => n.kind === 'task').map(n => {
+          const b = boxes.get(n.id), list = [];
+          if (/^(user|service|manual)Task$/.test(n.src.type)) list.push({ x: b.x + 8, y: b.y + 8, w: BPMN.TASK_ICON, h: BPMN.TASK_ICON });
+          if (n.src.type === 'subprocess') list.push({ x: b.x + (b.w - BPMN.SUB_MARK) / 2, y: b.y + b.h - BPMN.SUB_MARK - 4, w: BPMN.SUB_MARK, h: BPMN.SUB_MARK });
+          return [n.id, list];
+        }));
+      }
+
+      // The attached events' spots, given the main arrows. Message partners aim the icon too: a closed pool lies far
+      // before or after the lanes, a step where it is drawn.
+      function bpmnAttachedEvents(data, model, boxes, tb, routes, laneDividers, roomy) {
+        const nodeAt = new Map(model.nodes.map(n => [n.src.id, boxes.get(n.id)]));
+        const bars = new Map(bpmnBarSides(data, model).map(b => [b.p.id, b.after ? 1e5 : -1e5]));
+        const aims = v => (data.messages || []).flatMap(m => {
+          const other = m && (m.from === v.src.id ? m.to : m.to === v.src.id ? m.from : null);
+          const host = boxes.get(v.host);
+          if (nodeAt.has(other)) { const b = nodeAt.get(other); return [[b.x + b.w / 2, b.y + b.h / 2]]; }
+          if (!bars.has(other)) return [];
+          return [tb ? [bars.get(other), host.y + host.h / 2] : [host.x + host.w / 2, bars.get(other)]];
+        });
+        const main = model.edges.filter(e => e.label && routes.has(e.id)).map(e => {
+          const r = routes.get(e.id), size = bpmnLabelSize(e.label, LE.LABEL_MAX_W);
+          return { x: r.midX - size.w / 2, y: r.midY - size.h / 2, ...size };
+        });
+        return placeAttachedEvents({ boxes, tb, routes, mainEdges: model.edges, laneDividers, labelMaxW: LE.LABEL_MAX_W, labels: main, roomy,
+          keep: bpmnKeep(model, boxes), round: new Set(model.nodes.filter(n => n.kind !== 'task').map(n => n.id)),
+          edges: model.attached.map(e => ({ id: e.id, from: e.event, to: e.to, label: e.label })),
+          events: model.events.map(v => ({ id: v.id, hostId: v.host, aims: aims(v), toIds: model.attached.filter(e => e.event === v.id).map(e => e.to) })) });
+      }
+
+      // Main arrows: the flowchart's router on the real shape boxes
+      function bpmnMainRoutes(model, boxes, tb, laneDividers) {
+        const kindOf = new Map(model.nodes.map(n => [n.id, n.kind]));
+        return new Map(Object.entries(routeEdgesOrthogonal({
+          chartData: { nodes: model.nodes.map(n => ({ id: n.id, laneId: n.laneId, type: n.kind === 'task' ? 'task' : n.kind === 'gateway' ? 'decision' : 'event' })),
+            edges: model.edges.map(e => ({ id: e.id, from: e.from, to: e.to, label: e.label })) },
+          tb, boxes: Object.fromEntries(boxes), laneDividers,
+          loopSide: loopSides(model.nodes, model.edges, model.lanes), labelMaxW: LE.LABEL_MAX_W,
+          outlineInset: (node, r, side, pos) => bpmnInset(kindOf.get(node.id), r, side, pos),
+        })));
+      }
+
+      // The width of a floating name pill (icon and name), as the page draws it
+      const bpmnPillW = name => Math.min(BPMN.LANE_PILL_MAX, bpmnText(name).length * FONT_M.label * 1.2 + BPMN.LANE_PILL_PAD);
 
       function bpmnDirection(tb) {
         setLaneDirection(tb);
@@ -86,16 +130,19 @@
         runLayoutEngine(lanes, nodes, edges);
         model.nodes.forEach((n, i) => { n.x = nodes[i].x; n.y = nodes[i].y; });
         model.lanes.forEach((l, i) => { l.height = lanes[i].height || LE.LANE_MIN; });
-        bpmnMakeRoom(model, tb);
+        bpmnMakeRoom(data, model, tb);
         model.nodes.forEach(n => { n.src.x = n.x; n.src.y = n.y; });
         model.lanes.forEach(l => { l.src.height = l.height; });
         routeDiagram(data);
       }
 
       // An attached event's arrow and its label need space beside the task, on the side the icon sits
-      function bpmnMakeRoom(model, tb) {
+      function bpmnMakeRoom(data, model, tb) {
+        if (!model.events.length) return;
         const frame = bpmnFrame(model.lanes, tb, 0, 0), boxes = bpmnBoxes(model, frame, tb);
-        const icons = bpmnAttachedEvents(model, boxes, tb);
+        const dividers = model.lanes.slice(0, -1).map(l => frame.start.get(l.id) + l.height);
+        const icons = bpmnAttachedEvents(data, model, boxes, tb, bpmnMainRoutes(model, boxes, tb, dividers), dividers,
+          tb ? ['left', 'right'] : ['top', 'bottom']);
         const room = tb ? BPMN.ROOM_TB : BPMN.ROOM_LR;
         const slot = tb ? BPMN.TASK_W : BPMN.TASK_H;
         model.lanes.forEach(l => {
@@ -104,8 +151,9 @@
           model.events.forEach(v => {
             const host = inLane.find(n => n.id === v.host), icon = icons.get(v.id);
             if (!host || !icon) return;
-            if (icon.side === 'top' || icon.side === 'left') before = Math.max(before, room - host.y);
-            else after = Math.max(after, room - (l.height - host.y - slot));
+            // only an icon on a side that faces a neighbour lane needs room there
+            if (icon.side === (tb ? 'left' : 'top')) before = Math.max(before, room - host.y);
+            else if (icon.side === (tb ? 'right' : 'bottom')) after = Math.max(after, room - (l.height - host.y - slot));
           });
           inLane.forEach(n => { n.y += before; });
           l.height += before + after;
@@ -182,16 +230,17 @@
 
         // The pool and its lanes. A lane's name sits at its start, in a gutter the steps keep clear of.
         const pill = Math.max(...model.lanes.map(l => (tb ? BPMN.LANE_GUTTER * 3
-          : Math.min(260, bpmnText(l.src.name).length * FONT_M.label * 1.2 + BPMN.LANE_PILL_PAD))));
+          : bpmnPillW(l.src.name))));
         const gutter = Math.max(0, Math.ceil(BPMN.LANE_GUTTER * 2 + pill - (LE.START_X - 24)));
-        const header = data.pool ? BPMN.POOL_HEADER : 0;
+        const header = data.pool && bpmnText(data.pool.name) ? BPMN.POOL_HEADER : 0;   // a nameless pool has none
         const slotAlong = tb ? LE.NODE_W : BPMN.TASK_W;
         let along = Math.max(tb ? 360 : 560, ...model.nodes.map(n => n.x + slotAlong + BPMN.END_PAD)) + gutter;
         const across = model.lanes.reduce((s, l) => s + l.height, 0);
 
         // Closed pools, stacked outwards from the pool
         const bars = bpmnBarSides(data, model);
-        const sizeOf = list => (list.length ? list.length * (BPMN.BAR + BPMN.BAR_STACK) - BPMN.BAR_STACK + BPMN.BAR_GAP : 0);
+        const bar = tb ? BPMN.BAR_TB : BPMN.BAR;
+        const sizeOf = list => (list.length ? list.length * (bar + BPMN.BAR_STACK) - BPMN.BAR_STACK + BPMN.BAR_GAP : 0);
         const before = bars.filter(b => !b.after), after = bars.filter(b => b.after);
         const left = tb ? sizeOf(before) : header, top = tb ? header : sizeOf(before);
         const frame = bpmnFrame(model.lanes, tb, left + (tb ? 0 : gutter), top + (tb ? gutter : 0));
@@ -201,19 +250,10 @@
         const laneDividers = model.lanes.slice(0, -1).map(l => (tb ? left : top) + frame.start.get(l.id) + l.height);
         const nodeByid = new Map(model.nodes.map(n => [n.id, n]));
 
-        // Main arrows: the flowchart's router on the real shape boxes
-        const routerNodes = model.nodes.map(n => ({ id: n.id, laneId: n.laneId, type: n.kind === 'task' ? 'task' : n.kind === 'gateway' ? 'decision' : 'event' }));
-        const kindOf = new Map(model.nodes.map(n => [n.id, n.kind]));
-        const routed = routeEdgesOrthogonal({
-          chartData: { nodes: routerNodes, edges: model.edges.map(e => ({ id: e.id, from: e.from, to: e.to, label: e.label })) },
-          tb, boxes: Object.fromEntries(boxes), laneDividers,
-          loopSide: loopSides(model.nodes, model.edges, model.lanes), labelMaxW: LE.LABEL_MAX_W,
-          outlineInset: (node, r, side, pos) => bpmnInset(kindOf.get(node.id), r, side, pos),
-        });
-        const routes = new Map(Object.entries(routed));
+        const routes = bpmnMainRoutes(model, boxes, tb, laneDividers);
 
         // Attached event icons, then the labels drawn outside shapes (they know the main arrows)
-        const icons = bpmnAttachedEvents(model, boxes, tb);
+        const icons = bpmnAttachedEvents(data, model, boxes, tb, routes, laneDividers);
         const mainLabels = model.edges.filter(e => e.label && routes.has(e.id)).map(e => {
           const r = routes.get(e.id), size = bpmnLabelSize(e.label, LE.LABEL_MAX_W);
           return { x: r.midX - size.w / 2, y: r.midY - size.h / 2, ...size };
@@ -259,18 +299,21 @@
         const lanesEnd = (tb ? left : top) + across;
         const pool = data.pool ? (tb ? { x: left, y: 0, w: across, h: header + along } : { x: 0, y: top, w: header + along, h: across }) : null;
         if (pool) pool.header = tb ? { x: left, y: 0, w: across, h: header } : { x: 0, y: top, w: header, h: across };
-        const barRect = (at) => (tb ? { x: at, y: 0, w: BPMN.BAR, h: header + along } : { x: 0, y: at, w: header + along, h: BPMN.BAR });
-        const participants = new Map(), shapes = new Map();
+        const barRect = (at) => (tb ? { x: at, y: 0, w: bar, h: header + along } : { x: 0, y: at, w: header + along, h: bar });
+        const participants = new Map(), shapes = new Map(), pills = [];
         [[before, false], [after, true]].forEach(([list, isAfter]) => list.forEach((b, i) => {
-          const off = BPMN.BAR_GAP + i * (BPMN.BAR + BPMN.BAR_STACK);
-          const rect = barRect(isAfter ? lanesEnd + off : (tb ? left : top) - off - BPMN.BAR);
+          const off = BPMN.BAR_GAP + i * (bar + BPMN.BAR_STACK);
+          const rect = barRect(isAfter ? lanesEnd + off : (tb ? left : top) - off - bar);
           participants.set(b.p.id, rect);
-          shapes.set(b.p.id, { box: rect, kind: 'bar', side: ATTACHED_SIDES[tb ? (isAfter ? 'left' : 'right') : (isAfter ? 'top' : 'bottom')] });
+          // its name pill, at rest: message arrows end past it
+          const pillW = tb ? Math.min(bpmnPillW(b.p.name), rect.w - 16) : bpmnPillW(b.p.name), pillH = tb ? BPMN.LANE_PILL_H + 20 : BPMN.LANE_PILL_H;
+          pills.push({ x: rect.x + (tb ? (rect.w - pillW) / 2 : 12), y: rect.y + 12, w: pillW, h: pillH });
+          shapes.set(b.p.id, { box: rect, kind: 'bar', reserve: tb ? pillH + 28 : pillW + 28, side: ATTACHED_SIDES[tb ? (isAfter ? 'left' : 'right') : (isAfter ? 'top' : 'bottom')] });
         }));
 
         // Message arrows: last, around everything drawn so far
-        model.nodes.forEach(n => shapes.set(n.src.id, { box: boxes.get(n.id), kind: n.kind === 'task' ? 'task' : 'round' }));
-        model.events.forEach(v => { if (icons.has(v.id)) shapes.set(v.src.id, { box: icons.get(v.id), kind: 'icon' }); });
+        model.nodes.forEach(n => shapes.set(n.src.id, { box: boxes.get(n.id), key: n.id, kind: n.kind === 'task' ? 'task' : n.kind === 'gateway' ? 'diamond' : 'round' }));
+        model.events.forEach(v => { if (icons.has(v.id)) shapes.set(v.src.id, { box: icons.get(v.id), key: v.id, kind: 'icon', host: boxes.get(v.host) }); });
         const list = (data.messages || []).filter(m => m && (shapes.has(m.from) || (pool && m.from === data.pool.id))
           && (shapes.has(m.to) || (pool && m.to === data.pool.id)));
         if (pool) {
@@ -288,10 +331,17 @@
         const headers = pool ? [pool.header] : [];
         const messages = routeMessageEdges({
           messages: list.map(m => ({ id: m.id, from: m.from, to: m.to, label: bpmnText(m.label) })),
-          shapes, boxes, eventBoxes: icons, ctx: attached.ctx, borders: pool ? bpmnBorders(pool) : [], labelMaxW: LE.LABEL_MAX_W, reserved: reserved.concat(headers), laneDividers, tb,
+          shapes, boxes, eventBoxes: icons, ctx: attached.ctx, borders: pool ? bpmnBorders(pool) : [], labelMaxW: LE.LABEL_MAX_W, reserved: reserved.concat(headers, pills), laneDividers, tb,
         });
 
-        bpmnGeo(data, model, { tb, along, pool, laneRect, participants, boxes, icons, labels, routes, attached: attached.out, messages });
+        // lane name pills at rest: notes keep off them
+        model.lanes.forEach(l => {
+          if (!bpmnText(l.src.name)) return;
+          const r = laneRect(l, along), w = tb ? Math.min(bpmnPillW(l.src.name), r.w - 16) : bpmnPillW(l.src.name);
+          pills.push({ x: tb ? r.x + (r.w - w) / 2 : r.x + 12, y: r.y + 12, w, h: tb ? BPMN.LANE_PILL_H + 20 : BPMN.LANE_PILL_H });
+        });
+
+        bpmnGeo(data, model, { nameplates: pills, tb, along, pool, laneRect, participants, boxes, icons, labels, routes, attached: attached.out, messages });
       }
 
       // Thin boxes on the pool's outline: a message's label does not straddle it
@@ -320,15 +370,30 @@
         return [edge(note, target), edge(target, note)];
       }
 
+      // The height of the shared note card (components/note.css, 13px text on 1.4 lines) at NOTE_W with NOTE_PAD: its border
+      // (3px bracket edge, 1px), then each written line wrapped by words
+      function bpmnNoteHeight(text) {
+        const cw = flowLabelMetrics().detail, max = BPMN.NOTE_W - 4 - 2 * BPMN.NOTE_PAD;
+        const rows = bpmnText(text).split('\n').reduce((sum, row) => {
+          let lines = 1, line = 0;
+          labelWords(row).forEach(word => {
+            const width = word.length * cw;
+            if (line && line + cw + width > max) { lines++; line = width; } else line += (line ? cw : 0) + width;
+            while (line > max) { lines++; line -= max; }
+          });
+          return sum + lines;
+        }, 0);
+        return Math.ceil(rows * 18.2) + 2 * BPMN.NOTE_PAD + 2;
+      }
+
       // Text annotations: near their first target where there is room, else in a strip after the diagram
       function bpmnNotes(data, shapes, taken, bounds, tb) {
-        const out = new Map(), cw = flowLabelMetrics().label;
+        const out = new Map();
         const strip = (tb ? bounds.x1 : bounds.y1) + 24;
         const used = [];
         (data.notes || []).forEach(note => {
           if (!note) return;
-          const lines = Math.max(1, Math.ceil(bpmnText(note.text).length * cw / (BPMN.NOTE_W - 16)));
-          const w = BPMN.NOTE_W, h = lines * BPMN.LABEL_LINE_H + 16;
+          const w = BPMN.NOTE_W, h = bpmnNoteHeight(note.text);
           const target = (note.targets || []).map(id => shapes.get(id)).find(Boolean);
           const free = b => !taken.some(t => bpmnOverlap(b, t)) && b.x >= 0 && b.y >= 0 && b.x + w <= bounds.x1 && b.y + h <= bounds.y1;
           let box = null;
@@ -409,7 +474,7 @@
         const round = new Map(model.nodes.map(n => [n.src.id, n.kind]));
         const shapes = new Map([...[...nodes].map(([id, r]) => [id, { ...r, round: round.get(id) }]),
           ...[...events].map(([id, r]) => [id, { ...r, round: 'event' }]), ...g.participants]);
-        const taken = [...nodes.values(), ...events.values(), ...labels.values(), ...g.participants.values(),
+        const taken = [...nodes.values(), ...events.values(), ...labels.values(), ...g.participants.values(), ...g.nameplates,
           ...bpmnLegs(lines), ...pills];
         if (pool) taken.push(pool.header);
         const notes = bpmnNotes(data, shapes, taken, extent(solid), tb);

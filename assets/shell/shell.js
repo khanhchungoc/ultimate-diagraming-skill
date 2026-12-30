@@ -868,6 +868,53 @@
         }
       }
 
+      // Keep each lane's pill and stripe at the lane's visible edge while panning and zooming (components/lane.css). `el` takes the
+      // variables shared by all lanes; a lane is { laneEl, offsetLeft, offsetTop, w, h, pw, ph } from the origin `left` / `top` (stage px),
+      // pw / ph being its pill. Top-to-bottom the lanes are columns: stripe and pills follow the visible top, each pill its column.
+      const PILL_INSET = 12;   // diagram px from the visible left edge / the lane's visible top
+      function pinLanes(el, { left, top, vpW, lanes }, tb) {
+        const visLeft = -panX / scale - left;   // viewport's left edge in lane coords
+        const visTop = -panY / scale - top;
+        const inset = PILL_INSET;
+        const topSafe = ui.chromeTop ? ui.chromeTop() / scale : 0;
+        const safeTop = visTop + topSafe;
+        const cs = el.style;
+        cs.setProperty('--rail-b', `${3 / scale}px`);
+        if (tb) {
+          const y0 = Math.max(0, visTop);
+          const maxPillY = lanes.length ? Math.max(inset, Math.min(...lanes.map(l => l.h - l.ph - inset))) : inset;
+          const pillY = Math.min(Math.max(inset, safeTop + inset), maxPillY);
+          el.classList.toggle('lanes-pinned', visTop > 0);
+          cs.removeProperty('--rail-x');
+          cs.removeProperty('--pill-x');
+          cs.setProperty('--rail-y', `${y0}px`);
+          cs.setProperty('--pill-y', `${pillY}px`);
+          // Each pill is centred on the visible part of its column (the whole column when it is on screen)
+          const visRight = visLeft + vpW / scale;
+          for (let i = 0; i < lanes.length; i++) {
+            const l = lanes[i];
+            l.laneEl.style.setProperty('--pill-cx', `${Math.max(inset, (l.w - l.pw) / 2)}px`);   // centred at rest (exports)
+            const a = Math.max(0, visLeft - l.offsetLeft), b = Math.min(l.w, visRight - l.offsetLeft);
+            const maxX = Math.max(inset, l.w - l.pw - inset);
+            const x = Math.min(Math.max(b > a ? (a + b - l.pw) / 2 : (l.w - l.pw) / 2, inset), maxX);
+            l.laneEl.style.setProperty('--pill-x', `${x}px`);
+          }
+          return;
+        }
+        const x0 = Math.max(0, visLeft);       // visible left edge of the lanes
+        el.classList.toggle('lanes-pinned', visLeft > 0);
+        cs.removeProperty('--rail-y');
+        cs.removeProperty('--pill-y');
+        cs.setProperty('--rail-x', `${x0}px`);
+        cs.setProperty('--pill-x', `${x0 + inset}px`);
+        for (let i = 0; i < lanes.length; i++) {
+          const l = lanes[i];
+          const maxY = Math.max(inset, l.h - l.ph - inset);
+          const y = Math.min(Math.max(safeTop - l.offsetTop + inset, inset), maxY);
+          l.laneEl.style.setProperty('--pill-y', `${y}px`);
+        }
+      }
+
       // --- ENGINE SOURCE (for plugins that run a background Web Worker, e.g. ERD) ---
       // Captured synchronously while this script runs so both inline <script> and external <script src="app.js">
       // work without plugins knowing how scripts or artifacts are packaged.

@@ -1,7 +1,7 @@
     /* A plain canvas: no dot grid behind the lanes */
     #viewport { background-image: none; }
-    /* The flowchart's swimlane colours (tokens flow-*), set on the diagram only. The flowchart's own lane rules depend on its
-       flex columns and pinned headers, so the lanes here (placed from data.geo) have their own rules on the same tokens. */
+    /* The flowchart's swimlane colours (tokens flow-*), set on the diagram only. Lanes are placed from data.geo; their name pills
+       and stripes are the shared components/lane.css. */
     #bpmn-canvas {
       position: relative;
       margin: var(--space-40);
@@ -12,6 +12,8 @@
       --bg-panel: var(--flow-bg-panel);
       --lane-alt-bg: var(--flow-lane-alt-bg);
       --end-bg: var(--flow-end-bg);
+      --lane-title-size: var(--text-xl-plus);
+      --lane-title-weight: var(--weight-medium);
       color: var(--text-main);
       user-select: none;
     }
@@ -31,16 +33,10 @@
       background: var(--bg-panel);
     }
     .bpmn-lane.is-alt { background: var(--lane-alt-bg); }
-    .dir-lr .bpmn-lane { border-left: 3px solid var(--sw-stripe, var(--border-dark)); border-bottom: 1px solid var(--border-dark); }
-    .dir-tb .bpmn-lane { border-top: 3px solid var(--sw-stripe, var(--border-dark)); border-right: 1px solid var(--border-dark); }
+    .dir-lr .bpmn-lane { border-bottom: 1px solid var(--border-dark); }
+    .dir-tb .bpmn-lane { border-right: 1px solid var(--border-dark); }
     .dir-lr .bpmn-lane.is-last { border-bottom: none; }
     .dir-tb .bpmn-lane.is-last { border-right: none; }
-    /* Without a pool the lanes carry the surface's corners, so the stripe follows the curve */
-    .dir-lr .bpmn-lane.is-first-corner { border-top-left-radius: var(--radius-4xl); }
-    .dir-lr .bpmn-lane.is-last-corner { border-bottom-left-radius: var(--radius-4xl); }
-    .dir-tb .bpmn-lane.is-first-corner { border-top-left-radius: var(--radius-4xl); }
-    .dir-tb .bpmn-lane.is-last-corner { border-top-right-radius: var(--radius-4xl); }
-    .no-colors .bpmn-lane { border-left-color: var(--border-dark); border-top-color: var(--border-dark); }
 
     .bpmn-pool-header {
       position: absolute;
@@ -56,42 +52,22 @@
     .dir-lr .bpmn-pool-header { border-right: 1px solid var(--border-dark); }
     .dir-tb .bpmn-pool-header { border-bottom: 1px solid var(--border-dark); }
     .bpmn-pool-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; max-height: 100%; padding: var(--space-4); }
-    .dir-lr .bpmn-pool-header .bpmn-pool-name,
-    .dir-tb .bpmn-participant .bpmn-pool-name { writing-mode: vertical-rl; transform: rotate(180deg); }   /* reads bottom to top */
-    .bpmn-participant {
-      position: absolute;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      box-sizing: border-box;
-      overflow: hidden;
-      border: 1px solid var(--border-dark);
-      border-radius: var(--radius-2xl);
-      background: var(--lane-alt-bg);
-      box-shadow: var(--shadow-canvas);
-      font-size: var(--text-xl);
-      font-weight: var(--weight-semibold);
-    }
+    .dir-lr .bpmn-pool-header .bpmn-pool-name { writing-mode: vertical-rl; transform: rotate(180deg); }   /* reads bottom to top */
 
     .bpmn-layer { position: absolute; inset: 0; pointer-events: none; }
     .bpmn-layer > * { pointer-events: auto; }
     .bpmn-layer.is-labels { z-index: 25; }
     .bpmn-layer.is-pills { z-index: 40; }
-    .bpmn-lane-pill {
-      position: absolute;
-      --sw-pill-bg: var(--bg-panel);
-      --halo-bg: var(--bg-panel);
-      background: var(--bg-panel);
-      color: var(--text-main);
-      font-size: var(--text-xl-plus);
-      font-weight: var(--weight-medium);
-    }
-    .bpmn-lane-pill.is-alt { --halo-bg: var(--lane-alt-bg); background: var(--lane-alt-bg); }
-    .bpmn-lane-pill:hover { box-shadow: var(--halo); }
-    .dir-tb .bpmn-lane-pill { transform: translateX(-50%); white-space: normal; text-align: center; border-radius: var(--radius-lg); }
-    .bpmn-lane-icon { display: inline-flex; flex: none; color: var(--sw-stripe, var(--text-soft)); }
-    .no-colors .bpmn-lane-icon { color: var(--text-soft); }
-    .bpmn-lane-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+    /* A lane's (or outside party's) box for its stripe and name pill */
+    .bpmn-layer > .bpmn-pin { position: absolute; pointer-events: none; --lane-bg: var(--bg-panel); --lane-stripe: var(--sw-stripe, var(--text-soft)); }
+    .bpmn-layer > .bpmn-pin.is-alt { --lane-bg: var(--lane-alt-bg); }
+    .no-colors .bpmn-layer > .bpmn-pin { --lane-stripe: var(--text-soft); }
+    .bpmn-clip { position: absolute; inset: 0; overflow: hidden; }
+    #bpmn-canvas .lane-pill { max-width: 260px; pointer-events: auto; }   /* the engine's gutter assumes this width (BPMN.LANE_PILL_MAX) */
+    /* the pill's halo keeps off the stripe, however thick it is drawn zoomed out */
+    #bpmn-canvas.dir-lr .lane-pill { margin-left: var(--rail-b, 3px); }
+    #bpmn-canvas.dir-tb .lane-pill { margin-top: var(--rail-b, 3px); }
+    #bpmn-canvas .lane-pill:hover { box-shadow: var(--halo); }   /* nothing to drag here */
 
     /* Steps: the flowchart's card */
     .bpmn-node { position: absolute; }
@@ -102,7 +78,7 @@
       display: flex;
       align-items: center;
       justify-content: center;
-      padding: var(--space-8) var(--space-8);
+      padding: var(--space-24) var(--space-8);   /* the same with or without the type icon or [+]: the text never moves */
       border-radius: var(--radius-lg);
       background: var(--node-bg);
       --ring: var(--node-border);
@@ -112,11 +88,11 @@
       line-height: var(--t-title-leading);
       text-align: center;
     }
-    .bpmn-task.has-icon { padding-top: var(--space-24); }
-    .bpmn-task.type-subprocess { padding-bottom: var(--space-20); }
+    .bpmn-task.has-side-event { padding-left: var(--space-24); padding-right: var(--space-24); }   /* an event icon on a side border */
     .bpmn-task-icon { position: absolute; left: var(--space-8); top: var(--space-8); display: inline-flex; color: var(--text-soft); }
     .bpmn-node-title {
       width: 100%;
+      max-height: 100%;   /* fitNodeLabels steps the text down before it reaches the icon or [+] band */
       overflow: hidden;
       word-break: break-word;
       display: -webkit-box;
@@ -153,8 +129,6 @@
     .bpmn-head { stroke-width: 0.75px; stroke-linejoin: round; }
     .bpmn-open-head { fill: var(--bg-panel); stroke-width: 1.25px; stroke-linejoin: round; }
     .bpmn-default-mark { fill: none; stroke: var(--connector); stroke-width: var(--ring-thin); stroke-linecap: round; }
-    .bpmn-note-bracket { fill: none; stroke: var(--node-border); stroke-width: var(--ring-thin); }
-    .bpmn-note-link { fill: none; stroke: var(--connector); stroke-width: var(--ring-thin); stroke-dasharray: 1 4; stroke-linecap: round; }
 
     .edge-label {   /* components-ok: position only */
       transform: translate(-50%, -50%);
@@ -174,7 +148,7 @@
 
     /* Names drawn outside a shape, and notes */
     .bpmn-label { position: absolute; font-size: var(--text-lg); line-height: var(--lineBox-18, 18px); }
-    .bpmn-label-text, .bpmn-note-text {
+    .bpmn-label-text {
       display: -webkit-box;
       -webkit-box-orient: vertical;
       -webkit-line-clamp: 3;
@@ -182,8 +156,9 @@
       overflow: hidden;
       overflow-wrap: break-word;
     }
-    .bpmn-note { position: absolute; box-sizing: border-box; padding: var(--space-8) var(--space-8) var(--space-8) var(--space-12); font-size: var(--text-md); line-height: var(--line-18); color: var(--text-muted); }
-    .bpmn-note-text { -webkit-line-clamp: 6; line-clamp: 6; }
+    /* Notes are the shared card (components/note.css), always open and read-only; the engine reserves this padding (BPMN.NOTE_PAD) */
+    #bpmn-canvas .note { padding: var(--space-8); cursor: default; }   /* components-ok: size and cursor of a view-only card */
+    .bpmn-lines .note-leader.show { display: inline; }
 
     /* The notice about simplified symbols */
     .bpmn-notice { position: fixed; right: var(--dock-inset); bottom: calc(var(--dock-inset) + env(safe-area-inset-bottom, 0px)); z-index: 160; }

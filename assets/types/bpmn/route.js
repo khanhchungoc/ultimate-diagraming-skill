@@ -3,38 +3,91 @@
       // work around. Attached arrows first, messages last. Pure and deterministic
       // (no DOM); all boxes are in screen px. Needs curve-path.js and ortho-router.js (buildCurvedPathWithHops,
       // pickClearLabelPosition, flowLabelMetrics).
-      const ATTACHED_SIZE = 32, ATTACHED_GAP = 8, ATTACHED_STUB = 20, ATTACHED_APPROACH = 24, ATTACHED_SLOT = 22;
+      const ATTACHED_SIZE = 40, ATTACHED_GAP = 8, ATTACHED_STUB = 20, ATTACHED_APPROACH = 24, ATTACHED_SLOT = 22;
       const ATTACHED_BEND = 80, ATTACHED_CROSS = 150, ATTACHED_NEAR = 14;
       const ATTACHED_DIRS = [[1, 0], [0, 1], [-1, 0], [0, -1]];   // right, down, left, up (opposite = +2)
       const ATTACHED_SIDES = { right: 0, bottom: 1, left: 2, top: 3 };
 
-      // events: [{ id, hostId, toIds }]; boxes: Map -> Map eventId -> { x, y, w, h, side }
-      function placeAttachedEvents({ boxes, events, tb }) {
-        const groups = new Map();
-        events.forEach((ev, i) => {
-          const host = boxes.get(ev.hostId), to = boxes.get((ev.toIds || [])[0]);
-          if (!host) return;
-          let side = tb ? 'right' : 'bottom', far = 0;
-          if (to) {
-            const cx = to.x + to.w / 2, cy = to.y + to.h / 2;
-            if (!tb && cy < host.y - 8) side = 'top';
-            if (tb && cx < host.x - 8) side = 'left';
-            far = tb ? cy : cx;
-          }
-          const key = `${ev.hostId}|${side}`;
-          if (!groups.has(key)) groups.set(key, []);
-          groups.get(key).push({ ev, i, far, host, side });
-        });
-        const out = new Map();
-        groups.forEach(list => {
-          // The farthest downstream target takes the slot nearest the downstream corner, so the arrows do not cross
-          list.sort((a, b) => b.far - a.far || a.i - b.i);
-          list.forEach(({ ev, host, side }, k) => {
-            const back = ATTACHED_SIZE / 2 + ATTACHED_GAP + k * (ATTACHED_SIZE + ATTACHED_GAP);
-            const cx = side === 'left' ? host.x : side === 'right' ? host.x + host.w : host.x + host.w - back;
-            const cy = side === 'top' ? host.y : side === 'bottom' ? host.y + host.h : host.y + host.h - back;
-            out.set(ev.id, { x: cx - ATTACHED_SIZE / 2, y: cy - ATTACHED_SIZE / 2, w: ATTACHED_SIZE, h: ATTACHED_SIZE, side });
+      // Spots an icon may take on its host's border: each side's middle and ends (never on a corner), in order of preference
+      function attachedSpots(host, tb) {
+        const out = [];
+        (tb ? ['right', 'bottom', 'left', 'top'] : ['bottom', 'right', 'top', 'left']).forEach(side => {
+          const flat = side === 'top' || side === 'bottom', len = flat ? host.w : host.h;
+          const back = ATTACHED_SIZE / 2 + (flat ? ATTACHED_GAP : 4);   // a short side still takes two icons
+          [len - back, len / 2, back].forEach(at => {
+            const cx = flat ? host.x + at : side === 'left' ? host.x : host.x + host.w;
+            const cy = flat ? (side === 'top' ? host.y : host.y + host.h) : host.y + at;
+            out.push({ x: cx - ATTACHED_SIZE / 2, y: cy - ATTACHED_SIZE / 2, w: ATTACHED_SIZE, h: ATTACHED_SIZE, side, rank: out.length });
           });
+        });
+        return out;
+      }
+
+      // Bends an arrow needs, roughly, between an icon on side `side` and a point: straight ahead none, ahead but off-line one,
+      // beside two, behind three
+      function attachedBendGuess(box, side, [x, y]) {
+        const [dx, dy] = ATTACHED_DIRS[ATTACHED_SIDES[side]];
+        const vx = x - box.x - box.w / 2, vy = y - box.y - box.h / 2;
+        const ahead = dx * vx + dy * vy, off = Math.abs(dx * vy - dy * vx);
+        return ahead > 8 ? (off < 8 ? 0 : 1) : ahead > -40 ? 2 : 3;
+      }
+
+      // Properly crossing right-angle segments of a route and the lines already drawn
+      const attachedCrossings = (points, segs) => points.slice(1).reduce((n, b, i) => {
+        const a = points[i], flat = Math.abs(a[1] - b[1]) < 1, run = flat ? 0 : 1, fix = 1 - run;
+        return n + segs.filter(s => (Math.abs(s.a[1] - s.b[1]) < 1) !== flat
+          && s.a[run] > Math.min(a[run], b[run]) && s.a[run] < Math.max(a[run], b[run])
+          && a[fix] > Math.min(s.a[fix], s.b[fix]) && a[fix] < Math.max(s.a[fix], s.b[fix])).length;
+      }, 0);
+
+      // Where each attached event sits: of all spots on its host's border that cover nothing, the one whose arrows have room for
+      // their label, then bend least (then cross least, then are shortest, then the preferred spot). The likeliest few are routed for real.
+      // events: [{ id, hostId, toIds, aims: [[x, y]] (other ends of its message arrows) }]; boxes, routes: Maps; edges: the arrows
+      // leaving events; keep: Map hostId -> boxes on the host to leave free; labels: the main arrows' label boxes.
+      // roomy: sides the caller will widen for the icon, so a label that does not fit there yet does not count against them.
+      // -> Map eventId -> { x, y, w, h, side }
+      function placeAttachedEvents({ boxes, events, tb, edges = [], routes = new Map(), mainEdges = [], round, laneDividers, labelMaxW,
+        keep = new Map(), labels = [], roomy = [] }) {
+        const segs = mainEdges.flatMap(e => (routes.has(e.id) ? attachedSegments(routes.get(e.id).points, e.id, e.to) : []));
+        const lineBoxes = segs.map(s => ({ x: Math.min(s.a[0], s.b[0]) - 2, y: Math.min(s.a[1], s.b[1]) - 2,
+          w: Math.abs(s.a[0] - s.b[0]) + 4, h: Math.abs(s.a[1] - s.b[1]) + 4 }));
+        const out = new Map(), centre = b => [b.x + b.w / 2, b.y + b.h / 2];
+        const far = ev => { const to = boxes.get((ev.toIds || [])[0]); return to ? centre(to)[tb ? 1 : 0] : 0; };
+        // the event with the farthest target picks first: its spot nearest downstream keeps the arrows from crossing
+        events.map((ev, i) => [ev, i]).sort((a, b) => far(b[0]) - far(a[0]) || a[1] - b[1]).forEach(([ev]) => {
+          const host = boxes.get(ev.hostId);
+          if (!host) return;
+          const others = [...boxes.values()].filter(b => b !== host).concat(lineBoxes, labels, keep.get(ev.hostId) || []);
+          const spots = attachedSpots(host, tb);
+          const apart = spots.filter(c => ![...out.values()].some(o => bpmnOverlaps(attachedGrow(c, 2), o)));
+          const free = apart.filter(c => !others.some(o => bpmnOverlaps(c, o)));
+          const targets = (ev.toIds || []).map(id => boxes.get(id)).filter(Boolean).map(centre);
+          const own = edges.filter(e => e.from === ev.id);
+          // a message whose natural side is the one the arrows leave from counts worse than one bend
+          const shared = (c, [x, y]) => {
+            const vx = x - c.x - c.w / 2, vy = y - c.y - c.h / 2;
+            const facing = Math.abs(vx) > Math.abs(vy) ? (vx > 0 ? 'right' : 'left') : (vy > 0 ? 'bottom' : 'top');
+            return own.length && facing === c.side ? 2 : 0;
+          };
+          const guessed = (free.length ? free : apart.length ? apart : spots).map(c => ({ c,
+            messages: (ev.aims || []).reduce((n, p) => n + attachedBendGuess(c, c.side, p) + shared(c, p), 0),
+            guess: targets.reduce((n, p) => n + attachedBendGuess(c, c.side, p), 0) }))
+            .sort((a, b) => a.guess + a.messages - b.guess - b.messages || a.c.rank - b.c.rank);
+          let best = null;
+          guessed.slice(0, own.length ? 6 : 1).forEach(({ c, messages }) => {
+            const trial = own.length ? [...routeAttachedEdges({ boxes, eventBoxes: new Map([...out, [ev.id, c]]), edges: own, routes,
+              mainEdges, round, laneDividers, labelMaxW, tb }).out.values()] : [];
+            const cramped = roomy.includes(c.side) ? 0 : trial.filter(r => r.lw && [...boxes.values(), ...labels, ...out.values(), c].some(b => bpmnOverlaps(b,
+              { x: r.midX - r.lw / 2, y: r.midY - r.lh / 2, w: r.lw, h: r.lh }))).length;
+            const score = [cramped, messages + trial.reduce((n, r) => n + r.points.length - 2, 0),
+              trial.reduce((n, r) => n + attachedCrossings(r.points, segs), 0),
+              trial.reduce((n, r) => n + r.points.slice(1).reduce((m, p, i) => m + Math.abs(p[0] - r.points[i][0]) + Math.abs(p[1] - r.points[i][1]), 0), 0),
+              c.rank];
+            const beats = () => { const k = score.findIndex((v, i) => v !== best.score[i]); return k >= 0 && score[k] < best.score[k]; };
+            if (!best || beats()) best = { c, score };
+          });
+          const { rank, ...box } = best.c;
+          out.set(ev.id, box);
         });
         return out;
       }
@@ -298,6 +351,8 @@
           const points = attachedTidy(found ? [from, ...found.points, found.goal.end]
             : [from, stub, [target.x + target.w / 2, target.y]]);
           routed.push({ e, icon, target, points, port: icon.side });
+          ctx.note(ctx.leaving, e.from, points[0]);   // messages keep off these ends too
+          ctx.note(ctx.entering, e.to, points[points.length - 1]);
           segs.push(...attachedSegments(points, e.id, e.to));
         });
         return { out: attachedFinish(routed, segs, nodeBoxes.concat(icons, reserved), labels, labelMaxW), ctx };
@@ -305,14 +360,18 @@
 
       // --- MESSAGE ARROWS ---
       const MESSAGE_GAP = 24, MESSAGE_LABEL_AT = 36;
+      const MESSAGE_OFF = 12;   // on a circle: how far beside the middle a message may end, clear of a flow arrow there
 
       // Places a message may start or end on one end: { side, end, p, cost }.
-      // `shape`: { box, kind: 'task' | 'round' | 'icon' | 'bar', side } ; `aim`: the other end's centre
-      function messageSpots(shape, aim, used, clear) {
+      // `shape`: { box, kind: 'task' | 'round' | 'diamond' | 'icon' | 'bar', side } ; `aim`: the other end's centre
+      // `used`: other messages' ends; `ports`: the ends of the flow's arrows on this shape
+      function messageSpots(shape, aim, used, ports, clear) {
         const { box: b, kind } = shape, spots = [];
         const cx = b.x + b.w / 2, cy = b.y + b.h / 2;
         const add = (side, end, cost) => {
-          if (used.some(u => Math.hypot(u[0] - end[0], u[1] - end[1]) < MESSAGE_GAP - 1)) return;
+          const near = (list, gap) => list.some(u => Math.hypot(u[0] - end[0], u[1] - end[1]) < gap);
+          const round = kind === 'round' || kind === 'icon';
+          if (near(used, MESSAGE_GAP - 1) || near(ports, round ? MESSAGE_OFF : MESSAGE_GAP - 8)) return;
           const [dx, dy] = ATTACHED_DIRS[side];
           const p = [end[0] + dx * ATTACHED_APPROACH, end[1] + dy * ATTACHED_APPROACH];
           if (clear(end, p)) spots.push({ side, end, p, cost });
@@ -321,10 +380,10 @@
           // the long side that faces the pool: positions in line with the other end, and beside it
           const side = shape.side, horiz = side === 1 || side === 3;
           const fix = side === 0 ? b.x + b.w : side === 2 ? b.x : side === 1 ? b.y + b.h : b.y;
-          const lo = (horiz ? b.x : b.y) + 16, hi = (horiz ? b.x + b.w : b.y + b.h) - 16;
+          const lo = (horiz ? b.x : b.y) + Math.max(16, shape.reserve || 0), hi = (horiz ? b.x + b.w : b.y + b.h) - 16;
           const want = horiz ? aim[0] : aim[1];
-          for (let k = -8; k <= 8; k++) {
-            const at = Math.min(hi, Math.max(lo, want + k * MESSAGE_GAP));
+          for (let k = -16; k <= 16; k++) {
+            const at = Math.min(hi, Math.max(lo, want + k * MESSAGE_OFF));   // in line with an end beside a circle's middle too
             add(side, horiz ? [at, fix] : [fix, at], Math.abs(at - want) * 0.5);
           }
           return spots;
@@ -335,9 +394,19 @@
           // the side facing the other end costs nothing, the opposite one most
           const to = [aim[0] - cx, aim[1] - cy], len = Math.hypot(to[0], to[1]) || 1;
           const turn = (1 - (dx * to[0] + dy * to[1]) / len) * 30;
-          (kind === 'task' ? [0, -MESSAGE_GAP, MESSAGE_GAP, -2 * MESSAGE_GAP, 2 * MESSAGE_GAP] : [0]).forEach(off => {
+          let offs = [0];
+          if (kind === 'task') offs = [0, -MESSAGE_GAP, MESSAGE_GAP, -2 * MESSAGE_GAP, 2 * MESSAGE_GAP];
+          else if (kind === 'round') offs = [0, -MESSAGE_OFF, MESSAGE_OFF];
+          else if (kind === 'icon') {
+            // beside the host's border a leg must run outside it: only the outer half of the circle
+            const out = ATTACHED_DIRS[ATTACHED_SIDES[b.side]];
+            offs = side % 2 === ATTACHED_SIDES[b.side] % 2 ? [0, -MESSAGE_OFF, MESSAGE_OFF] : [(out[0] + out[1]) * MESSAGE_OFF];
+          }
+          offs.forEach(off => {
             if (Math.abs(off) > (dx ? b.h : b.w) / 2 - 8) return;
-            add(side, [dx ? cx + dx * b.w / 2 : cx + off, dy ? cy + dy * b.h / 2 : cy + off], turn + Math.abs(off) * 0.5);
+            // on a circle the end sits on its outline, so the head touches the ring
+            const reach = k => (kind === 'round' || kind === 'icon' ? Math.sqrt(k * k - off * off) : k);
+            add(side, [dx ? cx + dx * reach(b.w / 2) : cx + off, dy ? cy + dy * reach(b.h / 2) : cy + off], turn + Math.abs(off) * 0.5);
           });
         });
         return spots;
@@ -356,17 +425,18 @@
           const centre = s => [s.box.x + s.box.w / 2, s.box.y + s.box.h / 2];
           // two bars or a bar and the pool: aim at the middle of the shorter one
           const aimA = centre(z), aimZ = centre(a);
-          const taken = id => [...(used.get(id) || []), ...(ctx.leaving.get(id) || []), ...(ctx.entering.get(id) || [])];
+          const flow = shape => [...(ctx.leaving.get(shape.key) || []), ...(ctx.entering.get(shape.key) || [])];
           let found = null, startSpots = [], goals = [];
           for (const clear of [16, 8, 2, null]) {
             const bars = [a, z].filter(s => s.kind === 'bar' && !s.pool).map(s => s.box);
             const obstacles = clear === null ? [] : [
-              ...nodeBoxes.map(b => attachedGrow(b, clear)), ...icons.map(b => attachedGrow(b, Math.min(clear, 6))),
+              // a leg into an icon passes close to the icon's own step
+              ...nodeBoxes.map(b => attachedGrow(b, b === a.host || b === z.host ? Math.min(clear, 8) : clear)), ...icons.map(b => attachedGrow(b, Math.min(clear, 6))),
               ...bars.map(b => attachedGrow(b, Math.min(clear, 8))),
               ...reserved.map(b => attachedGrow(b, Math.min(clear, 4))), ...labels.map(b => attachedGrow(b, Math.min(clear, 2)))];
             const open = (end, p, shape) => attachedStepCost(end, p,
               obstacles.filter(o => !(o.x <= end[0] && end[0] <= o.x + o.w && o.y <= end[1] && end[1] <= o.y + o.h)), [], [], e.id) < Infinity;
-            const spots = (shape, aim, id) => messageSpots(shape, aim, taken(id), (end, p) => open(end, p, shape));
+            const spots = (shape, aim, id) => messageSpots(shape, aim, used.get(id) || [], flow(shape), (end, p) => open(end, p, shape));
             startSpots = spots(a, aimA, e.from);
             goals = spots(z, aimZ, e.to);
             if (!startSpots.length || !goals.length) continue;

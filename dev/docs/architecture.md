@@ -87,6 +87,7 @@ Every colour, size, font, radius, shadow, icon and text style on a page comes fr
 | `popover` | `.menu` (the Export dropdown) and `.confirm` (the delete bubble) | `ui.confirm(anchor, { message, title?, label, ok? }, onYes)`, `ui.closeConfirm()`, `ui.isConfirmOpen()` |
 | `note` | the note card, its text, leader line, delete and link chips, badge and "+" chip, ghost, the `.note-layer` for cards shown on demand | `ui.noteCard(note, { onDelete, onLink, linkTitle, onCommit, onInput })` |
 | `swatch` | the swatch roles for a colour that matches no palette slot, the colour row and dot | `swatchRow()`, `setSwatch()` |
+| `lane` | `.lane-pill`, `.lane-title` and `.lane-rail`: the floating name pill and colour stripe of a swimlane or outside party; a type adds placement and its own editing | `pinLanes(el, { left, top, vpW, lanes }, tb)` |
 | `edge` | `.edge-line`, `.edge-hit` and the `.edge-label` pill with its in/out/hover/selected states | |
 | `frame` | `.frame-tag`, `.frame-chev`, `.frame-summary`: the tag that names a framed group, its collapse chevron and the row a collapsed frame shrinks to | |
 | `dock` | the floating add and zoom docks and the dock popover | |

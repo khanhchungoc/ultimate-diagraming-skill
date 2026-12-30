@@ -17,7 +17,7 @@ const py = (code, input) => JSON.parse(execFileSync(python, ['-c', `import sys, 
 const tokens = py('from tokens import load_tokens, tokens_data\nprint(json.dumps(tokens_data(load_tokens())))');
 const src = ['shell/curve-path.js', 'shell/diamond-ends.js', 'shell/ortho-router.js', 'shell/lane-layout.js', 'types/bpmn/route.js', 'types/bpmn/engine.js']
   .map(f => readFileSync(join(root, 'assets', f), 'utf8')).join('\n');
-const engine = new Function('TOKENS', `${src}\nreturn { layoutDiagram, routeDiagram };`)(tokens);
+const engine = new Function('TOKENS', `${src}\nreturn { layoutDiagram, routeDiagram, bpmnPillW };`)(tokens);
 
 const files = readdirSync(fixtures).filter(f => f.endsWith('.bpmn')).sort();
 assert.ok(files.length >= 8, 'fixtures found');
@@ -112,6 +112,72 @@ for (const [name, model] of cases) {
     assert.deepEqual(again.geo, data.geo, `${title}: routeDiagram keeps the drawing`);
   }
 }
+
+// an event icon never sits on an arrow of the flow (its ports included)
+for (const [title, data] of drawn) {
+  const main = data.edges.filter(e => !data.events.some(v => v.id === e.from));
+  for (const [id, icon] of Object.entries(data.geo.events)) {
+    for (const edge of main) {
+      const pts = data.geo.edges[edge.id].points;
+      const covered = pts.slice(1).some(([x, y], i) => Math.min(x, pts[i][0]) < icon.x + icon.w - 1 && Math.max(x, pts[i][0]) > icon.x + 1
+        && Math.min(y, pts[i][1]) < icon.y + icon.h - 1 && Math.max(y, pts[i][1]) > icon.y + 1);
+      assert.ok(!covered, `${title}: icon ${id} is clear of arrow ${edge.id}`);
+    }
+  }
+}
+
+// the icon takes the side with the fewest bends: towards a target above, and straight down to targets below
+const bends = (data, event) => data.edges.filter(e => e.from === event).map(e => data.geo.edges[e.id].points.length - 2);
+const up = run(models['attached-up.bpmn'], 'LR');
+assert.deepEqual(Object.values(up.geo.events).map(e => e.side), ['top'], 'icon faces a target above');
+const claimTb = run(models['claim.bpmn'], 'TB');
+assert.deepEqual(claimTb.events.map(v => bends(claimTb, v.id)), [[0], [0], [0]], 'claim TB: straight attached arrows');
+
+// a message ends on an outside party past its name pill, however long the name
+for (const direction of ['LR', 'TB']) {
+  const model = stress(8);
+  model.participants[0].name = 'A very long outside organisation name';
+  model.messages = [{ id: 'first', from: 's', to: 'them' }];
+  const { geo } = run(model, direction);
+  const bar = geo.participants.them, end = geo.messages.first.points.at(-1);
+  const clear = direction === 'LR' ? end[0] - bar.x > 12 + engine.bpmnPillW(model.participants[0].name) : end[1] - bar.y > 12 + 32;
+  assert.ok(clear, `${direction}: message end ${end} is clear of the pill on ${JSON.stringify(bar)}`);
+}
+
+// message ends and legs: clear of the flow's arrows, and of the border of an attached icon's host
+models.complex = py('from bpmn_io import read_bpmn\nprint(json.dumps(read_bpmn(sys.stdin.buffer.read())[0]))',
+  readFileSync(join(root, 'dev/examples/example-bpmn-complex.bpmn')));
+const segments = pts => pts.slice(1).map((b, i) => [pts[i], b]);
+// length two right-angle segments run side by side within `gap`
+const beside = ([a, b], [c, d], gap) => [0, 1].some(run => {
+  const fix = 1 - run;
+  return Math.abs(a[fix] - b[fix]) < 1 && Math.abs(c[fix] - d[fix]) < 1 && Math.abs(a[fix] - c[fix]) < gap
+    && Math.min(Math.max(a[run], b[run]), Math.max(c[run], d[run])) - Math.max(Math.min(a[run], b[run]), Math.min(c[run], d[run])) > 1;
+});
+const faults = [];
+for (const [name, model] of Object.entries(models)) {
+  for (const direction of ['LR', 'TB']) {
+    const data = run(model, direction), { geo } = data;
+    for (const m of data.messages || []) {
+      const points = geo.messages[m.id].points;
+      for (const edge of data.edges) {
+        const line = geo.edges[edge.id].points;
+        for (const [end, id] of [[points[0], m.from], [points.at(-1), m.to]]) {
+          const port = edge.from === id ? line[0] : edge.to === id ? line.at(-1) : null;
+          if (port && Math.hypot(end[0] - port[0], end[1] - port[1]) < 10) faults.push(`${name} ${direction}: ${m.id} ends on ${edge.id} at ${id}`);
+        }
+        if (segments(points).some(p => segments(line).some(q => beside(p, q, 2)))) faults.push(`${name} ${direction}: ${m.id} runs along ${edge.id}`);
+      }
+      for (const event of data.events.filter(v => v.id === m.from || v.id === m.to)) {
+        const b = geo.nodes[event.host];
+        const border = [[[b.x, b.y], [b.x + b.w, b.y]], [[b.x, b.y + b.h], [b.x + b.w, b.y + b.h]], [[b.x, b.y], [b.x, b.y + b.h]], [[b.x + b.w, b.y], [b.x + b.w, b.y + b.h]]];
+        if (segments(points).some(p => border.some(q => beside(p, q, 6)))) faults.push(`${name} ${direction}: ${m.id} runs along the border of ${event.host}`);
+      }
+    }
+  }
+}
+assert.deepEqual(faults, [], 'message arrows are clear');
+delete models.complex;
 
 const odd = weird();
 for (const direction of ['LR', 'TB']) {

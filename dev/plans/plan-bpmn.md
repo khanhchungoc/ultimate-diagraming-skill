@@ -18,13 +18,14 @@ The agent writes a `.bpmn` file without positions. The tool checks it, lays it o
 - **Gateways:** exclusive, parallel, inclusive, and event-based.
 - **Steps:** general, user, service, and manual tasks, plus collapsed subprocesses.
 - **Structure:** one main pool with lanes, closed pools above or below it, and dashed message arrows.
-- **Display options:** direction, task icons, message arrows, notes, and lane colours.
+- **Display options:** direction, task icons, notes, and lane colours. Message arrows and closed pools are always shown.
+- **Names and notes:** lanes and closed pools carry the flowchart's floating name pill and stripe; a note is the shared note card.
 
 Not in the MVP: editing, several open pools, expanded subprocesses, and data objects. The tool and the page name each unsupported symbol in a warning.
 
 ## Rules for attached events
 
-- **Position:** In a left-to-right flow, the icon sits on the bottom border near the right corner. It sits on the top border if its arrow goes to a lane above. In a top-to-bottom flow, it sits on the right or left border near the bottom corner.
+- **Position:** The icon sits on any side of the task, at an end or the middle of the side, never on a corner. The tool picks the spot with the fewest bends. It never covers an arrow, the task icon, or the subprocess mark.
 - **Arrow:** The arrow starts at the icon and leaves at a right angle to the border. It never crosses a step.
 - **Several icons:** They sit side by side, and each has its own arrow.
 - **Line style:** Solid circles interrupt the task. Dashed circles do not.

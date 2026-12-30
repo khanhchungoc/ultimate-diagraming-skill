@@ -1932,6 +1932,59 @@ transition: background-color var(--dur-base) var(--curve-inout), color var(--dur
 box-shadow: var(--halo);
 }
 .swatch-pill:hover { box-shadow: 0 0 0 var(--ring-md) var(--primary), var(--halo); }
+.lane-pill {
+position: absolute;
+left: 0;
+top: 0;
+z-index: 40;
+transform-origin: 0 0;
+transform: translate(var(--pill-x, 12px), var(--pill-y, 12px));
+font-size: var(--lane-title-size, var(--text-xl));
+font-weight: var(--lane-title-weight, inherit);
+background: var(--lane-bg);
+color: var(--text-main);
+--halo-bg: var(--lane-bg);
+}
+.lane-title {
+min-width: 0;
+overflow: hidden;
+text-overflow: ellipsis;
+outline: none;
+user-select: none;
+border-radius: var(--radius-sm);
+padding: 0 var(--space-2);
+margin: 0 calc(-1 * var(--space-2));
+border: 1px solid transparent;
+}
+.lane-pill .lane-icon { display: inline-flex; flex: none; width: auto; height: auto; border: none; background: none; border-radius: 0; color: var(--lane-stripe); }
+.lane-rail {
+position: absolute;
+top: 0;
+bottom: 0;
+left: var(--rail-x, 0px);
+width: 0;
+z-index: 39;
+pointer-events: none;
+border-left: var(--rail-b, 3px) solid var(--lane-stripe);
+}
+.dir-tb .lane-rail {
+top: var(--rail-y, 0px);
+bottom: auto;
+left: 0;
+right: 0;
+width: auto;
+height: 0;
+border-left: none;
+border-top: var(--rail-b, 3px) solid var(--lane-stripe);
+}
+.dir-tb .lane-pill { white-space: normal; border-radius: var(--radius-2xl); justify-content: center; text-align: center; }
+.dir-tb .lane-pill .lane-title {
+display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; text-overflow: clip; overflow-wrap: anywhere;
+}
+body.exporting .lane-pill { transform: translate(12px, 12px) !important; }
+body.exporting .dir-tb .lane-pill { transform: translate(var(--pill-cx, 12px), 12px) !important; }
+body.exporting .lane-rail { left: 0 !important; border-left-width: 3px !important; }
+body.exporting .dir-tb .lane-rail { top: 0 !important; border-top-width: 3px !important; }
 .edge-line {
 fill: none;
 stroke: var(--connector);
@@ -2851,17 +2904,6 @@ background: color-mix(in srgb, var(--lane-color, var(--bg-soft)) var(--swatch-ch
 color: color-mix(in srgb, var(--lane-color, var(--bg-soft)) var(--swatch-ink-mix), var(--swatch-ink-base));
 pointer-events: none;
 }
-.lane-title {
-min-width: 0;
-overflow: hidden;
-text-overflow: ellipsis;
-outline: none;
-user-select: none;
-border-radius: var(--radius-sm);
-padding: 0 var(--space-2);
-margin: 0 calc(-1 * var(--space-2));
-border: 1px solid transparent;
-}
 .lane-title[contenteditable="true"] {
 user-select: text;
 cursor: text;
@@ -3298,16 +3340,6 @@ box-shadow: none;
 }
 .swimlane.lane-alt { --lane-bg: var(--lane-alt-bg); }
 .swimlane.lane-hover, .swimlane.lane-selected, .swimlane:has(.flow-node.selected) { --lane-bg: var(--lane-hover-bg); }
-.lane-rail {
-position: absolute;
-top: 0;
-bottom: 0;
-left: var(--rail-x, 0px);
-width: 0;
-z-index: 39;
-pointer-events: none;
-border-left: var(--rail-b, 3px) solid var(--lane-stripe);
-}
 #swimlanes-container:not(.dir-tb):not(.lanes-pinned) .swimlane:is(:first-child, :last-child) > .lane-rail,
 body.exporting #swimlanes-container:not(.dir-tb) .swimlane:is(:first-child, :last-child) > .lane-rail {
 width: var(--lane-r);
@@ -3320,20 +3352,7 @@ border-top-left-radius: var(--lane-r);
 body.exporting #swimlanes-container:not(.dir-tb) .swimlane:last-child > .lane-rail {
 border-bottom-left-radius: var(--lane-r);
 }
-.lane-pill {
-position: absolute;
-left: 0;
-top: 0;
-z-index: 40;
-cursor: move;
-transform-origin: 0 0;
-transform: translate(var(--pill-x, 12px), var(--pill-y, 12px));
-font-size: var(--lane-title-size, var(--text-xl));
-font-weight: var(--lane-title-weight, inherit);
-background: var(--lane-bg);
-color: var(--text-main);
---halo-bg: var(--lane-bg);
-}
+.lane-pill { cursor: move; }
 .lane-pill:has(.actionbar) { z-index: 53; }
 .lane-pill.is-editing { cursor: default; box-shadow: var(--halo); }
 .swimlane.lane-hover .lane-pill,
@@ -3346,9 +3365,6 @@ color: var(--sw-pill-ink);
 body:has(.flow-node.is-dragging, .flow-node.is-editing) .node-bar, body:is(.connecting, .reconnecting, .palette-dragging) .node-bar { display: none; }
 #btn-delete-selection { display: none !important; }
 body:has(.lane-pill.is-editing) .lane-bar { display: none !important; }
-.lane-pill .lane-icon { width: auto; height: auto; border: none; background: none; border-radius: 0; color: var(--lane-stripe); }
-body.exporting .lane-pill { transform: translate(12px, 12px) !important; }
-body.exporting .lane-rail { left: 0 !important; border-left-width: 3px !important; }
 #swimlanes-container.no-swimlanes .lane-pill,
 #swimlanes-container.no-swimlanes .lane-rail { display: none !important; }
 #swimlanes-container.no-swimlanes .swimlane { border-bottom: none; }
@@ -3456,20 +3472,9 @@ border-right: 1px solid var(--border-dark);
 #swimlanes-container.dir-tb .swimlane:last-child { border-right: none; }
 #swimlanes-container.dir-tb .lane-gutter { width: auto; height: var(--lane-gutter, 0px); }
 #swimlanes-container.dir-tb .lane-track { min-width: 0; }
-#swimlanes-container.dir-tb .lane-rail {
-top: var(--rail-y, 0px);
-bottom: auto;
-left: 0;
-right: 0;
-width: auto;
-height: 0;
-border-left: none;
-border-top: var(--rail-b, 3px) solid var(--lane-stripe);
-}
 #swimlanes-container.dir-tb #lane-drop-line { top: 0; left: 0; width: 4px; height: 100%; }
 #swimlanes-container.dir-tb #lane-drop-line::before { left: -4px; top: -2px; }
 #swimlanes-container.dir-tb.no-swimlanes .swimlane { border-right: none; }
-body.exporting #swimlanes-container.dir-tb .lane-rail { top: 0 !important; border-top-width: 3px !important; }
 #swimlanes-container.dir-tb .swimlane:first-child > .lane-gutter { border-top-left-radius: var(--lane-r); }
 #swimlanes-container.dir-tb .swimlane:last-child > .lane-gutter  { border-top-right-radius: var(--lane-r); }
 #swimlanes-container.dir-tb .swimlane:first-child > .lane-track  { border-bottom-left-radius: var(--lane-r); }
@@ -3488,18 +3493,12 @@ border-top-left-radius: var(--lane-r);
 body.exporting #swimlanes-container.dir-tb .swimlane:last-child > .lane-rail {
 border-top-right-radius: var(--lane-r);
 }
-#swimlanes-container.dir-tb .lane-pill { white-space: normal; border-radius: var(--radius-2xl); justify-content: center; }
-#swimlanes-container.dir-tb .lane-pill .lane-title {
-display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; text-overflow: clip; overflow-wrap: anywhere;
-}
 #swimlanes-container.dir-tb .lane-pill .lane-title[contenteditable="true"] {
 -webkit-line-clamp: unset;
 line-clamp: unset;
 display: block;
 overflow: visible;
 }
-#swimlanes-container.dir-tb .lane-pill { text-align: center; }
-body.exporting #swimlanes-container.dir-tb .lane-pill { transform: translate(var(--pill-cx, 12px), 12px) !important; }
 .flow-tabs {
 position: fixed;
 top: calc(58px + env(safe-area-inset-top, 0px));
@@ -6164,6 +6163,48 @@ for (let px = Math.ceil(base) - 1; px >= FIT_MIN_PX; px--) {
 label.style.fontSize = `${px}px`;
 if (!over(label)) break;
 }
+}
+}
+const PILL_INSET = 12;
+function pinLanes(el, { left, top, vpW, lanes }, tb) {
+const visLeft = -panX / scale - left;
+const visTop = -panY / scale - top;
+const inset = PILL_INSET;
+const topSafe = ui.chromeTop ? ui.chromeTop() / scale : 0;
+const safeTop = visTop + topSafe;
+const cs = el.style;
+cs.setProperty('--rail-b', `${3 / scale}px`);
+if (tb) {
+const y0 = Math.max(0, visTop);
+const maxPillY = lanes.length ? Math.max(inset, Math.min(...lanes.map(l => l.h - l.ph - inset))) : inset;
+const pillY = Math.min(Math.max(inset, safeTop + inset), maxPillY);
+el.classList.toggle('lanes-pinned', visTop > 0);
+cs.removeProperty('--rail-x');
+cs.removeProperty('--pill-x');
+cs.setProperty('--rail-y', `${y0}px`);
+cs.setProperty('--pill-y', `${pillY}px`);
+const visRight = visLeft + vpW / scale;
+for (let i = 0; i < lanes.length; i++) {
+const l = lanes[i];
+l.laneEl.style.setProperty('--pill-cx', `${Math.max(inset, (l.w - l.pw) / 2)}px`);
+const a = Math.max(0, visLeft - l.offsetLeft), b = Math.min(l.w, visRight - l.offsetLeft);
+const maxX = Math.max(inset, l.w - l.pw - inset);
+const x = Math.min(Math.max(b > a ? (a + b - l.pw) / 2 : (l.w - l.pw) / 2, inset), maxX);
+l.laneEl.style.setProperty('--pill-x', `${x}px`);
+}
+return;
+}
+const x0 = Math.max(0, visLeft);
+el.classList.toggle('lanes-pinned', visLeft > 0);
+cs.removeProperty('--rail-y');
+cs.removeProperty('--pill-y');
+cs.setProperty('--rail-x', `${x0}px`);
+cs.setProperty('--pill-x', `${x0 + inset}px`);
+for (let i = 0; i < lanes.length; i++) {
+const l = lanes[i];
+const maxY = Math.max(inset, l.h - l.ph - inset);
+const y = Math.min(Math.max(safeTop - l.offsetTop + inset, inset), maxY);
+l.laneEl.style.setProperty('--pill-y', `${y}px`);
 }
 }
 const currentScriptEl = document.currentScript;
@@ -18821,9 +18862,7 @@ return tb ? e.clientX >= r.left && e.clientX < r.right : e.clientY >= r.top && e
 setHoverLane(lane || null);
 });
 swimlanesContainer.addEventListener('pointerleave', () => setHoverLane(null));
-const PILL_INSET = 12;
 let lanePinCache = null;
-let lastPinScale = null;
 window.addEventListener('resize', () => { lanePinCache = null; });
 function pinLaneHeaders() {
 if (chartData.swimlanes === false) { swimlanesContainer.classList.remove('lanes-pinned'); return; }
@@ -18846,57 +18885,9 @@ pw: pill.offsetWidth,
 ph: pill.offsetHeight
 });
 });
-if (tb) {
-for (let i = 0; i < lanes.length; i++) {
-const l = lanes[i];
-l.laneEl.style.setProperty('--pill-cx', `${Math.max(PILL_INSET, (l.w - l.pw) / 2)}px`);
-}
-}
 lanePinCache = { left, top, vpW, lanes };
 }
-const { left, top, vpW, lanes } = lanePinCache;
-const visLeft = -panX / scale - left;
-const visTop = -panY / scale - top;
-const inset = PILL_INSET;
-const topSafe = ui.chromeTop ? ui.chromeTop() / scale : 0;
-const safeTop = visTop + topSafe;
-const cs = swimlanesContainer.style;
-if (scale !== lastPinScale) {
-lastPinScale = scale;
-cs.setProperty('--rail-b', `${3 / scale}px`);
-}
-if (tb) {
-const y0 = Math.max(0, visTop);
-const maxPillY = lanes.length ? Math.max(inset, Math.min(...lanes.map(l => l.h - l.ph - inset))) : inset;
-const pillY = Math.min(Math.max(inset, safeTop + inset), maxPillY);
-swimlanesContainer.classList.toggle('lanes-pinned', visTop > 0);
-cs.removeProperty('--rail-x');
-cs.removeProperty('--pill-x');
-cs.setProperty('--rail-y', `${y0}px`);
-cs.setProperty('--pill-y', `${pillY}px`);
-const visRight = visLeft + vpW / scale;
-for (let i = 0; i < lanes.length; i++) {
-const l = lanes[i];
-const a = Math.max(0, visLeft - l.offsetLeft), b = Math.min(l.w, visRight - l.offsetLeft);
-const maxX = Math.max(inset, l.w - l.pw - inset);
-const x = Math.min(Math.max(b > a ? (a + b - l.pw) / 2 : (l.w - l.pw) / 2, inset), maxX);
-l.laneEl.style.setProperty('--pill-x', `${x}px`);
-}
-placeLaneBar();
-return;
-}
-const x0 = Math.max(0, visLeft);
-swimlanesContainer.classList.toggle('lanes-pinned', visLeft > 0);
-cs.removeProperty('--rail-y');
-cs.removeProperty('--pill-y');
-cs.setProperty('--rail-x', `${x0}px`);
-cs.setProperty('--pill-x', `${x0 + inset}px`);
-for (let i = 0; i < lanes.length; i++) {
-const l = lanes[i];
-const maxY = Math.max(inset, l.h - l.ph - inset);
-const y = Math.min(Math.max(safeTop - l.offsetTop + inset, inset), maxY);
-l.laneEl.style.setProperty('--pill-y', `${y}px`);
-}
+pinLanes(swimlanesContainer, lanePinCache, tb);
 placeLaneBar();
 }
 let lastLaneBarId = null;
@@ -18951,7 +18942,6 @@ relayout();
 }
 function renderLanes(trackWidth) {
 lanePinCache = null;
-lastPinScale = null;
 const hoverIdx = hoverLaneEl ? [...lanesRoot.children].indexOf(hoverLaneEl) : -1;
 hoverLaneEl = null;
 lanesRoot.innerHTML = '';
