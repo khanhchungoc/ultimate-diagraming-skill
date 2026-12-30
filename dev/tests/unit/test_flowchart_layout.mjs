@@ -7,7 +7,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
-const src = ['assets/shell/curve-path.js', 'assets/shell/diamond-ends.js', 'assets/shell/ortho-router.js', 'assets/types/flowchart/engine.js']
+const src = ['assets/shell/curve-path.js', 'assets/shell/diamond-ends.js', 'assets/shell/ortho-router.js', 'assets/shell/flow-align.js', 'assets/types/flowchart/engine.js']
   .map((p) => readFileSync(join(ROOT, p), 'utf8')).join('\n');
 const py = spawnSync('python3', ['-I', '-c',
   'import sys, json; sys.path.insert(0, "scripts"); import tokens; print(json.dumps(tokens.tokens_data(tokens.load_tokens())))'],
@@ -67,7 +67,8 @@ function check(cond, msg) {
   check(Math.abs(byId.send_resp.x - byId.rec_dec.x) < 1,
     `expected send_resp (${byId.send_resp.x}) aligned over rec_dec (${byId.rec_dec.x})`);
 
-  // 3. Blocked cross-row backward edge (update -> review) routes top->top in 2 bends (4 points)
+  // 3. Blocked cross-row backward edge (update -> review) takes 2 bends (4 points). Its target lies below, so it
+  // leaves from the bottom (never from the side facing away from the target) and enters review from the top
   const laneTop = {};
   let off = 0;
   const laneDividers = [];
@@ -92,8 +93,8 @@ function check(cond, msg) {
   const loopRoute = routes.e5;
   const pts = loopRoute?.points || [];
   check(pts.length === 4, `expected update->review to have 2 bends (4 points), got ${pts.length} points`);
-  check(pts.length === 4 && Math.abs(pts[0][1] - boxes.update.y) < 1 && pts[1][1] < pts[0][1],
-    `expected update->review to exit top and go up first, got ${JSON.stringify(pts)}`);
+  check(pts.length === 4 && Math.abs(pts[0][1] - boxes.update.y - boxes.update.h) < 1 && pts[1][1] > pts[0][1],
+    `expected update->review to exit bottom and go down first, got ${JSON.stringify(pts)}`);
   check(pts.length === 4 && Math.abs(pts[3][1] - boxes.review.y) < 1,
     `expected update->review to enter top of review, got ${JSON.stringify(pts)}`);
 }

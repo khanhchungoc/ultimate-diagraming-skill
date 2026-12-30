@@ -1,14 +1,15 @@
 // Runs a diagram type's layout engine (the same assets/types/<type>/engine.js the page uses for Auto-Tidy).
-//   Single-shot: node run_engine.mjs <engine.js> [--keep] < {"tokens": <TOKENS>, "diagram": <diagram.json>}
+//   Single-shot: node run_engine.mjs <engine.js> [--keep | --draft | --finish] < {"tokens": <TOKENS>, "diagram": <diagram.json>}
 //   Worker:      node run_engine.mjs --server  (newline-delimited JSON requests/responses on stdin/stdout)
 // `tokens` is what the page defines as TOKENS (scripts/tokens.py tokens_data): the engines read their text widths from it.
+// `stage` (flag or request field): "draft" lays out without the engine's final pass, "finish" runs only that pass.
 // Zero dependencies; needs Node >= 18.
 import { readFileSync, existsSync } from 'node:fs';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 
 // The shared curve-path and orthogonal router helpers, loaded ahead of engines in Node
-const routerSrc = ['../assets/shell/curve-path.js', '../assets/shell/diamond-ends.js', '../assets/shell/ortho-router.js']
+const routerSrc = ['../assets/shell/curve-path.js', '../assets/shell/diamond-ends.js', '../assets/shell/ortho-router.js', '../assets/shell/flow-align.js']
   .map((p) => readFileSync(fileURLToPath(new URL(p, import.meta.url)), 'utf8'))
   .join('\n');
 const factories = new Map();
@@ -22,7 +23,8 @@ function getEngine(enginePath, tokens, tokensKey) {
     const routeSrc = routePath !== enginePath && existsSync(routePath) ? `${readFileSync(routePath, 'utf8')}\n` : '';
     factory = new Function(
       'TOKENS',
-      `${routerSrc}\n${routeSrc}${readFileSync(enginePath, 'utf8')}\nreturn { layoutDiagram, routeDiagram: typeof routeDiagram === 'function' ? routeDiagram : null };`
+      `${routerSrc}\n${routeSrc}${readFileSync(enginePath, 'utf8')}\nreturn { layoutDiagram, routeDiagram: typeof routeDiagram === 'function' ? routeDiagram : null,\n`
+      + `  finishDiagram: typeof finishDiagram === 'function' ? finishDiagram : null };`
     );
     factories.set(enginePath, factory);
   }
@@ -35,15 +37,17 @@ function getEngine(enginePath, tokens, tokensKey) {
   return engine;
 }
 
-function runDiagram(engine, diagram, keep) {
+function runDiagram(engine, diagram, keep, stage) {
   // --keep: redraw lines and labels from the positions already in the diagram instead of laying it out again
   // (routeDiagram lays out by itself when an item has no position; engines without routeDiagram keep saved x/y)
   const hasSavedPositions = diagram.diagramType !== 'sequence' && (diagram.nodes || []).length > 0
     && (diagram.nodes || []).every(n => typeof n.x === 'number' && typeof n.y === 'number');
-  if (keep && engine.routeDiagram) {
+  if (stage === 'finish') {
+    if (engine.finishDiagram) engine.finishDiagram(diagram);
+  } else if (keep && engine.routeDiagram) {
     engine.routeDiagram(diagram);
   } else if (!keep || !hasSavedPositions) {
-    engine.layoutDiagram(diagram);
+    engine.layoutDiagram(diagram, { draft: stage === 'draft' });
   }
   return diagram;
 }
@@ -72,7 +76,7 @@ async function runServer() {
         throw new Error('server request must include engine, diagram, and tokens (or reuse prior tokens)');
       }
       const engine = getEngine(enginePath, tokens, tokensKey);
-      runDiagram(engine, diagram, Boolean(req.keep));
+      runDiagram(engine, diagram, Boolean(req.keep), req.stage);
       process.stdout.write(`${JSON.stringify({ ok: true, diagram })}\n`);
     } catch (err) {
       const message = err && err.message ? err.message : String(err);
@@ -94,7 +98,8 @@ function runSingle() {
   }
   const keep = process.argv.includes('--keep');
   const engine = getEngine(enginePath, tokens, '');
-  runDiagram(engine, diagram, keep);
+  const stage = ['draft', 'finish'].find((s) => process.argv.includes(`--${s}`));
+  runDiagram(engine, diagram, keep, stage);
   process.stdout.write(JSON.stringify(diagram));
 }
 

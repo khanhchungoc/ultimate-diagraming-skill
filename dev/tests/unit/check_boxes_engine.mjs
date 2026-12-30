@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 const verbose = process.argv.includes('-v');
-const src = ['assets/shell/curve-path.js', 'assets/shell/diamond-ends.js', 'assets/shell/ortho-router.js', 'assets/types/flowchart/engine.js']
+const src = ['assets/shell/curve-path.js', 'assets/shell/diamond-ends.js', 'assets/shell/ortho-router.js', 'assets/shell/flow-align.js', 'assets/types/flowchart/engine.js']
   .map((p) => readFileSync(join(ROOT, p), 'utf8')).join('\n');
 const py = spawnSync('python3', ['-I', '-c',
   'import sys, json; sys.path.insert(0, "scripts"); import tokens; print(json.dumps(tokens.tokens_data(tokens.load_tokens())))'],

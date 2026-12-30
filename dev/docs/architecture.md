@@ -11,6 +11,7 @@ assets/
     shell.css, shell.js     toolbar, pan/zoom/fit, theme, Save, present mode (`body.presentation`, set by `?present` or the Present button), render report
     ortho-router.js         the orthogonal arrow router (`routeEdgesOrthogonal`, `buildCurvedPathWithHops`, `pickClearLabelPosition`): pure JS, no DOM, plain script joined ahead of every `engine.js` (`ENGINE_JS`, `run_engine.mjs`, `engine_runner.py`); the flowchart calls it from `computeAllEdgeRoutes`
     diamond-ends.js         flowchart only: the router's passes for arrows on a decision (shared point and trunk, straighter ways), plain script joined ahead of ortho-router.js
+    flow-align.js           flowchart only: the final pass over a swimlane layout (empty stretches close, steps move later into free columns where arrows get straighter), plain script joined after ortho-router.js; `finishDiagram` in engine.js runs it. `layout_engine.py` lays out trial charts with `stage="draft"` (no pass) and runs it once on the chosen one (`stage="finish"`)
     help.html               shared help-drawer entries
                             (the font is linked from Google Fonts by `font.href` of the tokens, the page's only network request;
                             offline, or with an empty `href`, the page falls back to `font.stack`)

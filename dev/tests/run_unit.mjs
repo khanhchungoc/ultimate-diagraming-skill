@@ -77,6 +77,7 @@ const TESTS = [
   { id: 'usecase_engine',  file: 'check_usecase_engine.mjs', types: ['usecase'] },
   { id: 'boxes_engine',    file: 'check_boxes_engine.mjs',   types: ['flowchart'] },
   { id: 'flowchart_layout', file: 'test_flowchart_layout.mjs', types: ['flowchart', 'shell'] },
+  { id: 'flow_align',      file: 'test_flow_align.mjs',      types: ['flowchart', 'shell'] },
   { id: 'icon_pack',       file: 'test_icon_pack.py',        types: ['c4', 'tokens'] },
   { id: 'subprocess',      file: 'test_subprocess.py',       types: ['flowchart', 'mermaid'] },
   { id: 'install',         file: 'test_install.py',          types: ['cli'] },

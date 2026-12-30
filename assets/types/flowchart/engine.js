@@ -60,6 +60,24 @@
         };
         return { far: room(spans.far), near: room(spans.near) };
       }
+      // Room a labelled arrow needs: its width (capped, then wrapped) and the gap it asks for along the flow
+      function labelWidth(t) {
+        const words = labelWords(t);
+        const longest = Math.max(...words.map(w => w.length));
+        const singleW = t.length * FONT_M.detail + 16;
+        // Edge labels render at 13px and wrap at LABEL_MAX_W; multi-word labels wrap onto 2 lines
+        // narrower than the full cap when they just cross LABEL_MAX_W, while single long words cannot wrap.
+        const wrappedW = (words.length > 1 && singleW > LE.LABEL_MAX_W)
+          ? Math.min(singleW * 0.65, LE.LABEL_MAX_W)
+          : Math.min(singleW, LE.LABEL_MAX_W);
+        return Math.max(longest * FONT_M.detail + 18, wrappedW);
+      }
+      function labelGapOf(t) {
+        // Top-to-bottom: the label wraps at LABEL_MAX_W and sits on the vertical arrow, so it needs its height
+        const lines = Math.ceil((t.length * FONT_M.detail + 16) / LE.LABEL_MAX_W);
+        return LE.LABEL_ACROSS ? 8 + 17 * Math.min(lines, 3) + 2 * LE.LABEL_STUB : labelWidth(t) + LE.LABEL_STUB + 8;
+      }
+
       // Switch LE to the profile for `data.direction` (Boxes defaults to TB; Swimlanes defaults to LR)
       function useDirection(data) {
         Object.assign(LE, LE_PROFILES[flowDir(data) === 'TB' ? 'TB' : 'LR']);
@@ -165,21 +183,8 @@
         edges.forEach(e => {
           const t = String(e.label || '').trim();
           if (!t) return;
-          const words = labelWords(t);
-          const longest = Math.max(...words.map(w => w.length));
-          const singleW = t.length * FONT_M.detail + 16;
-          // Edge labels render at 13px and wrap at LABEL_MAX_W; multi-word labels wrap onto 2 lines
-          // narrower than the full cap when they just cross LABEL_MAX_W, while single long words cannot wrap.
-          const wrappedW = (words.length > 1 && singleW > LE.LABEL_MAX_W)
-            ? Math.min(singleW * 0.65, LE.LABEL_MAX_W)
-            : Math.min(singleW, LE.LABEL_MAX_W);
-          const w = Math.max(longest * FONT_M.detail + 18, wrappedW);
-          // Top-to-bottom: the label wraps at LABEL_MAX_W and sits on the vertical arrow, so it needs its height
-          const lines = Math.ceil(singleW / LE.LABEL_MAX_W);
-          labelW[KEY(e.from, e.to)] = w;
-          labelGap[KEY(e.from, e.to)] = LE.LABEL_ACROSS
-            ? 8 + 17 * Math.min(lines, 3) + 2 * LE.LABEL_STUB
-            : w + LE.LABEL_STUB + 8;
+          labelW[KEY(e.from, e.to)] = labelWidth(t);
+          labelGap[KEY(e.from, e.to)] = labelGapOf(t);
         });
 
         // Horizontal step an arrow needs: normal = column width, zero = 0, tight = node width; a labelled
@@ -1371,7 +1376,8 @@
 
       // Entry point shared by every diagram type: lay out `data` in place (no DOM access).
       // Called by the page's Auto-Tidy button and by scripts/run_engine.mjs.
-      function layoutDiagram(data) {
+      // `opts.draft`: a trial layout the CLI only compares with others, without the final pass (finishDiagram)
+      function layoutDiagram(data, opts) {
         if (flowView(data) === 'boxes') {
           // The Boxes view has its own light layout (milliseconds, where the swimlane one takes seconds on a big flow). A diagram
           // that has never had swimlane positions also gets them, so the Boxes toggle can switch back; the page lays those out
@@ -1385,7 +1391,16 @@
         const c = collapseConnectors(nodes, edges);
         runLayoutEngine(lanes, c.steps, c.edges);
         centreLooseConnectors(c.inConns);
-        if (!c.sats.length && !c.loose.length) return;
+        if (c.sats.length || c.loose.length) settleConnectors(lanes, c);
+        if (!(opts && opts.draft)) finishDiagram(data);
+      }
+
+      // The final pass over a laid-out swimlane flowchart (flow-align.js); the Boxes view has none
+      function finishDiagram(data) {
+        if (flowView(data) !== 'boxes') alignLateSteps(data);
+      }
+
+      function settleConnectors(lanes, c) {
         // A connector that fits nowhere widens the column next to its step (the only case where one moves a step),
         // then every connector is placed again on the new layout
         const room = placeConnectors(lanes, c);

@@ -860,11 +860,9 @@
         if (to !== from) moveLane(from, to - from);
       });
 
-      // A start/end node with no label collapses to a circle, centred in its normal step slot
-      const DOT_SIZE = 40;
+      // A start/end node with no label collapses to a circle, centred in its normal step slot (DOT_SIZE: flow-align.js)
       function isDot(n) { return (n.type === 'start' || n.type === 'end') && !(n.label || '').trim(); }
       // A labelled one is a slim pill, TERMINAL_HEIGHT tall (flowchart.css), centred in the same slot
-      const TERMINAL_HEIGHT = 56;
       function dotOffset(n) {
         if (n.type !== 'start' && n.type !== 'end') return { x: 0, y: 0 };
         return isDot(n) ? { x: (NODE_WIDTH - DOT_SIZE) / 2, y: (NODE_HEIGHT - DOT_SIZE) / 2 } : { x: 0, y: (NODE_HEIGHT - TERMINAL_HEIGHT) / 2 };
@@ -3492,21 +3490,12 @@
       }
 
       const specsMap = () => (chartData.specs && typeof chartData.specs === 'object' && !Array.isArray(chartData.specs) ? chartData.specs : null);
-      const specBodyOf = (entry) => (typeof entry === 'string' ? entry : (entry && typeof entry === 'object' && !Array.isArray(entry) ? String(entry.body || '') : ''));
-      const specNodesOf = (key, entry) => {
-        if (key === '_overview') return [];
-        if (typeof entry === 'string') return nodeById(key) ? [key] : [];
-        if (entry && typeof entry === 'object' && !Array.isArray(entry) && Array.isArray(entry.nodes)) {
-          return [...new Set(entry.nodes.filter(id => id && nodeById(id)).map(String))];
-        }
-        return [];
-      };
       const specRawOf = (key) => { const m = specsMap(); return m && key in m ? specBodyOf(m[key]) : ''; };
       const specTextOf = (key) => specRawOf(key).trim();
       const specEntriesForNode = (nodeId) => {
         const m = specsMap();
         if (!m || !nodeId) return [];
-        return Object.keys(m).filter(k => k !== '_overview' && specBodyOf(m[k]).trim() && specNodesOf(k, m[k]).includes(nodeId));
+        return Object.keys(m).filter(k => k !== '_overview' && specBodyOf(m[k]).trim() && specNodesOf(k, m[k], id => !!nodeById(id)).includes(nodeId));
       };
       const nodeHasSpec = (nodeId) => specEntriesForNode(nodeId).length > 0;
       const allocSpecKey = () => {
@@ -3611,7 +3600,7 @@
 
       function syncSpecBadgesForKey(key, extraNodes = []) {
         const m = specsMap();
-        const linked = m && key in m ? specNodesOf(key, m[key]) : [];
+        const linked = m && key in m ? specNodesOf(key, m[key], id => !!nodeById(id)) : [];
         const all = new Set([...linked, ...extraNodes]);
         if (key !== '_overview' && nodeById(key)) all.add(key);
         all.forEach(syncNodeSpecBadge);
@@ -3620,7 +3609,7 @@
       function setSpecDraft(key, md) {
         const text = String(md || '');
         const m = specsMap();
-        const prevNodes = m && key in m ? specNodesOf(key, m[key]) : [];
+        const prevNodes = m && key in m ? specNodesOf(key, m[key], id => !!nodeById(id)) : [];
         if (text.trim()) {
           if (!chartData.specs || typeof chartData.specs !== 'object' || Array.isArray(chartData.specs)) chartData.specs = {};
           const cur = chartData.specs[key];
@@ -3645,7 +3634,7 @@
         if (specDirtyKey) {
           const m = specsMap();
           const cur = m ? m[specDirtyKey] : null;
-          const prevNodes = cur != null ? specNodesOf(specDirtyKey, cur) : [];
+          const prevNodes = cur != null ? specNodesOf(specDirtyKey, cur, id => !!nodeById(id)) : [];
           const trimmed = specRawOf(specDirtyKey).trim();
           if (trimmed) {
             if (!chartData.specs) chartData.specs = {};
@@ -3685,7 +3674,7 @@
         if (!m || !(key in m)) return key;
         const body = specBodyOf(m[key]).trim();
         if (!body) return key;
-        const prevNodes = specNodesOf(key, m[key]);
+        const prevNodes = specNodesOf(key, m[key], id => !!nodeById(id));
         const cleanNodes = [...new Set((nextNodeIds || []).filter(id => id && nodeById(id)).map(String))];
         let nextKey = key;
         if (cleanNodes.length === 1) {
@@ -3718,7 +3707,7 @@
         closeSpecLinkPop();
         const m = specsMap();
         if (!m || !(key in m)) return;
-        const prevNodes = specNodesOf(key, m[key]);
+        const prevNodes = specNodesOf(key, m[key], id => !!nodeById(id));
         delete m[key];
         if (!Object.keys(m).length) delete chartData.specs;
         syncSpecBadgesForKey(key, prevNodes);
@@ -3753,7 +3742,7 @@
         const steps = orderedFlowNodes();
         const laneNames = new Map((chartData.lanes || []).map(l => [l.id, l.name || '']));
         const showLaneHint = chartData.swimlanes !== false && (chartData.lanes || []).length >= 2;
-        const linkedSet = new Set(specNodesOf(curKey, m[curKey]));
+        const linkedSet = new Set(specNodesOf(curKey, m[curKey], id => !!nodeById(id)));
         const fold = (v) => String(v || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
         const rows = steps.map(n => {
@@ -4086,7 +4075,7 @@
         Object.keys(m).forEach(k => {
           if (k === '_overview') return;
           if (!specBodyOf(m[k]).trim()) return;
-          const linked = specNodesOf(k, m[k]).sort((a, b) => (flowIndex.get(a) ?? 9999) - (flowIndex.get(b) ?? 9999));
+          const linked = specNodesOf(k, m[k], id => !!nodeById(id)).sort((a, b) => (flowIndex.get(a) ?? 9999) - (flowIndex.get(b) ?? 9999));
           entries.push({ key: k, linked, hasText: true });
         });
         entries.sort((a, b) => {

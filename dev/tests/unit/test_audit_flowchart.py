@@ -153,7 +153,7 @@ def main() -> int:
         {"id": "e4", "from": "u4", "to": "tgt", "label": ""},
         {"id": "e5", "from": "u5", "to": "tgt", "label": ""},
     ]
-    a6 = _audit(nodes6, edges6, lanes=lanes6)
+    a6 = _audit(nodes6, edges6, lanes=lanes6)   # no arrow reaches left of the sources' centre (56 + half a step)
     r6 = a6.verify_collisions()
     polys6 = a6._route_all_edges(_rects(a6))
     fan_in_polys = [polys6[eid] for eid in ("e1", "e2", "e4", "e5")]
@@ -161,7 +161,7 @@ def main() -> int:
     check("shared fan-in trunk routing shares penultimate vertical trunk cleanly without looping or crossing",
           r6["passed"] and r6["edge_crossings"] == 0 and r6["penetrations_count"] == 0
           and len(shared_trunk_x) == 1
-          and all(abs(pts[-3][0] - pts[-2][0]) < 1 and min(x for x, _ in pts) >= 138.0 and max(x for x, _ in pts) <= 496.0
+          and all(abs(pts[-3][0] - pts[-2][0]) < 1 and min(x for x, _ in pts) >= 56 + a6.node_w / 2 and max(x for x, _ in pts) <= 496.0
                   for pts in fan_in_polys),
           f"r6={r6} polys6={polys6}")
 
