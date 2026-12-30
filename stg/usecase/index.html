@@ -50,6 +50,7 @@
           <button type="button" role="menuitem" data-export="svg">SVG image</button>
           <button type="button" role="menuitem" data-export="png">PNG image (1.5x)</button>
           <button type="button" role="menuitem" data-export="svg-all" hidden>SVG images, every tab</button>
+          <button type="button" role="menuitem" data-export="bpmn" hidden>BPMN (.bpmn)</button>
           <div class="menu-label" role="presentation" data-copy-label>Copy</div>
           <button type="button" role="menuitem" data-copy="mermaid">Mermaid</button>
           <button type="button" role="menuitem" data-copy="svg">SVG (text)</button>
@@ -267,9 +268,9 @@
           <li class="help-row"><span class="help-label">Pan</span><span class="help-keys"><kbd>Drag</kbd> &middot; <kbd>Space</kbd>+<kbd>Drag</kbd></span></li>
           <li class="help-row"><span class="help-label">Zoom</span><span class="help-keys"><kbd>Ctrl</kbd>+<kbd>Scroll</kbd> &middot; <kbd>Pinch</kbd></span></li>
           <li class="help-row"><span class="help-label">Search</span><span class="help-keys"><kbd>Ctrl</kbd>+<kbd>F</kbd> &middot; <kbd>/</kbd></span></li>
-          <li class="help-row"><span class="help-label">Undo / Redo</span><span class="help-keys"><kbd>Ctrl</kbd>+<kbd>Z</kbd> &middot; <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd></span></li>
-          <li class="help-row"><span class="help-label">Paste Mermaid</span><span class="help-keys"><kbd>Ctrl</kbd>+<kbd>V</kbd></span></li>
-          <li class="help-row"><span class="help-label">Delete</span><span class="help-keys"><kbd>Del</kbd></span></li>
+          <li class="help-row" data-edit><span class="help-label">Undo / Redo</span><span class="help-keys"><kbd>Ctrl</kbd>+<kbd>Z</kbd> &middot; <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd></span></li>
+          <li class="help-row" data-edit><span class="help-label">Paste Mermaid</span><span class="help-keys"><kbd>Ctrl</kbd>+<kbd>V</kbd></span></li>
+          <li class="help-row" data-edit><span class="help-label">Delete</span><span class="help-keys"><kbd>Del</kbd></span></li>
         </ul>
       </div>
     </div>
@@ -281,7 +282,7 @@
     </div>
   </aside>
 
-  <script id="playground" type="application/json">{"type": "usecase", "types": [{"id": "flowchart", "name": "Flowchart"}, {"id": "sequence", "name": "Sequence diagram"}, {"id": "erd", "name": "ER diagram"}, {"id": "usecase", "name": "Use case diagram"}, {"id": "c4", "name": "C4 diagram"}, {"id": "gantt", "name": "Project Roadmap"}, {"id": "state", "name": "State diagram"}]}</script>
+  <script id="playground" type="application/json">{"type": "usecase", "types": [{"id": "flowchart", "name": "Flowchart"}, {"id": "sequence", "name": "Sequence diagram"}, {"id": "erd", "name": "ER diagram"}, {"id": "usecase", "name": "Use case diagram"}, {"id": "c4", "name": "C4 diagram"}, {"id": "gantt", "name": "Project Roadmap"}, {"id": "state", "name": "State diagram"}, {"id": "bpmn", "name": "Business Process"}]}</script>
   <script src="app.js"></script>
 <!-- end ultimate-diagram page -->
 </body></html>
