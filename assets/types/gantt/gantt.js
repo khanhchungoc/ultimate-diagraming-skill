@@ -1367,6 +1367,7 @@
         line.dataset.markerId = m.id;
         const flag = htmlEl('div', 'gantt-marker-flag');
         flag.dataset.markerId = m.id;
+        flag.setAttribute('role', 'img');   // its aria-label (patchMarker) is only read on an element with a role
         rec = { line, flag };
         els.markers.set(m.id, rec);
       }

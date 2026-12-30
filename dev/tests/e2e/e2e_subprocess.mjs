@@ -203,7 +203,7 @@ try {
   await t.ev(`window.__copied = null; Object.defineProperty(navigator, 'clipboard', { value: { writeText: (s) => { window.__copied = s; return Promise.resolve(); } }, configurable: true })`);
   await t.ev(`document.querySelector('[data-copy="mermaid"]').hidden = false`);
   await t.clickOn('#btn-more');
-  await t.clickOn('[data-copy="mermaid"]');
+  await t.clickOn('#more-menu [data-copy="mermaid"]');
   await sleep(300);
   const mmd = await t.ev(`window.__copied`);
   t.check('Copy as Mermaid holds the parent, the three sub_ blocks and per-block lane ids', !!mmd && (mmd.match(/subgraph sub_/g) || []).length === 3 && /subgraph lane_manager__procure_laptop\[/.test(mmd) && /subgraph lane_manager\[/.test(mmd), (mmd || '').slice(0, 200));

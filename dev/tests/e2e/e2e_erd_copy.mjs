@@ -23,8 +23,8 @@ try {
     window.__alerts = []; window.alert = (m) => window.__alerts.push(String(m));`;
   const { identifier } = await t.send('Page.addScriptToEvaluateOnNewDocument', { source: stub });
   const copyMermaid = async () => {
-    await t.ev(`document.getElementById('btn-export').click()`);
-    await t.clickOn('[data-copy="mermaid"]');
+    await t.ev(`document.getElementById('btn-more').click()`);
+    await t.clickOn('#more-menu [data-copy="mermaid"]');
   };
   const NAME = String.raw`(?:[A-Za-z_][A-Za-z0-9_-]*|"[^"]+")`;
   const relRe = new RegExp(String.raw`^  (${NAME}) (\|\||\|o|\}\||\}o)(--|\.\.)(\|\||o\||\|\{|o\{) (${NAME}) : ("[^"]*"|[A-Za-z0-9_-]+)$`);
@@ -45,7 +45,7 @@ try {
     const text = clip[0] || '';
     const lines = text.split('\n');
     t.check(`${name}: one write of text with the erDiagram header, and the "Copied as Mermaid" badge`, clip.length === 1 && lines.includes('erDiagram') && status === 'Copied as Mermaid', `${clip.length} ${status}`);
-    t.check(`${name}: the menu closed`, await t.ev(`document.getElementById('export-menu').hidden`));
+    t.check(`${name}: the menu closed`, await t.ev(`document.getElementById('more-menu').hidden`));
     const rels = lines.filter((l) => /^  \S.* : /.test(l));
     const badRel = rels.find((l) => !relRe.test(l));
     t.check(`${name}: ${model.relationships.length} relationship lines, all in Mermaid syntax`, rels.length === model.relationships.length && !badRel, badRel);
