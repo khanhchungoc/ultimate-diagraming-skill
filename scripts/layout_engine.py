@@ -31,7 +31,6 @@ from typing import Any, Dict, List, Optional, Set, Tuple
 sys.dont_write_bytecode = True  # leave no __pycache__ in the installed skill
 
 from audit_bpmn import BpmnAudit
-from bpmn_io import MAX_BYTES as BPMN_MAX_BYTES, BpmnError, read_bpmn
 from audit_c4 import C4Audit
 from audit_erd import ErdAudit
 from audit_gantt import GanttAudit
@@ -43,7 +42,7 @@ from disk_format import (DISK_CODECS, SUPPORTED_TYPES, authoring_json, color_kin
 from holidays import resolve_holidays
 import subprocess_flow as sub
 from build_icon_pack import installed_packs, load_all_logos, load_logos, logo_refs
-from engine_runner import DEFAULT_TIMEOUT, EngineUnavailable, layout_session, run_layout, run_mermaid
+from engine_runner import BPMN_MAX_BYTES, DEFAULT_TIMEOUT, BpmnError, EngineUnavailable, layout_session, run_bpmn_io, run_layout, run_mermaid
 from save_helper import (extract_save_id, generate_save_id, handle_extract_html,
                          handle_layout_output, is_feature_enabled, stamp_save_id)
 from tokens import expand_icons, load_icons, load_tokens, merge_theme, tokens_css, tokens_js
@@ -1279,13 +1278,19 @@ def read_bpmn_input(path: Path) -> Dict[str, Any]:
     """The model of a .bpmn file; its reader's [INFO] / [WARN] lines are printed, any error stops the run."""
     try:
         with path.open("rb") as handle:
-            data, infos, warnings = read_bpmn(handle.read(BPMN_MAX_BYTES + 1))
-    except (OSError, BpmnError) as exc:
+            raw = handle.read(BPMN_MAX_BYTES + 1)
+    except OSError as exc:
         sys.exit("\n".join(f"[ERROR] {line}" for line in f"{path.name}: {exc}".splitlines()))
-    for tag, lines in (("[INFO]", infos), ("[WARN]", warnings)):
+    if len(raw) > BPMN_MAX_BYTES:
+        sys.exit(f"[ERROR] {path.name}: The file is over {BPMN_MAX_BYTES // (1024 * 1024)} MB.")
+    try:
+        result = run_bpmn_io(raw)
+    except (BpmnError, EngineUnavailable, RuntimeError) as exc:
+        sys.exit("\n".join(f"[ERROR] {line}" for line in f"{path.name}: {exc}".splitlines()))
+    for tag, lines in (("[INFO]", result["infos"]), ("[WARN]", result["warnings"])):
         for line in lines:
             print(f"{tag} {line}", file=sys.stderr)
-    return data
+    return result["data"]
 
 
 def is_bpmn_input(path: Path) -> bool:

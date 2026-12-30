@@ -7,6 +7,7 @@ import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { readBpmn } from '../../../scripts/bpmn_io.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
 const fixtures = join(root, 'dev/fixtures/bpmn');
@@ -21,8 +22,7 @@ const engine = new Function('TOKENS', `${src}\nreturn { layoutDiagram, routeDiag
 
 const files = readdirSync(fixtures).filter(f => f.endsWith('.bpmn')).sort();
 assert.ok(files.length >= 8, 'fixtures found');
-const models = Object.fromEntries(files.map(f => [f, py('from bpmn_io import read_bpmn\nprint(json.dumps(read_bpmn(sys.stdin.buffer.read())[0]))',
-  readFileSync(join(fixtures, f)))]));
+const models = Object.fromEntries(files.map(f => [f, readBpmn(readFileSync(join(fixtures, f))).data]));
 
 // A long process with branches, loops, attached events, messages and a note
 function stress(steps) {
@@ -134,8 +134,7 @@ const claimTb = run(models['claim.bpmn'], 'TB');
 assert.deepEqual(claimTb.events.map(v => bends(claimTb, v.id)), [[0], [0], [0]], 'claim TB: straight attached arrows');
 
 // message ends and legs: clear of the flow's arrows, and of the border of an attached icon's host
-models.complex = py('from bpmn_io import read_bpmn\nprint(json.dumps(read_bpmn(sys.stdin.buffer.read())[0]))',
-  readFileSync(join(root, 'dev/examples/example-bpmn-complex.bpmn')));
+models.complex = readBpmn(readFileSync(join(root, 'dev/examples/example-bpmn-complex.bpmn'))).data;
 const segments = pts => pts.slice(1).map((b, i) => [pts[i], b]);
 // length two right-angle segments run side by side within `gap`
 const beside = ([a, b], [c, d], gap) => [0, 1].some(run => {

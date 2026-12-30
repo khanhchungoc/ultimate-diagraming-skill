@@ -16,13 +16,14 @@ import subprocess
 import threading
 from contextlib import contextmanager
 from pathlib import Path
-from typing import Any, Dict, Iterator, Optional
+from typing import Any, Dict, Iterator, Optional, Union
 
 from tokens import load_tokens, tokens_data
 
 SCRIPTS_DIR = Path(__file__).resolve().parent
 ASSETS_DIR = SCRIPTS_DIR.parent / "assets"
 DEFAULT_TIMEOUT = 120
+BPMN_MAX_BYTES = 5 * 1024 * 1024
 _active_session: contextvars.ContextVar[Optional["_NodeSession"]] = contextvars.ContextVar(
     "_active_layout_session", default=None
 )
@@ -30,6 +31,10 @@ _active_session: contextvars.ContextVar[Optional["_NodeSession"]] = contextvars.
 
 class EngineUnavailable(RuntimeError):
     """Neither Node.js nor Chrome/Chromium could run the layout engine."""
+
+
+class BpmnError(ValueError):
+    """The file cannot be read as BPMN."""
 
 
 def _engine_path(kind: str) -> Path:
@@ -281,3 +286,77 @@ def run_mermaid(op: str, kind: str, payload: Any, timeout: int = DEFAULT_TIMEOUT
             "Install one, or pass --browser <path-to-chrome>."
         )
     return out.rstrip("\n") + "\n" if op == "to" else out
+
+
+# --- BPMN XML reader ----------------------------------------------------------------------------------------------------
+# The same JavaScript the browser uses (assets/types/bpmn/io.js). With Node.js it runs through scripts/bpmn_io.mjs;
+# without it, in headless Chrome like run_mermaid.
+def _bpmn_via_node(raw: bytes, timeout: int) -> Any:
+    node = shutil.which("node")
+    if not node:
+        return None
+    proc = subprocess.run(
+        [node, str(SCRIPTS_DIR / "bpmn_io.mjs")],
+        input=raw,
+        capture_output=True,
+        env=_utf8_env(),
+        timeout=timeout,
+    )
+    if proc.returncode != 0:
+        err = proc.stderr.decode("utf-8", errors="replace").strip()
+        lines = [line[8:] if line.startswith("[ERROR] ") else line for line in err.splitlines()]
+        raise BpmnError("\n".join(lines).strip() or "BPMN reading failed under Node.js.")
+    return json.loads(proc.stdout.decode("utf-8", errors="replace"))
+
+
+def _bpmn_via_browser(raw: bytes, timeout: int, browser: Optional[str]) -> Any:
+    import base64
+    from measure_font import chrome_session
+    from render_screenshot import find_browser, page_value
+
+    try:
+        chrome = Path(browser) if browser else find_browser()
+    except Exception:
+        return None
+    io_src = (ASSETS_DIR / "types" / "bpmn" / "io.js").read_text(encoding="utf-8")
+    b64 = base64.b64encode(raw).decode("ascii")
+    run_js = (
+        "(() => {\n"
+        + io_src
+        + f"\nconst __bin = Uint8Array.from(atob({json.dumps(b64)}), (c) => c.charCodeAt(0));\n"
+        + "try {\n"
+        + "  return JSON.stringify({ ok: true, result: readBpmn(__bin) });\n"
+        + "} catch (e) {\n"
+        + "  return JSON.stringify({ ok: false, name: (e && e.name) || 'Error', message: (e && e.message) || String(e) });\n"
+        + "}\n})()"
+    )
+    try:
+        with chrome_session(str(chrome), timeout, ()) as call:
+            text = page_value(call, run_js)
+    except (RuntimeError, ConnectionError, OSError) as exc:
+        raise RuntimeError(f"BPMN reading failed in the browser: {exc}")
+    resp = json.loads(text)
+    if not resp.get("ok"):
+        msg = resp.get("message") or "BPMN reading failed in the browser."
+        if resp.get("name") == "BpmnError":
+            raise BpmnError(msg)
+        raise RuntimeError(msg)
+    return resp["result"]
+
+
+def run_bpmn_io(xml_text: Union[str, bytes], timeout: int = DEFAULT_TIMEOUT,
+                browser: Optional[str] = None) -> Dict[str, Any]:
+    """Read BPMN 2.0 XML into {data, infos, warnings} via assets/types/bpmn/io.js (Node first, then Chrome)."""
+    raw = xml_text.encode("utf-8") if isinstance(xml_text, str) else xml_text
+    if len(raw) > BPMN_MAX_BYTES:
+        raise BpmnError(f"The file is over {BPMN_MAX_BYTES // (1024 * 1024)} MB.")
+    out = _bpmn_via_node(raw, timeout)
+    if out is None:
+        out = _bpmn_via_browser(raw, timeout, browser)
+    if out is None:
+        raise EngineUnavailable(
+            "BPMN reading needs Node.js (https://nodejs.org) or Chrome/Chromium. "
+            "Install one, or pass --browser <path-to-chrome>."
+        )
+    return out
+
