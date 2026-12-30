@@ -4875,6 +4875,9 @@
         slotColors(d, 'lanes');
         const lanes = d.lanes || [], nodes = d.nodes || [], kids = d.children || {};
         if (d.view === flowView({ lanes })) delete d.view;   // the view the lane count already implies needs no key (a saved page equals the generated one)
+        // The engine breaks ties by the order of the steps, so `layout` keeps the order they came in and fromDisk restores it
+        // (mirrors flowchart_to_disk in scripts/disk_format.py)
+        const cameIn = [d, ...Object.values(kids)].map(c => [[...(c.nodes || [])], NODE_LAYOUT]);
         // Flow order: x runs along the flow in both directions (the engine has ranked the steps already)
         flowSort(nodes, lanes.map(l => l.id));
         Object.values(kids).forEach(c => flowSort(c.nodes || [], c.laneOrder || []));
@@ -4882,7 +4885,7 @@
         migrateFlowchartSpecs(d, true);
         Object.values(d.children || {}).forEach(c => { if (c && typeof c === 'object') migrateFlowchartSpecs(c, true); });
         const layout = {};
-        [[lanes, LANE_LAYOUT], [nodes, NODE_LAYOUT], ...Object.values(d.children || {}).map(c => [c.nodes || [], NODE_LAYOUT])].forEach(([items, keys]) => items.forEach(o => {
+        [[lanes, LANE_LAYOUT], ...cameIn].forEach(([items, keys]) => items.forEach(o => {
           const pos = {};
           keys.forEach(k => { if (k in o) { pos[k] = o[k]; delete o[k]; } });
           if (Object.keys(pos).length) layout[o.id] = pos;
@@ -4908,6 +4911,8 @@
         const layout = d.layout || {};
         delete d.layout;
         [...(d.lanes || []), ...(d.nodes || []), ...Object.values(d.children || {}).flatMap(c => c.nodes || [])].forEach(o => Object.assign(o, layout[o.id] || {}));
+        const rank = new Map(Object.keys(layout).map((id, i) => [id, i]));   // the order the steps were laid out in (toDisk)
+        [d, ...Object.values(d.children || {})].forEach(c => (c.nodes || []).sort((a, b) => (rank.get(a.id) ?? rank.size) - (rank.get(b.id) ?? rank.size)));
         slotColors(d, 'lanes');
         migrateFlowchartSpecs(d, false);
         Object.values(d.children || {}).forEach(c => { if (c && typeof c === 'object') migrateFlowchartSpecs(c, false); });

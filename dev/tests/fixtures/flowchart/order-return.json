@@ -1,0 +1,362 @@
+{
+  "diagramType": "flowchart",
+  "schemaVersion": 1,
+  "title": "Order Return",
+  "direction": "LR",
+  "lanes": [
+    {
+      "id": "lane_customer",
+      "name": "Customer",
+      "icon": "user"
+    },
+    {
+      "id": "lane_shop",
+      "name": "Returns Team",
+      "icon": "users"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "request",
+      "laneId": "lane_customer",
+      "type": "start",
+      "label": "Return Requested"
+    },
+    {
+      "id": "choose",
+      "laneId": "lane_customer",
+      "type": "decision",
+      "label": "Preferred Outcome?"
+    },
+    {
+      "id": "send",
+      "laneId": "lane_customer",
+      "type": "task",
+      "label": "Send Item Back"
+    },
+    {
+      "id": "evidence",
+      "laneId": "lane_customer",
+      "type": "task",
+      "label": "Send Photo Evidence"
+    },
+    {
+      "id": "done",
+      "laneId": "lane_customer",
+      "type": "end",
+      "label": "Return Completed"
+    },
+    {
+      "id": "refused",
+      "laneId": "lane_customer",
+      "type": "end",
+      "label": "Return Refused"
+    },
+    {
+      "id": "kept",
+      "laneId": "lane_customer",
+      "type": "end",
+      "label": "Item Kept"
+    },
+    {
+      "id": "reason",
+      "laneId": "lane_shop",
+      "type": "decision",
+      "label": "Return Reason?"
+    },
+    {
+      "id": "window",
+      "laneId": "lane_shop",
+      "type": "decision",
+      "label": "Within 30 Days?"
+    },
+    {
+      "id": "photo_ok",
+      "laneId": "lane_shop",
+      "type": "decision",
+      "label": "Damage Visible?"
+    },
+    {
+      "id": "label",
+      "laneId": "lane_shop",
+      "type": "task",
+      "label": "Send Return Label"
+    },
+    {
+      "id": "condition",
+      "laneId": "lane_shop",
+      "type": "decision",
+      "label": "Item Condition?"
+    },
+    {
+      "id": "clean",
+      "laneId": "lane_shop",
+      "type": "task",
+      "label": "Clean and Repack Item"
+    },
+    {
+      "id": "repair",
+      "laneId": "lane_shop",
+      "type": "task",
+      "label": "Repair Item"
+    },
+    {
+      "id": "scrap",
+      "laneId": "lane_shop",
+      "type": "task",
+      "label": "Scrap Item"
+    },
+    {
+      "id": "fee",
+      "laneId": "lane_shop",
+      "type": "task",
+      "label": "Deduct Restocking Fee"
+    },
+    {
+      "id": "refund",
+      "laneId": "lane_shop",
+      "type": "task",
+      "label": "Refund Customer"
+    },
+    {
+      "id": "exchange",
+      "laneId": "lane_shop",
+      "type": "task",
+      "label": "Ship Replacement Item"
+    },
+    {
+      "id": "credit",
+      "laneId": "lane_shop",
+      "type": "task",
+      "label": "Issue Store Credit"
+    },
+    {
+      "id": "discount",
+      "laneId": "lane_shop",
+      "type": "task",
+      "label": "Offer Partial Discount"
+    },
+    {
+      "id": "accept",
+      "laneId": "lane_shop",
+      "type": "decision",
+      "label": "Discount Accepted?"
+    },
+    {
+      "id": "c_a_out",
+      "laneId": "lane_customer",
+      "type": "connector",
+      "label": "A"
+    },
+    {
+      "id": "c_a_in",
+      "laneId": "lane_shop",
+      "type": "connector",
+      "label": "A"
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "from": "request",
+      "to": "reason",
+      "label": ""
+    },
+    {
+      "id": "e2",
+      "from": "reason",
+      "to": "window",
+      "label": "Changed Mind"
+    },
+    {
+      "id": "e3",
+      "from": "reason",
+      "to": "label",
+      "label": "Wrong Item"
+    },
+    {
+      "id": "e4",
+      "from": "reason",
+      "to": "evidence",
+      "label": "Damaged"
+    },
+    {
+      "id": "e5",
+      "from": "reason",
+      "to": "discount",
+      "label": "Late Delivery"
+    },
+    {
+      "id": "e6",
+      "from": "reason",
+      "to": "scrap",
+      "label": "Recall"
+    },
+    {
+      "id": "e7",
+      "from": "window",
+      "to": "label",
+      "label": "Yes"
+    },
+    {
+      "id": "e8",
+      "from": "window",
+      "to": "c_a_in",
+      "label": "No"
+    },
+    {
+      "id": "e9",
+      "from": "evidence",
+      "to": "photo_ok",
+      "label": ""
+    },
+    {
+      "id": "e10",
+      "from": "photo_ok",
+      "to": "label",
+      "label": "Yes"
+    },
+    {
+      "id": "e11",
+      "from": "photo_ok",
+      "to": "evidence",
+      "label": "No"
+    },
+    {
+      "id": "e12",
+      "from": "discount",
+      "to": "accept",
+      "label": ""
+    },
+    {
+      "id": "e13",
+      "from": "accept",
+      "to": "kept",
+      "label": "Yes"
+    },
+    {
+      "id": "e14",
+      "from": "accept",
+      "to": "label",
+      "label": "No"
+    },
+    {
+      "id": "e15",
+      "from": "label",
+      "to": "send",
+      "label": ""
+    },
+    {
+      "id": "e16",
+      "from": "send",
+      "to": "condition",
+      "label": ""
+    },
+    {
+      "id": "e17",
+      "from": "condition",
+      "to": "choose",
+      "label": "New"
+    },
+    {
+      "id": "e18",
+      "from": "condition",
+      "to": "clean",
+      "label": "Opened"
+    },
+    {
+      "id": "e19",
+      "from": "condition",
+      "to": "repair",
+      "label": "Faulty"
+    },
+    {
+      "id": "e20",
+      "from": "condition",
+      "to": "fee",
+      "label": "Used"
+    },
+    {
+      "id": "e21",
+      "from": "condition",
+      "to": "scrap",
+      "label": "Destroyed"
+    },
+    {
+      "id": "e22",
+      "from": "condition",
+      "to": "refused",
+      "label": "Not Ours"
+    },
+    {
+      "id": "e23",
+      "from": "clean",
+      "to": "choose",
+      "label": ""
+    },
+    {
+      "id": "e24",
+      "from": "repair",
+      "to": "choose",
+      "label": ""
+    },
+    {
+      "id": "e25",
+      "from": "fee",
+      "to": "choose",
+      "label": ""
+    },
+    {
+      "id": "e26",
+      "from": "scrap",
+      "to": "refund",
+      "label": ""
+    },
+    {
+      "id": "e27",
+      "from": "choose",
+      "to": "refund",
+      "label": "Money Back"
+    },
+    {
+      "id": "e28",
+      "from": "choose",
+      "to": "exchange",
+      "label": "Exchange"
+    },
+    {
+      "id": "e29",
+      "from": "choose",
+      "to": "credit",
+      "label": "Store Credit"
+    },
+    {
+      "id": "e30",
+      "from": "refund",
+      "to": "done",
+      "label": ""
+    },
+    {
+      "id": "e31",
+      "from": "exchange",
+      "to": "done",
+      "label": ""
+    },
+    {
+      "id": "e32",
+      "from": "credit",
+      "to": "done",
+      "label": ""
+    },
+    {
+      "id": "c_a_out_e",
+      "from": "c_a_out",
+      "to": "refused",
+      "label": ""
+    }
+  ],
+  "specs": {
+    "condition": "| Condition | Action | Fee |\n| --- | --- | --- |\n| New | Restock | None |\n| Opened | Repack | None |\n| Used | Inspect | 15% |\n| Destroyed | Scrap | None |",
+    "refund": "Refund the original payment method within 5 working days."
+  }
+}
