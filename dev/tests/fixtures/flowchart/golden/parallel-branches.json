@@ -7,19 +7,19 @@
       "id": "lane-a",
       "name": "Customer",
       "color": "#e0f2fe",
-      "height": 192
+      "height": 226
     },
     {
       "id": "lane-b",
       "name": "Sales",
       "color": "#fef3c7",
-      "height": 192
+      "height": 226
     },
     {
       "id": "lane-c",
       "name": "Warehouse",
       "color": "#dcfce7",
-      "height": 192
+      "height": 226
     }
   ],
   "nodes": [
@@ -37,7 +37,7 @@
       "type": "decision",
       "label": "In Stock?",
       "x": 56,
-      "y": 48
+      "y": 60
     },
     {
       "id": "n3",
@@ -52,7 +52,7 @@
       "laneId": "lane-b",
       "type": "task",
       "label": "Backorder Item",
-      "x": 266.8,
+      "x": 256,
       "y": 64
     },
     {
@@ -60,7 +60,7 @@
       "laneId": "lane-c",
       "type": "task",
       "label": "Pack Order",
-      "x": 410.8,
+      "x": 256,
       "y": 64
     },
     {
@@ -69,7 +69,7 @@
       "type": "end",
       "label": "Receive Order",
       "outcome": "success",
-      "x": 410.8,
+      "x": 430,
       "y": 64
     }
   ],

@@ -7,7 +7,7 @@
       "id": "lane-a",
       "name": "Clerk",
       "color": "#e0f2fe",
-      "height": 192
+      "height": 226
     }
   ],
   "nodes": [
@@ -16,6 +16,8 @@
       "laneId": "lane-a",
       "type": "start",
       "label": "Receive Form",
+      "bx": 40,
+      "by": 40,
       "x": 56,
       "y": 64
     },
@@ -24,6 +26,8 @@
       "laneId": "lane-a",
       "type": "task",
       "label": "Check Form",
+      "bx": 244,
+      "by": 40,
       "x": 256,
       "y": 64
     },
@@ -32,6 +36,8 @@
       "laneId": "lane-a",
       "type": "task",
       "label": "Enter Data",
+      "bx": 432,
+      "by": 40,
       "x": 456,
       "y": 64
     },
@@ -40,6 +46,8 @@
       "laneId": "lane-a",
       "type": "task",
       "label": "File Copy",
+      "bx": 620,
+      "by": 40,
       "x": 656,
       "y": 64
     },
@@ -49,6 +57,8 @@
       "type": "end",
       "label": "Done",
       "outcome": "success",
+      "bx": 804,
+      "by": 40,
       "x": 856,
       "y": 64
     }

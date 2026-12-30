@@ -17,6 +17,8 @@
       "laneId": "lane_1",
       "type": "start",
       "label": "Start",
+      "bx": 124,
+      "by": 40,
       "x": 56,
       "y": 72
     },
@@ -25,6 +27,8 @@
       "laneId": "lane_1",
       "type": "task",
       "label": "New Step",
+      "bx": 236,
+      "by": 40,
       "x": 56,
       "y": 288
     },
@@ -33,7 +37,9 @@
       "laneId": "lane_1",
       "type": "task",
       "label": "Do something",
-      "x": 192,
+      "bx": 118,
+      "by": 156,
+      "x": 232,
       "y": 72
     },
     {
@@ -41,7 +47,9 @@
       "laneId": "lane_1",
       "type": "decision",
       "label": "Decision?",
-      "x": 328,
+      "bx": 63,
+      "by": 272,
+      "x": 408,
       "y": 72
     },
     {
@@ -49,7 +57,9 @@
       "laneId": "lane_1",
       "type": "task",
       "label": "New Step",
-      "x": 481,
+      "bx": 40,
+      "by": 420,
+      "x": 584,
       "y": 72
     },
     {
@@ -57,7 +67,9 @@
       "laneId": "lane_1",
       "type": "task",
       "label": "New Step",
-      "x": 328,
+      "bx": 266,
+      "by": 420,
+      "x": 408,
       "y": 288
     },
     {
@@ -65,7 +77,9 @@
       "laneId": "lane_1",
       "type": "end",
       "label": "End",
-      "x": 617,
+      "bx": 117,
+      "by": 536,
+      "x": 760,
       "y": 72
     }
   ],

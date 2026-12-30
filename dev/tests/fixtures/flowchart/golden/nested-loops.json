@@ -7,19 +7,19 @@
       "id": "lane-a",
       "name": "Requester",
       "color": "#e0f2fe",
-      "height": 192
+      "height": 226
     },
     {
       "id": "lane-b",
       "name": "Reviewer",
       "color": "#fef3c7",
-      "height": 192
+      "height": 226
     },
     {
       "id": "lane-c",
       "name": "Approver",
       "color": "#dcfce7",
-      "height": 192
+      "height": 226
     }
   ],
   "nodes": [
@@ -36,7 +36,7 @@
       "laneId": "lane-b",
       "type": "task",
       "label": "Review Draft",
-      "x": 200,
+      "x": 230,
       "y": 64
     },
     {
@@ -44,15 +44,15 @@
       "laneId": "lane-b",
       "type": "decision",
       "label": "Complete?",
-      "x": 400,
-      "y": 48
+      "x": 430,
+      "y": 60
     },
     {
       "id": "n4",
       "laneId": "lane-a",
       "type": "task",
       "label": "Fix Draft",
-      "x": 400,
+      "x": 430,
       "y": 64
     },
     {
@@ -60,7 +60,7 @@
       "laneId": "lane-c",
       "type": "task",
       "label": "Assess Request",
-      "x": 618.2,
+      "x": 636.8,
       "y": 64
     },
     {
@@ -68,15 +68,15 @@
       "laneId": "lane-c",
       "type": "decision",
       "label": "Approved?",
-      "x": 818.2,
-      "y": 48
+      "x": 836.8,
+      "y": 60
     },
     {
       "id": "n7",
       "laneId": "lane-b",
       "type": "task",
       "label": "Request Changes",
-      "x": 818.2,
+      "x": 836.8,
       "y": 64
     },
     {
@@ -85,7 +85,7 @@
       "type": "end",
       "label": "Granted",
       "outcome": "success",
-      "x": 1036.4,
+      "x": 1043.6,
       "y": 64
     }
   ],

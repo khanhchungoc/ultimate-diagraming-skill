@@ -3,9 +3,10 @@
 
   python dev/check_direction.py [-v|--verbose]     exit 1 if any pick differs from the expected one
 
-Cases: the short loan example stays left to right (it fits the screen whole); the 55-step laptop sample goes top
-to bottom; so do copies of it with 1, 2, 3 and 5 extra lanes (8 to 12 lanes), because a landscape screen is about
-twice as wide as tall. Each extra lane takes a few of the sample's own task steps, so the flow stays valid.
+Cases: a short three-lane flow stays left to right (it fits the screen whole). The loan example goes top to bottom:
+left to right, its four lanes would shrink the text below a readable size. The 55-step laptop sample goes top to
+bottom too, and so do copies of it with 1, 2, 3 and 5 extra lanes (8 to 12 lanes), because a landscape screen is
+about twice as wide as tall. Each extra lane takes a few of the sample's own task steps, so the flow stays valid.
 """
 
 from __future__ import annotations
@@ -41,7 +42,15 @@ def main() -> int:
     laptop = authoring_json("flowchart", read_data_block(page))
     laptop.pop("direction", None)
     cases = [
-        ("loan example, 4 lanes, 17 steps", loan, "LR"),
+        ("loan example, 4 lanes, 17 steps", loan, "TB"),
+        ("short flow, 3 lanes, 6 steps", {
+            "diagramType": "flowchart",
+            "lanes": [{"id": f"l{i}", "name": n, "icon": "users"} for i, n in enumerate(("Customer", "Sales", "Finance"))],
+            "nodes": [{"id": f"n{i}", "laneId": f"l{lane}", "type": kind, "label": label} for i, (lane, kind, label) in enumerate((
+                (0, "start", "Place Order"), (1, "task", "Check Stock"), (1, "decision", "In Stock?"),
+                (2, "task", "Send Invoice"), (0, "task", "Pay Invoice"), (0, "end", "Order Complete")))],
+            "edges": [{"id": f"e{i}", "from": f"n{i}", "to": f"n{i + 1}", "label": "Yes" if i == 2 else ""} for i in range(5)],
+        }, "LR"),
         ("laptop sample, 7 lanes, 55 steps", laptop, "TB"),
         ("narrow 2-lane long flow, half-screen TB", {
             "diagramType": "flowchart",

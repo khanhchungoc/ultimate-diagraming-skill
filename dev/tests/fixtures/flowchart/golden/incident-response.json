@@ -7,7 +7,7 @@
       "id": "lane_monitoring",
       "name": "Monitoring & Alerts",
       "icon": "bell",
-      "height": 424
+      "height": 240
     },
     {
       "id": "lane_oncall",
@@ -43,7 +43,7 @@
       "id": "lane_leadership",
       "name": "Engineering Leadership",
       "icon": "building",
-      "height": 240
+      "height": 288
     }
   ],
   "nodes": [
@@ -60,7 +60,7 @@
       "laneId": "lane_monitoring",
       "type": "task",
       "label": "Correlate Logs & Traces",
-      "x": 192,
+      "x": 232,
       "y": 32
     },
     {
@@ -68,7 +68,7 @@
       "laneId": "lane_monitoring",
       "type": "decision",
       "label": "Transient Spike?",
-      "x": 328,
+      "x": 408,
       "y": 32
     },
     {
@@ -76,7 +76,7 @@
       "laneId": "lane_monitoring",
       "type": "end",
       "label": "Auto-Close Alert",
-      "x": 481,
+      "x": 760,
       "y": 32
     },
     {
@@ -84,15 +84,15 @@
       "laneId": "lane_monitoring",
       "type": "task",
       "label": "Page Primary On-Call",
-      "x": 328,
-      "y": 248
+      "x": 584,
+      "y": 32
     },
     {
       "id": "ack_page",
       "laneId": "lane_oncall",
       "type": "task",
       "label": "Acknowledge Page",
-      "x": 328,
+      "x": 584,
       "y": 48
     },
     {
@@ -100,7 +100,7 @@
       "laneId": "lane_oncall",
       "type": "task",
       "label": "Assess Blast Radius",
-      "x": 481,
+      "x": 760,
       "y": 48
     },
     {
@@ -108,7 +108,7 @@
       "laneId": "lane_oncall",
       "type": "decision",
       "label": "Severity P1 or P2?",
-      "x": 617,
+      "x": 936,
       "y": 48
     },
     {
@@ -116,7 +116,7 @@
       "laneId": "lane_oncall",
       "type": "document",
       "label": "File P3 Bug Ticket",
-      "x": 770,
+      "x": 1112,
       "y": 48
     },
     {
@@ -124,7 +124,7 @@
       "laneId": "lane_oncall",
       "type": "end",
       "label": "Deferred to Sprint",
-      "x": 906,
+      "x": 1288,
       "y": 48
     },
     {
@@ -132,7 +132,7 @@
       "laneId": "lane_ic",
       "type": "task",
       "label": "Declare Incident & Bridge",
-      "x": 617,
+      "x": 936,
       "y": 48
     },
     {
@@ -140,7 +140,7 @@
       "laneId": "lane_ic",
       "type": "decision",
       "label": "Security Impact Suspected?",
-      "x": 770,
+      "x": 1112,
       "y": 48
     },
     {
@@ -148,7 +148,7 @@
       "laneId": "lane_support",
       "type": "task",
       "label": "Publish Initial Status Notice",
-      "x": 617,
+      "x": 936,
       "y": 48
     },
     {
@@ -156,7 +156,7 @@
       "laneId": "lane_support",
       "type": "task",
       "label": "Notify Enterprise Accounts",
-      "x": 770,
+      "x": 1112,
       "y": 48
     },
     {
@@ -164,7 +164,7 @@
       "laneId": "lane_security",
       "type": "task",
       "label": "Rotate Exposed Credentials",
-      "x": 906,
+      "x": 1288,
       "y": 48
     },
     {
@@ -172,7 +172,7 @@
       "laneId": "lane_security",
       "type": "database",
       "label": "Capture Forensic Snapshot",
-      "x": 1059,
+      "x": 1464,
       "y": 48
     },
     {
@@ -180,7 +180,7 @@
       "laneId": "lane_security",
       "type": "task",
       "label": "Issue Containment Clearance",
-      "x": 1195,
+      "x": 1640,
       "y": 48
     },
     {
@@ -188,7 +188,7 @@
       "laneId": "lane_platform",
       "type": "decision",
       "label": "Caused by Recent Deploy?",
-      "x": 906,
+      "x": 1288,
       "y": 32
     },
     {
@@ -196,7 +196,7 @@
       "laneId": "lane_platform",
       "type": "task",
       "label": "Execute Automated Rollback",
-      "x": 1059,
+      "x": 1464,
       "y": 32
     },
     {
@@ -204,7 +204,7 @@
       "laneId": "lane_platform",
       "type": "task",
       "label": "Profile & Isolate Root Cause",
-      "x": 1059,
+      "x": 1464,
       "y": 248
     },
     {
@@ -212,31 +212,31 @@
       "laneId": "lane_platform",
       "type": "task",
       "label": "Build & Test Hotfix",
-      "x": 1195,
-      "y": 32
+      "x": 1640,
+      "y": 248
     },
     {
       "id": "peer_review_fix",
       "laneId": "lane_platform",
       "type": "task",
       "label": "Fast-Track Peer Review",
-      "x": 1331,
-      "y": 32
+      "x": 1816,
+      "y": 248
     },
     {
       "id": "deploy_canary",
       "laneId": "lane_platform",
       "type": "task",
       "label": "Deploy Canary Patch",
-      "x": 1467,
-      "y": 32
+      "x": 1992,
+      "y": 248
     },
     {
       "id": "verify_metrics",
       "laneId": "lane_monitoring",
       "type": "task",
       "label": "Verify Error Rate & Latency",
-      "x": 1603,
+      "x": 2168,
       "y": 32
     },
     {
@@ -244,7 +244,7 @@
       "laneId": "lane_ic",
       "type": "decision",
       "label": "SLOs Restored?",
-      "x": 1699,
+      "x": 2168,
       "y": 48
     },
     {
@@ -252,15 +252,15 @@
       "laneId": "lane_leadership",
       "type": "task",
       "label": "Approve Emergency Failover",
-      "x": 1699,
-      "y": 24
+      "x": 2168,
+      "y": 72
     },
     {
       "id": "soak_window",
       "laneId": "lane_monitoring",
       "type": "delay",
       "label": "30-Min Stability Soak",
-      "x": 1835,
+      "x": 2312,
       "y": 32
     },
     {
@@ -268,7 +268,7 @@
       "laneId": "lane_ic",
       "type": "task",
       "label": "Mark Incident Resolved",
-      "x": 1835,
+      "x": 2456,
       "y": 48
     },
     {
@@ -276,7 +276,7 @@
       "laneId": "lane_support",
       "type": "task",
       "label": "Publish All-Clear Update",
-      "x": 1835,
+      "x": 2456,
       "y": 48
     },
     {
@@ -284,7 +284,7 @@
       "laneId": "lane_support",
       "type": "task",
       "label": "Resolve Linked Customer Tickets",
-      "x": 1971,
+      "x": 2632,
       "y": 48
     },
     {
@@ -292,7 +292,7 @@
       "laneId": "lane_oncall",
       "type": "document",
       "label": "Draft Blameless Postmortem",
-      "x": 2067,
+      "x": 2632,
       "y": 48
     },
     {
@@ -300,7 +300,7 @@
       "laneId": "lane_ic",
       "type": "task",
       "label": "Compile Timeline & Action Items",
-      "x": 2067,
+      "x": 2776,
       "y": 48
     },
     {
@@ -308,23 +308,23 @@
       "laneId": "lane_leadership",
       "type": "task",
       "label": "Conduct Postmortem Review",
-      "x": 2067,
-      "y": 24
+      "x": 2776,
+      "y": 72
     },
     {
       "id": "rca_approved",
       "laneId": "lane_leadership",
       "type": "decision",
       "label": "Action Items Complete?",
-      "x": 2203,
-      "y": 24
+      "x": 2952,
+      "y": 72
     },
     {
       "id": "schedule_remediation",
       "laneId": "lane_platform",
       "type": "task",
       "label": "Schedule Reliability Follow-Ups",
-      "x": 2356,
+      "x": 3272,
       "y": 32
     },
     {
@@ -332,15 +332,15 @@
       "laneId": "lane_leadership",
       "type": "database",
       "label": "Publish RCA to Knowledge Base",
-      "x": 2356,
-      "y": 24
+      "x": 3128,
+      "y": 72
     },
     {
       "id": "incident_closed",
       "laneId": "lane_ic",
       "type": "end",
       "label": "Incident Closed",
-      "x": 2356,
+      "x": 3272,
       "y": 48
     }
   ],

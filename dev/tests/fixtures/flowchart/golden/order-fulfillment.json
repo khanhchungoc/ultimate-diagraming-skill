@@ -7,37 +7,37 @@
       "id": "lane_customer",
       "name": "Customer",
       "icon": "user",
-      "height": 192
+      "height": 226
     },
     {
       "id": "lane_storefront",
       "name": "Order Portal",
       "icon": "globe",
-      "height": 192
+      "height": 226
     },
     {
       "id": "lane_risk",
       "name": "Risk & Billing",
       "icon": "credit-card",
-      "height": 192
+      "height": 226
     },
     {
       "id": "lane_warehouse",
       "name": "Fulfillment Warehouse",
       "icon": "package",
-      "height": 192
+      "height": 226
     },
     {
       "id": "lane_carrier",
       "name": "Shipping Carrier",
       "icon": "truck",
-      "height": 192
+      "height": 226
     },
     {
       "id": "lane_support",
       "name": "Returns & Support",
       "icon": "headset",
-      "height": 192
+      "height": 226
     }
   ],
   "nodes": [
@@ -71,14 +71,14 @@
       "type": "decision",
       "label": "All Items in Stock?",
       "x": 456,
-      "y": 48
+      "y": 60
     },
     {
       "id": "offer_backorder",
       "laneId": "lane_storefront",
       "type": "task",
       "label": "Offer Backorder ETA",
-      "x": 666.8,
+      "x": 656,
       "y": 64
     },
     {
@@ -86,15 +86,15 @@
       "laneId": "lane_customer",
       "type": "decision",
       "label": "Accept Backorder?",
-      "x": 866.8,
-      "y": 48
+      "x": 856,
+      "y": 60
     },
     {
       "id": "cancel_order",
       "laneId": "lane_storefront",
       "type": "end",
       "label": "Order Cancelled",
-      "x": 866.8,
+      "x": 856,
       "y": 64
     },
     {
@@ -102,7 +102,7 @@
       "laneId": "lane_risk",
       "type": "task",
       "label": "Run Fraud & Credit Check",
-      "x": 1085,
+      "x": 1062.8,
       "y": 64
     },
     {
@@ -110,15 +110,15 @@
       "laneId": "lane_risk",
       "type": "decision",
       "label": "Payment Authorized?",
-      "x": 1285,
-      "y": 48
+      "x": 1262.8,
+      "y": 60
     },
     {
       "id": "request_alt_pay",
       "laneId": "lane_customer",
       "type": "task",
       "label": "Update Payment Method",
-      "x": 1285,
+      "x": 1262.8,
       "y": 64
     },
     {
@@ -126,7 +126,7 @@
       "laneId": "lane_risk",
       "type": "document",
       "label": "Generate Tax Invoice",
-      "x": 1540.2,
+      "x": 1504.2666666666667,
       "y": 64
     },
     {
@@ -134,23 +134,23 @@
       "laneId": "lane_warehouse",
       "type": "task",
       "label": "Pick & Verify Items",
-      "x": 1285,
-      "y": 88
+      "x": 1262.8,
+      "y": 76
     },
     {
       "id": "pack_parcel",
       "laneId": "lane_warehouse",
       "type": "task",
       "label": "Pack & Print Label",
-      "x": 1540.2,
-      "y": 88
+      "x": 1504.2666666666667,
+      "y": 76
     },
     {
       "id": "qa_weight",
       "laneId": "lane_warehouse",
       "type": "decision",
       "label": "Weight & Seal OK?",
-      "x": 1740.2,
+      "x": 1704.2666666666667,
       "y": 72
     },
     {
@@ -158,15 +158,15 @@
       "laneId": "lane_warehouse",
       "type": "task",
       "label": "Re-Inspect & Repack",
-      "x": 1951,
-      "y": 88
+      "x": 1904.2666666666667,
+      "y": 76
     },
     {
       "id": "handover_carrier",
       "laneId": "lane_carrier",
       "type": "task",
       "label": "Scan Pickup & Manifest",
-      "x": 1740.2,
+      "x": 1704.2666666666667,
       "y": 64
     },
     {
@@ -174,7 +174,7 @@
       "laneId": "lane_carrier",
       "type": "delay",
       "label": "Linehaul Transit",
-      "x": 1951,
+      "x": 1904.2666666666667,
       "y": 64
     },
     {
@@ -182,7 +182,7 @@
       "laneId": "lane_carrier",
       "type": "task",
       "label": "Deliver & Capture POD",
-      "x": 2151,
+      "x": 2104.2666666666664,
       "y": 64
     },
     {
@@ -190,7 +190,7 @@
       "laneId": "lane_customer",
       "type": "task",
       "label": "Inspect Delivered Goods",
-      "x": 2151,
+      "x": 2104.2666666666664,
       "y": 64
     },
     {
@@ -198,15 +198,15 @@
       "laneId": "lane_customer",
       "type": "decision",
       "label": "Order Satisfactory?",
-      "x": 2351,
-      "y": 48
+      "x": 2304.2666666666664,
+      "y": 60
     },
     {
       "id": "open_rma",
       "laneId": "lane_support",
       "type": "task",
       "label": "Issue RMA & Return Label",
-      "x": 2591.4,
+      "x": 2304.2666666666664,
       "y": 64
     },
     {
@@ -214,7 +214,7 @@
       "laneId": "lane_carrier",
       "type": "task",
       "label": "Transport Return Parcel",
-      "x": 2591.4,
+      "x": 2719.733333333333,
       "y": 64
     },
     {
@@ -222,15 +222,15 @@
       "laneId": "lane_warehouse",
       "type": "task",
       "label": "Restock or Quarantine",
-      "x": 2735.4,
-      "y": 88
+      "x": 2719.733333333333,
+      "y": 76
     },
     {
       "id": "issue_refund",
       "laneId": "lane_risk",
       "type": "task",
       "label": "Process Refund Credit",
-      "x": 2879.4,
+      "x": 2893.733333333333,
       "y": 64
     },
     {
@@ -238,7 +238,7 @@
       "laneId": "lane_support",
       "type": "task",
       "label": "Send Refund Confirmation",
-      "x": 2879.4,
+      "x": 2893.733333333333,
       "y": 64
     },
     {
@@ -246,7 +246,7 @@
       "laneId": "lane_support",
       "type": "end",
       "label": "Order Refunded",
-      "x": 3079.4,
+      "x": 3093.733333333333,
       "y": 64
     },
     {
@@ -254,7 +254,7 @@
       "laneId": "lane_risk",
       "type": "database",
       "label": "Recognize Revenue & Ledger",
-      "x": 2351,
+      "x": 2545.733333333333,
       "y": 64
     },
     {
@@ -262,7 +262,7 @@
       "laneId": "lane_customer",
       "type": "end",
       "label": "Order Completed",
-      "x": 2551,
+      "x": 2719.733333333333,
       "y": 64
     }
   ],

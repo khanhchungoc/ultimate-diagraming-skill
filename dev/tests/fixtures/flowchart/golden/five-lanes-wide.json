@@ -7,31 +7,31 @@
       "id": "lane-a",
       "name": "Customer",
       "color": "#e0f2fe",
-      "height": 192
+      "height": 226
     },
     {
       "id": "lane-b",
       "name": "Frontend",
       "color": "#fef3c7",
-      "height": 192
+      "height": 226
     },
     {
       "id": "lane-c",
       "name": "Backend",
       "color": "#dcfce7",
-      "height": 192
+      "height": 226
     },
     {
       "id": "lane-d",
       "name": "Risk",
       "color": "#fee2e2",
-      "height": 192
+      "height": 226
     },
     {
       "id": "lane-e",
       "name": "Partner",
       "color": "#f3e8ff",
-      "height": 192
+      "height": 226
     }
   ],
   "nodes": [
@@ -64,15 +64,15 @@
       "laneId": "lane-d",
       "type": "decision",
       "label": "Risky?",
-      "x": 56,
-      "y": 48
+      "x": 230,
+      "y": 60
     },
     {
       "id": "n5",
       "laneId": "lane-e",
       "type": "task",
       "label": "Verify Identity",
-      "x": 56,
+      "x": 436.8,
       "y": 64
     },
     {
@@ -80,7 +80,7 @@
       "laneId": "lane-d",
       "type": "task",
       "label": "Manual Review",
-      "x": 256,
+      "x": 436.8,
       "y": 64
     },
     {
@@ -88,7 +88,7 @@
       "laneId": "lane-c",
       "type": "task",
       "label": "Approve Case",
-      "x": 256,
+      "x": 436.8,
       "y": 64
     },
     {
@@ -96,7 +96,7 @@
       "laneId": "lane-b",
       "type": "task",
       "label": "Notify Customer",
-      "x": 256,
+      "x": 436.8,
       "y": 64
     },
     {
@@ -105,7 +105,7 @@
       "type": "end",
       "label": "Accepted",
       "outcome": "success",
-      "x": 256,
+      "x": 436.8,
       "y": 64
     },
     {
@@ -114,7 +114,7 @@
       "type": "end",
       "label": "Declined",
       "outcome": "failure",
-      "x": 456,
+      "x": 636.8,
       "y": 64
     },
     {
@@ -122,7 +122,7 @@
       "laneId": "lane-c",
       "type": "task",
       "label": "Archive Case",
-      "x": 456,
+      "x": 636.8,
       "y": 64
     },
     {
@@ -130,7 +130,7 @@
       "laneId": "lane-b",
       "type": "end",
       "label": "Closed",
-      "x": 456,
+      "x": 636.8,
       "y": 64
     }
   ],

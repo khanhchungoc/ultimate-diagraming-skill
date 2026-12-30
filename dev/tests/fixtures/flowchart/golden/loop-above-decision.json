@@ -6,25 +6,25 @@
       "id": "lane-step1",
       "name": "Step 1: Request",
       "icon": "clipboard",
-      "height": 192
+      "height": 226
     },
     {
       "id": "lane-step2",
       "name": "Step 2: Document Review",
       "icon": "check",
-      "height": 192
+      "height": 226
     },
     {
       "id": "lane-step3",
       "name": "Step 3: Risk Assessment",
       "icon": "shield",
-      "height": 192
+      "height": 226
     },
     {
       "id": "lane-step4",
       "name": "Step 4: Activation",
       "icon": "flag",
-      "height": 192
+      "height": 226
     }
   ],
   "nodes": [
@@ -34,7 +34,7 @@
       "type": "start",
       "label": "Request New Supplier",
       "x": 56,
-      "y": 88
+      "y": 76
     },
     {
       "id": "n2",
@@ -42,7 +42,7 @@
       "type": "task",
       "label": "Complete Supplier Form",
       "x": 256,
-      "y": 88
+      "y": 76
     },
     {
       "id": "n3",
@@ -50,7 +50,7 @@
       "type": "task",
       "label": "Check Documents",
       "x": 456,
-      "y": 88
+      "y": 76
     },
     {
       "id": "n4",
@@ -74,14 +74,14 @@
       "type": "decision",
       "label": "Risk Acceptable?",
       "x": 856,
-      "y": 48
+      "y": 60
     },
     {
       "id": "n7",
       "laneId": "lane-step3",
       "type": "end",
       "label": "Supplier Rejected",
-      "x": 1066.8,
+      "x": 1056,
       "y": 64
     },
     {
@@ -97,7 +97,7 @@
       "laneId": "lane-step4",
       "type": "end",
       "label": "Supplier Active",
-      "x": 1066.8,
+      "x": 1056,
       "y": 64
     }
   ],

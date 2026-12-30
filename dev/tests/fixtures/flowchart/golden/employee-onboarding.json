@@ -61,7 +61,7 @@
       "id": "lane_training",
       "name": "Training Team",
       "icon": "database",
-      "height": 424
+      "height": 240
     }
   ],
   "nodes": [
@@ -78,7 +78,7 @@
       "laneId": "lane_hiring_mgr",
       "type": "decision",
       "label": "Job Ad Approved?",
-      "x": 441,
+      "x": 552,
       "y": 72
     },
     {
@@ -86,7 +86,7 @@
       "laneId": "lane_hiring_mgr",
       "type": "task",
       "label": "Conduct Round 1 Interview",
-      "x": 809,
+      "x": 1048,
       "y": 72
     },
     {
@@ -94,7 +94,7 @@
       "laneId": "lane_hiring_mgr",
       "type": "decision",
       "label": "Advance to Round 2?",
-      "x": 945,
+      "x": 1224,
       "y": 72
     },
     {
@@ -102,7 +102,7 @@
       "laneId": "lane_hiring_mgr",
       "type": "task",
       "label": "Conduct Round 2 Interview",
-      "x": 1098,
+      "x": 1400,
       "y": 72
     },
     {
@@ -110,7 +110,7 @@
       "laneId": "lane_hiring_mgr",
       "type": "decision",
       "label": "Select Candidate?",
-      "x": 1234,
+      "x": 1576,
       "y": 72
     },
     {
@@ -118,7 +118,7 @@
       "laneId": "lane_hiring_mgr",
       "type": "task",
       "label": "Run 90-Day Probation Review",
-      "x": 4231,
+      "x": 5274,
       "y": 72
     },
     {
@@ -126,7 +126,7 @@
       "laneId": "lane_hiring_mgr",
       "type": "decision",
       "label": "Probation Review Outcome?",
-      "x": 4367,
+      "x": 5450,
       "y": 72
     },
     {
@@ -134,7 +134,7 @@
       "laneId": "lane_hiring_mgr",
       "type": "delay",
       "label": "Extend Probation 30 Days",
-      "x": 4367,
+      "x": 5450,
       "y": 288
     },
     {
@@ -142,7 +142,7 @@
       "laneId": "lane_hiring_mgr",
       "type": "end",
       "label": "Probation Passed",
-      "x": 4520,
+      "x": 5626,
       "y": 72
     },
     {
@@ -158,7 +158,7 @@
       "laneId": "lane_hr_ops",
       "type": "decision",
       "label": "Finance Approves Request?",
-      "x": 209,
+      "x": 232,
       "y": 32
     },
     {
@@ -166,7 +166,7 @@
       "laneId": "lane_hr_ops",
       "type": "end",
       "label": "Hiring Request Rejected",
-      "x": 362,
+      "x": 408,
       "y": 32
     },
     {
@@ -174,7 +174,7 @@
       "laneId": "lane_hr_ops",
       "type": "decision",
       "label": "HR Director Approves Offer?",
-      "x": 1506,
+      "x": 1928,
       "y": 32
     },
     {
@@ -182,7 +182,7 @@
       "laneId": "lane_hr_ops",
       "type": "task",
       "label": "Order Background Check",
-      "x": 1931,
+      "x": 2490,
       "y": 32
     },
     {
@@ -190,7 +190,7 @@
       "laneId": "lane_hr_ops",
       "type": "decision",
       "label": "Adverse Finding Found?",
-      "x": 2067,
+      "x": 2634,
       "y": 32
     },
     {
@@ -198,7 +198,7 @@
       "laneId": "lane_hr_ops",
       "type": "task",
       "label": "Review Finding with Legal",
-      "x": 2220,
+      "x": 2810,
       "y": 32
     },
     {
@@ -206,7 +206,7 @@
       "laneId": "lane_hr_ops",
       "type": "decision",
       "label": "Finding Disqualifying?",
-      "x": 2356,
+      "x": 2986,
       "y": 32
     },
     {
@@ -214,23 +214,23 @@
       "laneId": "lane_hr_ops",
       "type": "end",
       "label": "Offer Withdrawn",
-      "x": 2509,
-      "y": 248
+      "x": 3162,
+      "y": 32
     },
     {
       "id": "record_exception",
       "laneId": "lane_hr_ops",
       "type": "task",
       "label": "Record Exception",
-      "x": 2509,
-      "y": 32
+      "x": 3162,
+      "y": 248
     },
     {
       "id": "clear_candidate",
       "laneId": "lane_hr_ops",
       "type": "task",
       "label": "Clear Candidate for Onboarding",
-      "x": 2645,
+      "x": 3338,
       "y": 32
     },
     {
@@ -238,7 +238,7 @@
       "laneId": "lane_hr_ops",
       "type": "io",
       "label": "Send Welcome Email",
-      "x": 3302,
+      "x": 4218,
       "y": 32
     },
     {
@@ -246,7 +246,7 @@
       "laneId": "lane_hr_ops",
       "type": "task",
       "label": "Terminate Employment",
-      "x": 4463,
+      "x": 5626,
       "y": 32
     },
     {
@@ -254,7 +254,7 @@
       "laneId": "lane_hr_ops",
       "type": "end",
       "label": "Employment Terminated",
-      "x": 4599,
+      "x": 5802,
       "y": 32
     },
     {
@@ -262,7 +262,7 @@
       "laneId": "lane_recruiter",
       "type": "task",
       "label": "Draft Job Ad",
-      "x": 305,
+      "x": 408,
       "y": 72
     },
     {
@@ -270,7 +270,7 @@
       "laneId": "lane_recruiter",
       "type": "task",
       "label": "Revise Job Ad",
-      "x": 537,
+      "x": 696,
       "y": 72
     },
     {
@@ -278,7 +278,7 @@
       "laneId": "lane_recruiter",
       "type": "task",
       "label": "Publish Job Ad",
-      "x": 537,
+      "x": 696,
       "y": 288
     },
     {
@@ -286,23 +286,23 @@
       "laneId": "lane_recruiter",
       "type": "task",
       "label": "Screen & Shortlist Candidates",
-      "x": 673,
-      "y": 72
+      "x": 872,
+      "y": 288
     },
     {
       "id": "schedule_interviews",
       "laneId": "lane_recruiter",
       "type": "task",
       "label": "Schedule Interviews",
-      "x": 809,
-      "y": 72
+      "x": 1048,
+      "y": 288
     },
     {
       "id": "send_rejection",
       "laneId": "lane_recruiter",
       "type": "io",
       "label": "Send Rejection Email",
-      "x": 1234,
+      "x": 1576,
       "y": 72
     },
     {
@@ -310,23 +310,23 @@
       "laneId": "lane_recruiter",
       "type": "end",
       "label": "Candidate Rejected",
-      "x": 1370,
-      "y": 288
+      "x": 1752,
+      "y": 72
     },
     {
       "id": "within_band",
       "laneId": "lane_recruiter",
       "type": "decision",
       "label": "Salary Within Band?",
-      "x": 1370,
-      "y": 72
+      "x": 1752,
+      "y": 288
     },
     {
       "id": "renegotiate_salary",
       "laneId": "lane_recruiter",
       "type": "task",
       "label": "Renegotiate Salary",
-      "x": 1506,
+      "x": 2104,
       "y": 72
     },
     {
@@ -334,7 +334,7 @@
       "laneId": "lane_recruiter",
       "type": "document",
       "label": "Issue Offer Letter",
-      "x": 1642,
+      "x": 1928,
       "y": 72
     },
     {
@@ -342,7 +342,7 @@
       "laneId": "lane_candidate",
       "type": "decision",
       "label": "Candidate Offer Response?",
-      "x": 1778,
+      "x": 2104,
       "y": 32
     },
     {
@@ -350,7 +350,7 @@
       "laneId": "lane_candidate",
       "type": "end",
       "label": "Offer Declined",
-      "x": 1931,
+      "x": 2280,
       "y": 248
     },
     {
@@ -358,7 +358,7 @@
       "laneId": "lane_candidate",
       "type": "task",
       "label": "Sign Contract Electronically",
-      "x": 1931,
+      "x": 2280,
       "y": 32
     },
     {
@@ -366,7 +366,7 @@
       "laneId": "lane_candidate",
       "type": "task",
       "label": "Collect Building Access Card",
-      "x": 3398,
+      "x": 4218,
       "y": 32
     },
     {
@@ -374,7 +374,7 @@
       "laneId": "lane_candidate",
       "type": "task",
       "label": "Receive Assigned Laptop",
-      "x": 3534,
+      "x": 4394,
       "y": 32
     },
     {
@@ -382,7 +382,7 @@
       "laneId": "lane_candidate",
       "type": "task",
       "label": "Sign IT Acceptable-Use Policy",
-      "x": 3670,
+      "x": 4570,
       "y": 32
     },
     {
@@ -390,7 +390,7 @@
       "laneId": "lane_candidate",
       "type": "task",
       "label": "Complete Overdue Training",
-      "x": 4231,
+      "x": 5274,
       "y": 32
     },
     {
@@ -398,7 +398,7 @@
       "laneId": "lane_bg_vendor",
       "type": "document",
       "label": "Verify & Return Report",
-      "x": 2067,
+      "x": 2490,
       "y": 48
     },
     {
@@ -406,7 +406,7 @@
       "laneId": "lane_it",
       "type": "task",
       "label": "Create User Account",
-      "x": 2781,
+      "x": 3514,
       "y": 32
     },
     {
@@ -414,7 +414,7 @@
       "laneId": "lane_it",
       "type": "decision",
       "label": "Laptop in Stock?",
-      "x": 2917,
+      "x": 3690,
       "y": 32
     },
     {
@@ -422,7 +422,7 @@
       "laneId": "lane_it",
       "type": "task",
       "label": "Assign Stock Laptop",
-      "x": 3070,
+      "x": 3866,
       "y": 32
     },
     {
@@ -430,7 +430,7 @@
       "laneId": "lane_it",
       "type": "task",
       "label": "Order New Laptop",
-      "x": 3070,
+      "x": 3866,
       "y": 248
     },
     {
@@ -438,7 +438,7 @@
       "laneId": "lane_it",
       "type": "task",
       "label": "Enrol Device in MDM",
-      "x": 3206,
+      "x": 4042,
       "y": 32
     },
     {
@@ -446,7 +446,7 @@
       "laneId": "lane_it",
       "type": "task",
       "label": "Suspend User Access",
-      "x": 4231,
+      "x": 5274,
       "y": 32
     },
     {
@@ -454,7 +454,7 @@
       "laneId": "lane_facilities",
       "type": "task",
       "label": "Assign Desk",
-      "x": 2781,
+      "x": 3514,
       "y": 48
     },
     {
@@ -462,7 +462,7 @@
       "laneId": "lane_facilities",
       "type": "task",
       "label": "Order Building Access Card",
-      "x": 2917,
+      "x": 3690,
       "y": 48
     },
     {
@@ -470,7 +470,7 @@
       "laneId": "lane_payroll",
       "type": "database",
       "label": "Set Up Payroll Record",
-      "x": 2781,
+      "x": 3514,
       "y": 48
     },
     {
@@ -478,7 +478,7 @@
       "laneId": "lane_security",
       "type": "document",
       "label": "Issue Security Briefing Pack",
-      "x": 2781,
+      "x": 3514,
       "y": 48
     },
     {
@@ -486,40 +486,40 @@
       "laneId": "lane_training",
       "type": "task",
       "label": "Enrol in Mandatory Training",
-      "x": 3670,
-      "y": 32
+      "x": 4570,
+      "y": 48
     },
     {
       "id": "training_done_30",
       "laneId": "lane_training",
       "type": "decision",
       "label": "Completed by Day 30?",
-      "x": 3806,
-      "y": 32
+      "x": 4746,
+      "y": 48
     },
     {
       "id": "send_reminder",
       "laneId": "lane_training",
       "type": "io",
       "label": "Send Training Reminder",
-      "x": 3959,
-      "y": 32
+      "x": 4922,
+      "y": 48
     },
     {
       "id": "training_done_45",
       "laneId": "lane_training",
       "type": "decision",
       "label": "Completed by Day 45?",
-      "x": 4095,
-      "y": 32
+      "x": 5098,
+      "y": 48
     },
     {
       "id": "notify_manager",
       "laneId": "lane_training",
       "type": "io",
       "label": "Notify Hiring Manager",
-      "x": 4095,
-      "y": 248
+      "x": 5274,
+      "y": 48
     }
   ],
   "edges": [
