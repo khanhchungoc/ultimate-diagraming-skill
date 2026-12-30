@@ -1,6 +1,6 @@
 # Plan: read-only BPMN diagram type (`diagramType: "bpmn"`)
 
-**Status:** In progress. Approved 2026-12-30. Steps 1 to 3 are complete. Step 1 was approved on 2026-12-30.
+**Status:** In progress. Approved 2026-12-30. Steps 1 to 4 are built and pushed. Step 4 and the spec browser plan wait for the user's approval. See [Handoff](#handoff-2026-12-30).
 
 The agent writes a `.bpmn` file without positions. The tool checks it, lays it out, and builds one read-only page with the look of the flowchart.
 
@@ -46,3 +46,61 @@ Not in the MVP: editing, several open pools, expanded subprocesses, and data obj
 - Flowchart layouts and routes stay identical (`check_golden.py`, `check_router_equiv.mjs`).
 - Each stop has light and dark screenshots.
 - The browser tests for changed items run on all device types before a merge.
+
+## Handoff (2026-12-30)
+
+Branch: `claude/gracious-mayer-krtuly` in `khanhchungoc/ultimate-diagraming-skill`. It contains all work, is up to date with `origin/main`, and has no pull request.
+
+### Complete
+
+| Part | Where |
+|---|---|
+| `.bpmn` reader in Python, with limits and safety checks | `scripts/bpmn_io.py`, `dev/tests/unit/test_bpmn_io.py` (63 checks) |
+| Flow rules and geometry checks | `scripts/audit_bpmn.py` |
+| Shared lane layout, moved out of the flowchart | `assets/shell/lane-layout.js` |
+| BPMN layout and arrows | `assets/types/bpmn/engine.js`, `route.js`, `dev/tests/unit/test_bpmn_engine.mjs` |
+| View-only page and display options | `assets/types/bpmn/bpmn.js`, `bpmn.css`, `toolbar.html` |
+| Shared `readOnly` plugin option, lane name pill, and `pinLanes()` | `assets/shell/shell.js`, `assets/components/lane.css` |
+| Test files | `dev/fixtures/bpmn/*.bpmn`, `dev/examples/example-bpmn-complex.bpmn` |
+
+Review changes of the user, all built: text stays centred with or without the icon, 40 px event icons at the spot with the fewest bends (total bends 113 to 86), floating lane pills, shared note card without a note icon, no Messages option, and closed pools that look like a lane with a neutral stripe.
+
+Last check: `node dev/tests/run_unit.mjs --changed` passes 28 of 28, and `dev/samples` is up to date. The browser tests have not run.
+
+To see the page:
+
+```bash
+python3 scripts/layout_engine.py --layout dev/fixtures/bpmn/claim.bpmn --output /tmp/claim.html --no-save-helper
+```
+
+### Waiting for the user
+
+1. Approval of the updated BPMN page (step 4).
+2. Approval of the spec browser plan below.
+3. A decision on the image export fault in "Known problems". The recommendation is a separate fix for all types.
+
+### Remaining: step 5
+
+- **Reader in JavaScript:** if the user approves the spec browser plan, replace `scripts/bpmn_io.py` with one JavaScript reader that runs in Node and in the browser. Follow the pattern of `scripts/mermaid_io.mjs`. Keep one reader, add no dependency, and pass the same 63 checks, which include the unsafe files.
+- **`.bpmn` export with positions.** Check the result in the bpmn.io viewer, as a test tool only.
+- **Agent guide:** `references/types/bpmn.md` and `SKILL.md`, as step 5 above describes.
+- **README, example pages, and playground:** `dev/tools/build_examples.py` reads only `*.json` examples, so it does not build the `.bpmn` example yet. `build_playground.py` skips BPMN until `dev/playground/bpmn.json` exists.
+- **Tests:** browser tests for the page, then all changed items on all device types before a merge.
+
+### Remaining: `.bpmn` preview in the spec browser (not approved yet)
+
+Repository: `khanhchungoc/ultimate-spec-workspace`. Nothing has changed there. The session had read access only.
+
+- **Goal:** a `.bpmn` file opens as the same view-only diagram, and a `.bpmn` file embedded in a Markdown page shows the diagram too.
+- **Now:** `packages/ui-core/src/diagrams/classifyDiagram.ts` knows the `bpmn` type, but no renderer draws it. `packages/shared/src/fileTypes.ts` does not list `.bpmn` as a file that the app opens.
+- **Renderer:** `packages/ui-core/scripts/sync-ultimate-diagram.py` copies our types from the published `ultimate-diagram` package. Add `bpmn` to its `KINDS`, and to `ultimateDiagram/renderer.ts`. That renderer expects Mermaid text, so BPMN needs its own input path.
+- **Behaviour:** view only. A damaged file shows a clear message and its text.
+- **Order:** build and test with `--source <path to this repository>`. Ship it after the diagram tool has a release with BPMN.
+
+### Known problems
+
+- PNG and SVG exports cut some text ("Yes" becomes "Ye"). Flowchart exports have the same fault. The likely cause is that the exported image uses a wider fallback font.
+- In the vertical flowchart, a lane pill covers a small part of the lane stripe. BPMN has the fix, and the flowchart is unchanged.
+- In `example-bpmn-complex.bpmn`, the "Rejection notice" arrow has four bends, and "Parcel handover" crosses the "Buyer" bar.
+- On a phone, a horizontal process does not fit on the screen.
+- Display options reset when the page reloads.
