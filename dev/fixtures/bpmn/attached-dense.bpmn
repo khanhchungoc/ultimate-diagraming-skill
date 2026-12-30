@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" id="defs" targetNamespace="urn:example:attached">
+  <collaboration id="collab" name="Claim handling, end to end">
+    <participant id="pool" processRef="process"/>
+  </collaboration>
+  <process id="process" isExecutable="false">
+    <laneSet id="lanes">
+      <lane id="lane-customer" name="Customer">
+        <flowNodeRef>start</flowNodeRef>
+        <flowNodeRef>file</flowNodeRef>
+        <flowNodeRef>ask</flowNodeRef>
+        <flowNodeRef>notify</flowNodeRef>
+        <flowNodeRef>cancel</flowNodeRef>
+      </lane>
+      <lane id="lane-handler" name="Claim Handler">
+        <flowNodeRef>register</flowNodeRef>
+        <flowNodeRef>complete</flowNodeRef>
+        <flowNodeRef>assess</flowNodeRef>
+        <flowNodeRef>large</flowNodeRef>
+        <flowNodeRef>offer</flowNodeRef>
+      </lane>
+      <lane id="lane-lead" name="Team Lead">
+        <flowNodeRef>approve</flowNodeRef>
+        <flowNodeRef>escalate</flowNodeRef>
+      </lane>
+      <lane id="lane-finance" name="Finance">
+        <flowNodeRef>pay</flowNodeRef>
+        <flowNodeRef>manual</flowNodeRef>
+      </lane>
+    </laneSet>
+    <startEvent id="start" name="Start"/>
+    <userTask id="file" name="File Claim"/>
+    <userTask id="register" name="Register Claim"/>
+    <exclusiveGateway id="complete" name="Complete?"/>
+    <userTask id="ask" name="Add Documents"/>
+    <userTask id="assess" name="Assess Damage"/>
+    <exclusiveGateway id="large" name="Over $5k?"/>
+    <userTask id="approve" name="Approve Payout"/>
+    <userTask id="offer" name="Send Offer"/>
+    <userTask id="pay" name="Pay Claim"/>
+    <endEvent id="notify" name="Settled"/>
+    <userTask id="escalate" name="Escalate Delay"/>
+    <userTask id="manual" name="Manual Transfer"/>
+    <endEvent id="cancel" name="Withdrawn"/>
+    <boundaryEvent id="ev_late" name="After 5 days" attachedToRef="assess" cancelActivity="false">
+      <timerEventDefinition id="ev_late_def"/>
+    </boundaryEvent>
+    <boundaryEvent id="ev_cancel" name="Cancel note" attachedToRef="ask">
+      <messageEventDefinition id="ev_cancel_def"/>
+    </boundaryEvent>
+    <boundaryEvent id="ev_bank" name="Bank error" attachedToRef="pay">
+      <errorEventDefinition id="ev_bank_def"/>
+    </boundaryEvent>
+    <boundaryEvent id="ev_wait" name="After 1 day" attachedToRef="approve">
+      <timerEventDefinition id="ev_wait_def"/>
+    </boundaryEvent>
+    <sequenceFlow id="flow_start_file" sourceRef="start" targetRef="file"/>
+    <sequenceFlow id="flow_file_register" sourceRef="file" targetRef="register"/>
+    <sequenceFlow id="flow_register_complete" sourceRef="register" targetRef="complete"/>
+    <sequenceFlow id="flow_complete_assess" name="Yes" sourceRef="complete" targetRef="assess"/>
+    <sequenceFlow id="flow_complete_ask" name="No" sourceRef="complete" targetRef="ask"/>
+    <sequenceFlow id="flow_assess_large" sourceRef="assess" targetRef="large"/>
+    <sequenceFlow id="flow_large_approve" name="Yes" sourceRef="large" targetRef="approve"/>
+    <sequenceFlow id="flow_large_offer" name="No" sourceRef="large" targetRef="offer"/>
+    <sequenceFlow id="flow_approve_offer" sourceRef="approve" targetRef="offer"/>
+    <sequenceFlow id="flow_offer_pay" sourceRef="offer" targetRef="pay"/>
+    <sequenceFlow id="flow_pay_notify" sourceRef="pay" targetRef="notify"/>
+    <sequenceFlow id="flow_assess_escalate" sourceRef="ev_late" targetRef="escalate"/>
+    <sequenceFlow id="flow_ask_cancel" sourceRef="ev_cancel" targetRef="cancel"/>
+    <sequenceFlow id="flow_pay_manual" sourceRef="ev_bank" targetRef="manual"/>
+    <sequenceFlow id="flow_approve_escalate" sourceRef="ev_wait" targetRef="escalate"/>
+  </process>
+</definitions>

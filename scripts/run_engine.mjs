@@ -21,9 +21,13 @@ function getEngine(enginePath, tokens, tokensKey) {
     // a type's own gutter routing (route.js beside engine.js) loads before the engine
     const routePath = enginePath.replace(/engine\.js$/, 'route.js');
     const routeSrc = routePath !== enginePath && existsSync(routePath) ? `${readFileSync(routePath, 'utf8')}\n` : '';
+    // the shared lane layout only for a type whose meta.json lists it (its top-level names stay out of the others)
+    const metaPath = enginePath.replace(/engine\.js$/, 'meta.json');
+    const needsLanes = existsSync(metaPath) && JSON.parse(readFileSync(metaPath, 'utf8')).shellHelpers?.includes('lane-layout.js');
+    const laneSrc = needsLanes ? `${readFileSync(fileURLToPath(new URL('../assets/shell/lane-layout.js', import.meta.url)), 'utf8')}\n` : '';
     factory = new Function(
       'TOKENS',
-      `${routerSrc}\n${routeSrc}${readFileSync(enginePath, 'utf8')}\nreturn { layoutDiagram, routeDiagram: typeof routeDiagram === 'function' ? routeDiagram : null,\n`
+      `${routerSrc}\n${laneSrc}${routeSrc}${readFileSync(enginePath, 'utf8')}\nreturn { layoutDiagram, routeDiagram: typeof routeDiagram === 'function' ? routeDiagram : null,\n`
       + `  finishDiagram: typeof finishDiagram === 'function' ? finishDiagram : null };`
     );
     factories.set(enginePath, factory);

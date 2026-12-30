@@ -11,7 +11,7 @@ const at = (p) => fileURLToPath(new URL(p, import.meta.url));
 const current = loadRouter();
 const baseline = loadRouter(BASELINE_ROUTER);
 
-// The flowchart engine's sizes (assets/types/flowchart/engine.js LE): extent along / across the flow
+// The flowchart engine's sizes (assets/shell/lane-layout.js LE): extent along / across the flow
 const SIZE = { LR: { along: 144, across: 64, decision: 96 }, TB: { along: 96, across: 144, decision: 144 } };
 
 // Same rule as the flowchart's loopSides(): a lane whose loops would cross its outgoing cross-lane arrows loops on the near side

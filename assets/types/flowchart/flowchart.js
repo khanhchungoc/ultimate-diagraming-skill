@@ -1,4 +1,4 @@
-      // Node sizes: one home, the engine's landscape profile (engine.js LE_PROFILES.LR; scripts/layout_engine.py mirrors it)
+      // Node sizes: one home, the engine's landscape profile (lane-layout.js LE_PROFILES.LR; scripts/layout_engine.py mirrors it)
       const NODE_WIDTH = LE_PROFILES.LR.NODE_W;
       const NODE_HEIGHT = LE_PROFILES.LR.NODE_H;
       const DECISION_WIDTH = LE_PROFILES.LR.NODE_W;
@@ -8,7 +8,7 @@
 
       // --- DIRECTION ---
       // "direction": "TB" draws the diagram top-to-bottom: lanes become columns and steps run downwards. Node data
-      // is always kept in flow terms (see engine.js LE_PROFILES): n.x runs along the flow from the start of the lane
+      // is always kept in flow terms (see lane-layout.js LE_PROFILES): n.x runs along the flow from the start of the lane
       // track and n.y across the lane from its edge. In a left-to-right diagram those are the screen's x and y; in a
       // top-to-bottom one, n.x is the screen y and n.y the screen x. Every node takes a 104px slot along the flow
       // (a decision's height), and a 96px step is centred in it so steps and decisions line up on one axis.

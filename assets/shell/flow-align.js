@@ -2,7 +2,7 @@
       // Runs once, after the layout engine has placed every step and connector (engine.js finishDiagram). Lanes keep their
       // order. It first moves a main step beside its decision on, in line with it; then, along the flow only, it closes empty stretches between step columns, then moves steps later
       // into free columns where that straightens arrows. Every move is judged on the arrows as the router draws them.
-      // Plain script (globals only); it needs engine.js (LE, CONN, loopSides) and ortho-router.js at call time.
+      // Plain script (globals only); it needs lane-layout.js (LE, loopSides), engine.js (CONN, useDirection) and ortho-router.js at call time.
 
       // Screen sizes of the small shapes: a labelled start/end is a slim pill, an unlabelled one a circle
       const DOT_SIZE = 40;

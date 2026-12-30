@@ -1,11 +1,11 @@
 """Audit for BPMN diagrams (diagramType "bpmn"): flow rules and quality warnings.
 
-Checks the model that scripts/bpmn_io.py builds. It has no positions yet, so there are no geometry checks.
+Checks the model that scripts/bpmn_io.py builds and, once the engine has laid it out, the drawing in data["geo"].
 """
 
 from __future__ import annotations
 
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Tuple
 
 from subprocess_flow import LANE_LIMIT, STEP_LIMIT
 
@@ -13,6 +13,62 @@ ERROR_PENALTY = 12
 MAX_TASK_WORDS = 7
 
 ACTIVITIES = ("task", "userTask", "serviceTask", "manualTask", "subprocess")
+
+
+def _overlap(a: Dict[str, float], b: Dict[str, float], slack: float = 1) -> bool:
+    return (a["x"] + slack < b["x"] + b["w"] and b["x"] + slack < a["x"] + a["w"]
+            and a["y"] + slack < b["y"] + b["h"] and b["y"] + slack < a["y"] + a["h"])
+
+
+def _through(points: List[List[float]], box: Dict[str, float]) -> bool:
+    """True when a leg of the polyline runs through the inside of the box (1px of its border is free)."""
+    for (ax, ay), (bx, by) in zip(points, points[1:]):
+        leg = {"x": min(ax, bx), "y": min(ay, by), "w": abs(ax - bx), "h": abs(ay - by)}
+        if (leg["x"] < box["x"] + box["w"] - 1 and leg["x"] + leg["w"] > box["x"] + 1
+                and leg["y"] < box["y"] + box["h"] - 1 and leg["y"] + leg["h"] > box["y"] + 1):
+            return True
+    return False
+
+
+def check_geometry(data: Dict[str, Any]) -> Tuple[List[str], List[str]]:
+    """(errors, label warnings) of the drawing: arrows through shapes, shapes on each other or outside their lane."""
+    geo = data.get("geo")
+    errors: List[str] = []
+    warnings: List[str] = []
+    if not geo:
+        return errors, warnings
+    host_of = {e["id"]: e["host"] for e in data.get("events") or []}
+    shapes = {**geo["nodes"], **geo["events"]}
+    keys = list(shapes)
+    for i, a in enumerate(keys):
+        for b in keys[i + 1:]:
+            if host_of.get(a) != b and host_of.get(b) != a and _overlap(shapes[a], shapes[b]):
+                errors.append(f"'{a}' and '{b}' overlap.")
+    for node in data.get("nodes") or []:
+        box, lane = geo["nodes"].get(node["id"]), geo["lanes"].get(node["laneId"])
+        if box and lane and not (lane["x"] - 1 <= box["x"] and box["x"] + box["w"] <= lane["x"] + lane["w"] + 1
+                                 and lane["y"] - 1 <= box["y"] and box["y"] + box["h"] <= lane["y"] + lane["h"] + 1):
+            errors.append(f"Step '{node['id']}' lies outside its lane.")
+    pills: List[Tuple[str, Dict[str, float]]] = []
+    for list_key in ("edges", "messages"):
+        for item in data.get(list_key) or []:
+            line = geo[list_key].get(item["id"])
+            if not line:
+                continue
+            ends = (item["from"], item["to"])
+            errors.extend(f"Arrow '{item['id']}' crosses '{k}'."
+                          for k, box in {**shapes, **geo["participants"]}.items()
+                          if k not in ends and _through(line["points"], box))
+            if line["label"]:
+                pills.append((f"label of '{item['id']}'", {"x": line["midX"] - line["lw"] / 2, "y": line["midY"] - line["lh"] / 2,
+                                                          "w": line["lw"], "h": line["lh"]}))
+    pills.extend((f"label of '{k}'", box) for k, box in geo["labels"].items())
+    for i, (name, box) in enumerate(pills):
+        hit = next((f"'{k}'" for k, shape in shapes.items() if _overlap(box, shape, 2)), None) \
+            or next((other for other, b in pills[i + 1:] if _overlap(box, b, 2)), None)
+        if hit:
+            warnings.append(f"Label overlap: {name} and {hit}.")
+    return errors, warnings
 
 
 class BpmnAudit:
@@ -116,6 +172,11 @@ class BpmnAudit:
         if len(lanes) > LANE_LIMIT:
             budget.append(f"{len(lanes)} lanes is over {LANE_LIMIT}: merge lanes or split the process.")
 
+        data_issues = list(errors)
+        drawn, overlaps = check_geometry(self.data)
+        errors += drawn
+        budget += overlaps
+
         score = max(0, 100 - ERROR_PENALTY * len(errors))
         grade = "A+" if score >= 98 else "A" if score >= 90 else "B" if score >= 80 else "C" if score >= 60 else "F"
         return {
@@ -123,7 +184,7 @@ class BpmnAudit:
             "score": score,
             "grade": grade,
             "issues": errors,
-            "data_issues": list(errors),
+            "data_issues": data_issues,
             "lane_count": len(lanes),
             "node_count": len(nodes),
             "edge_count": len(edges),

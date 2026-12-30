@@ -39,6 +39,7 @@ REQUIRED_FILES = [
     "assets/shell/shell.css",
     "assets/shell/shell.js",
     "assets/shell/notes.js",
+    "assets/shell/lane-layout.js",
     "assets/types/flowchart/engine.js",
     "assets/types/sequence/engine.js",
 ]

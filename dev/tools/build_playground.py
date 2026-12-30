@@ -22,9 +22,11 @@ SCRIPT_TAG = '  <script src="app.js"></script>\n'
 
 
 def build(out: Path) -> None:
-    blanks = {k: json.loads((le.ASSETS_DIR / "types" / k / "blank.json").read_text(encoding="utf-8")) for k in le.SUPPORTED_TYPES}
-    types = [{"id": k, "name": blanks[k]["title"]} for k in le.SUPPORTED_TYPES]
-    for kind in le.SUPPORTED_TYPES:
+    # A type joins the playground with its starter file: one without (bpmn, until its page is finished) is left out
+    kinds = [k for k in le.SUPPORTED_TYPES if (ROOT / "dev" / "playground" / f"{k}.json").is_file()]
+    blanks = {k: json.loads((le.ASSETS_DIR / "types" / k / "blank.json").read_text(encoding="utf-8")) for k in kinds}
+    types = [{"id": k, "name": blanks[k]["title"]} for k in kinds]
+    for kind in kinds:
         # Each page opens on a small starter flow (dev/playground/<type>.json: the must-have items of the type, e.g. a
         # flowchart's Start and End), not on the empty blank, to save the first minutes
         starter = json.loads((ROOT / "dev" / "playground" / f"{kind}.json").read_text(encoding="utf-8"))
@@ -58,7 +60,7 @@ def main() -> None:
     ap.add_argument("-o", "--output", required=True, help="Folder to write (created if missing)")
     out = Path(ap.parse_args().output)
     build(out)
-    print(f"[OK] Playground written to {out}: index.html and {', '.join(le.SUPPORTED_TYPES)}")
+    print(f"[OK] Playground written to {out}: index.html and each type with a dev/playground/<type>.json")
     print("[DONE] Publish the folder as one artifact: file_path <dir>/index.html, files mapping every other path.")
 
 

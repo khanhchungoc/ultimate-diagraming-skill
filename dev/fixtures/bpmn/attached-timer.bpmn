@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" id="defs" targetNamespace="urn:example:attached">
+  <collaboration id="collab" name="Claim review with timer">
+    <participant id="pool" processRef="process"/>
+  </collaboration>
+  <process id="process" isExecutable="false">
+    <laneSet id="lanes">
+      <lane id="lane-handler" name="Claim Handler">
+        <flowNodeRef>received</flowNodeRef>
+        <flowNodeRef>review</flowNodeRef>
+        <flowNodeRef>decide</flowNodeRef>
+        <flowNodeRef>closed</flowNodeRef>
+      </lane>
+      <lane id="lane-lead" name="Team Lead">
+        <flowNodeRef>escalate</flowNodeRef>
+        <flowNodeRef>assign</flowNodeRef>
+      </lane>
+    </laneSet>
+    <startEvent id="received" name="Claim In"/>
+    <userTask id="review" name="Review Claim"/>
+    <userTask id="decide" name="Decide Payout"/>
+    <endEvent id="closed" name="Closed"/>
+    <userTask id="escalate" name="Escalate Claim"/>
+    <userTask id="assign" name="Assign Senior"/>
+    <boundaryEvent id="ev_timer" name="After 48h" attachedToRef="review">
+      <timerEventDefinition id="ev_timer_def"/>
+    </boundaryEvent>
+    <sequenceFlow id="flow_received_review" sourceRef="received" targetRef="review"/>
+    <sequenceFlow id="flow_review_decide" sourceRef="review" targetRef="decide"/>
+    <sequenceFlow id="flow_decide_closed" sourceRef="decide" targetRef="closed"/>
+    <sequenceFlow id="flow_review_escalate" sourceRef="ev_timer" targetRef="escalate"/>
+    <sequenceFlow id="flow_escalate_assign" sourceRef="escalate" targetRef="assign"/>
+  </process>
+</definitions>

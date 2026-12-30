@@ -1,6 +1,6 @@
 # Plan: read-only BPMN diagram type (`diagramType: "bpmn"`)
 
-**Status:** In progress. Approved 2026-12-30. Steps 1 and 2 are complete. Step 1 was approved on 2026-12-30.
+**Status:** In progress. Approved 2026-12-30. Steps 1 to 3 are complete. Step 1 was approved on 2026-12-30.
 
 The agent writes a `.bpmn` file without positions. The tool checks it, lays it out, and builds one read-only page with the look of the flowchart.
 
@@ -8,7 +8,7 @@ The agent writes a `.bpmn` file without positions. The tool checks it, lays it o
 
 1. **Source:** Standard BPMN 2.0 XML. Mermaid 13.0.0 has no BPMN type, and it draws its undocumented `bpmn-*` flowchart shapes as plain boxes.
 2. **Own type, shared layout:** BPMN is a separate type. It shares the lane layout with the flowchart, and the flowchart file gets no BPMN rules.
-3. **Attached events have their own router:** `assets/types/bpmn/attached-route.js` runs after `ortho-router.js` and treats the finished arrows as fixed. The shared router does not change, so flowchart arrows stay identical.
+3. **Attached events have their own router:** `assets/types/bpmn/route.js` (attached events and messages) runs after `ortho-router.js` and treats the finished arrows as fixed. The shared router does not change, so flowchart arrows stay identical.
 4. **Saved positions:** The MVP ignores positions in the input. The `.bpmn` export writes positions, because many BPMN viewers cannot open a file without them.
 5. **No new dependency.** The bpmn.io viewer is only a test tool for the export.
 
@@ -31,11 +31,13 @@ Not in the MVP: editing, several open pools, expanded subprocesses, and data obj
 
 ## Steps
 
-1. **Trial of attached-event arrows** (`dev/tools/bpmn_trial.mjs`, `dev/fixtures/bpmn/`). Stop for approval.
+1. **Trial of attached-event arrows** (`dev/fixtures/bpmn/`; the temporary trial tool is gone, the engine replaces it). Stop for approval.
 2. **Reader and checks:** read `.bpmn`, reject unsafe XML, and report broken links and missing steps.
 3. **Layout and symbols:** move the lane layout to `assets/shell`, then add small events with labels below, pools, and message arrows.
-4. **Read-only page and display options.** Stop for approval.
-5. **Finish:** export, writing rules, examples, playground, documents, and tests. Delete `dev/tools/bpmn_trial.mjs`.
+4. **Read-only page and display options.** The page draws only from `data.geo` (header of `assets/types/bpmn/engine.js`). Stop for approval.
+5. **Finish:** export, writing rules, examples, playground, documents, and tests.
+   - Load the `craft-agent-skill` skill before you change `SKILL.md` or write `references/types/bpmn.md` (user request, 2026-12-30).
+   - First review `references/types/flowchart.md` and its history. Reuse the rules that apply to BPMN by reference, and note what made the flowchart instructions work or fail.
 
 ## Checks
 

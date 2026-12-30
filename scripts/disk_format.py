@@ -24,7 +24,7 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 import subprocess_flow
 from tokens import load_tokens
 
-SUPPORTED_TYPES = ("flowchart", "sequence", "erd", "usecase", "c4", "gantt", "state")  # add a type here when its engine and reference exist
+SUPPORTED_TYPES = ("flowchart", "sequence", "erd", "usecase", "c4", "gantt", "state", "bpmn")  # add a type here when its engine and reference exist
 
 FLOWCHART_KEYS = ("diagramType", "schemaVersion", "title", "direction", "swimlanes", "view",
                   "lanes", "nodes", "edges", "specs", "children", "layout")
@@ -64,6 +64,8 @@ STATE_SCHEMA_VERSION = 1
 STATE_KINDS = ("state", "composite", "start", "end", "choice", "fork", "join")
 STATE_DERIVED = (("states", ("w", "h")), ("transitions", ("curve", "points", "labelBox", "selfLoop")))
 STATE_OBJECTS = ("states", "transitions", "notes")
+BPMN_KEYS = ("diagramType", "schemaVersion", "title", "direction", "pool", "participants", "lanes", "nodes", "events",
+             "edges", "messages", "notes", "unsupported", "layout")
 NODE_LAYOUT = ("x", "y", "bx", "by")
 LANE_LAYOUT = ("height", "color")
 GENERATED_ID = re.compile(r"^(n|c|e|lane|t|m)_\d{12,}(_\d+)?$")  # editor ids: <prefix>_<Date.now()>[_k]
@@ -1030,6 +1032,35 @@ def state_from_disk(data: Dict[str, Any]) -> Dict[str, Any]:
     return d
 
 
+# --- BPMN (read-only type): ids are kept as authored; `geo` (the engine's drawing) is never saved ---
+def bpmn_to_disk(data: Dict[str, Any]) -> Dict[str, Any]:
+    d = copy.deepcopy(data)
+    for k in [k for k in d if k in ("layout", "geo") or (k.startswith("_") and k != README_KEY)]:
+        del d[k]
+    _slot_colors(d, "lanes")
+    layout: Dict[str, Any] = {}
+    for list_key, keys in (("lanes", ("height",)), ("nodes", ("x", "y"))):
+        for o in d.get(list_key) or []:
+            pos = {k: o.pop(k) for k in keys if k in o}
+            if pos:
+                layout[o["id"]] = pos
+    if layout:
+        d["layout"] = layout
+    return _ordered(d, BPMN_KEYS)
+
+
+def bpmn_from_disk(data: Dict[str, Any]) -> Dict[str, Any]:
+    d = copy.deepcopy(data)
+    layout = d.pop("layout", None)
+    if isinstance(layout, dict):
+        for o in (d.get("lanes") or []) + (d.get("nodes") or []):
+            pos = layout.get(o.get("id"))
+            if isinstance(pos, dict):
+                o.update({k: pos[k] for k in ("x", "y", "height") if _is_num(pos.get(k))})
+    _slot_colors(d, "lanes")
+    return d
+
+
 Codec = Tuple[Callable[[Dict[str, Any]], Dict[str, Any]], Callable[[Dict[str, Any]], Dict[str, Any]]]
 DISK_CODECS: Dict[str, Codec] = {
     "flowchart": (flowchart_to_disk, flowchart_from_disk),
@@ -1039,6 +1070,7 @@ DISK_CODECS: Dict[str, Codec] = {
     "c4": (c4_to_disk, c4_from_disk),
     "gantt": (gantt_to_disk, gantt_from_disk),
     "state": (state_to_disk, state_from_disk),
+    "bpmn": (bpmn_to_disk, bpmn_from_disk),
 }
 
 

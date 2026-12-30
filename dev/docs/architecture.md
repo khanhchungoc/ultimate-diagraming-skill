@@ -12,6 +12,7 @@ assets/
     ortho-router.js         the orthogonal arrow router (`routeEdgesOrthogonal`, `buildCurvedPathWithHops`, `pickClearLabelPosition`): pure JS, no DOM, plain script joined ahead of every `engine.js` (`ENGINE_JS`, `run_engine.mjs`, `engine_runner.py`); the flowchart calls it from `computeAllEdgeRoutes`
     diamond-ends.js         flowchart only: the router's passes for arrows on a decision (shared point and trunk, straighter ways), plain script joined ahead of ortho-router.js
     flow-align.js           flowchart only: the final pass over a swimlane layout (a main step beside its decision moves on with what follows, empty stretches close, steps move later into free columns where arrows get straighter), plain script joined after ortho-router.js; `finishDiagram` in engine.js runs it. `layout_engine.py` lays out trial charts with `stage="draft"` (no pass) and runs it once on the chosen one (`stage="finish"`)
+    lane-layout.js          flowchart and bpmn: the swimlane layout (`runLayoutEngine`, `LE_PROFILES`, `loopSides`), pure JS, plain script joined after ortho-router.js and before engine.js
     help.html               shared help-drawer entries
                             (the font is linked from Google Fonts by `font.href` of the tokens, the page's only network request;
                             offline, or with an empty `href`, the page falls back to `font.stack`)
@@ -22,7 +23,8 @@ assets/
     meta.json               {"title": ...}
     <type>.css, <type>.js   renderer, editing behaviour, plugin registration
     engine.js               layout engine: pure JS, no DOM; the ONE implementation of the type's layout
-    route.js                optional, c4 only: gutter routing `routeC4Edges(nodes, edges)`, a plain script loaded after ortho-router.js and before engine.js (`ENGINE_JS`, run_engine.mjs, engine_runner.py); `dev/check_c4_route.mjs`
+    route.js                optional. c4: gutter routing `routeC4Edges(nodes, edges)`, a plain script loaded after ortho-router.js and before engine.js (`ENGINE_JS`, run_engine.mjs, engine_runner.py); `dev/check_c4_route.mjs`
+                            bpmn: attached-event and message arrows, run after the shared router; engine.js writes the whole drawing to `data.geo` (never saved)
     toolbar.html, stage.html, chrome.html, help.html, default.json
 scripts/
   layout_engine.py          CLI: --layout (Mermaid .mmd or legacy JSON; assembles the HTML page or split artifact folder, prints [DONE]/[NEXT]; --keep-from keeps positions when ids match; --screenshot also renders, dev and theme preview only), --verify, --extract (prints Mermaid; --json for JSON); AUDITS registry
@@ -191,7 +193,7 @@ The ER diagram lays out and draws its lines in `engine.js`, not in the renderer 
 ### Flowchart direction (`"direction": "TB"`)
 
 A top-to-bottom flowchart uses the same engine, router and audit as a left-to-right one. Node `x`/`y` are always in **flow terms**: `x` runs along the flow (from the start of the lane track) and `y` across the lane (from its edge). Only the sizes change:
-- `engine.js` `useDirection(data)` switches `LE` to `LE_PROFILES.TB`. Nodes are 96px along the flow (a decision's height; a step is centred in it) and 144px across it.
+- `engine.js` `useDirection(data)` switches `LE` to `LE_PROFILES.TB` (`setLaneDirection` in `assets/shell/lane-layout.js`). Nodes are 96px along the flow (a decision's height; a step is centred in it) and 144px across it.
 - `FlowchartAudit` picks the matching sizes.
 - The renderer turns flow terms into the screen: n.x becomes the screen y and n.y the screen x (`placeNodeEl`, `flowPoint`, `flowToContainer`).
 - `routeEdgesOrthogonal` (`assets/shell/ortho-router.js`, called by the flowchart's `computeAllEdgeRoutes`) transposes the node boxes before the route search and the polylines back afterwards (step 5e), so every routing rule is written once, for left to right.
