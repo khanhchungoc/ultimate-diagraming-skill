@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- For agents: the whole diagram is the JSON (application/json) in the "diagram-data" script on lines 15-115 of this file. Read lines 1-115 only (offset 1, limit 115); everything after line 115 is editor code (CSS, JS, icons) and says nothing about the diagram.
+<!-- For agents: the whole diagram is the JSON (application/json) in the "diagram-data" script on lines 16-116 of this file. Read lines 1-116 only (offset 1, limit 116); everything after line 116 is editor code (CSS, JS, icons) and says nothing about the diagram.
      The model's first key, "_readme", says how to read it. The "end diagram-data" comment marks the true end: if it is not on the line named above (the JSON was edited by hand since the last save), trust the comment. To print just the model:
      sed -n '/<script id="diagram-data" type="application\/json">/,/<\/script>/p' FILE
      python -c "import re,sys;print(re.search(r'<script id=\"diagram-data\" type=\"application\/json\">(.*?)<\/script>',open(sys.argv[1],encoding='utf8').read(),re.S)[1])" FILE -->
@@ -8,6 +8,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="diagram-host-views" content="full embed">
+  <meta name="diagram-host-actions" content="done cancel">
   <!-- The theme is set before the first paint (priority: ?theme=dark|light, then the saved choice, then the OS), so a page never flashes the other theme. shell.js reads it back. -->
   <script>(function () { var t = null; try { t = new URLSearchParams(location.search).get('theme'); } catch (e) {} if (t !== 'dark' && t !== 'light') { try { t = localStorage.getItem('flowchart-theme'); } catch (e) {} } if (t !== 'dark' && t !== 'light') t = window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'; document.documentElement.setAttribute('data-theme', t); })();</script>
   <title>Customer Loan Application Process</title>
@@ -33,9 +34,9 @@
     { "id": "n_store_application_record", "laneId": "lane-engine", "type": "database", "label": "Store Application Record" },
     { "id": "n_run_credit_fraud_check", "laneId": "lane-engine", "type": "subprocess", "label": "Run Credit & Fraud Check" },
     { "id": "n_credit_score_700", "laneId": "lane-engine", "type": "decision", "label": "Credit Score >= 700?" },
+    { "id": "n_wait_cooling_off_period", "laneId": "lane-customer", "type": "delay", "label": "Wait Cooling-Off Period" },
     { "id": "n_issue_loan_offer", "laneId": "lane-officer", "type": "document", "label": "Issue Loan Offer" },
     { "id": "n_risk_acceptable", "laneId": "lane-risk", "type": "decision", "label": "Risk Acceptable?" },
-    { "id": "n_wait_cooling_off_period", "laneId": "lane-customer", "type": "delay", "label": "Wait Cooling-Off Period" },
     { "id": "n_application_rejected", "laneId": "lane-customer", "type": "end", "label": "Application Rejected" },
     { "id": "n_issue_decline_letter", "laneId": "lane-risk", "type": "document", "label": "Issue Decline Letter" },
     { "id": "n_sign_loan_agreement", "laneId": "lane-customer", "type": "task", "label": "Sign Loan Agreement" },
@@ -90,25 +91,25 @@
     }
   },
   "layout": {
-    "lane-customer": { "height": 464 },
-    "lane-officer": { "height": 464 },
-    "lane-engine": { "height": 260 },
-    "lane-risk": { "height": 260 },
+    "lane-customer": { "height": 424 },
+    "lane-officer": { "height": 240 },
+    "lane-engine": { "height": 240 },
+    "lane-risk": { "height": 240 },
     "n_submit_application": { "x": 56, "y": 32 },
-    "n_upload_missing_docs": { "x": 204, "y": 32 },
-    "n_docs_complete": { "x": 204, "y": 32 },
-    "n_verify_income_employment": { "x": 204, "y": 268 },
-    "n_store_application_record": { "x": 204, "y": 48 },
-    "n_run_credit_fraud_check": { "x": 352, "y": 48 },
-    "n_credit_score_700": { "x": 500, "y": 48 },
-    "n_issue_loan_offer": { "x": 648, "y": 32 },
-    "n_risk_acceptable": { "x": 648, "y": 48 },
-    "n_wait_cooling_off_period": { "x": 809, "y": 32 },
-    "n_application_rejected": { "x": 809, "y": 268 },
-    "n_issue_decline_letter": { "x": 809, "y": 48 },
-    "n_sign_loan_agreement": { "x": 957, "y": 32 },
-    "n_disburse_loan_funds": { "x": 957, "y": 32 },
-    "n_loan_funded": { "x": 1105, "y": 32 }
+    "n_upload_missing_docs": { "x": 200, "y": 32 },
+    "n_wait_cooling_off_period": { "x": 904, "y": 32 },
+    "n_sign_loan_agreement": { "x": 1224, "y": 32 },
+    "n_application_rejected": { "x": 1066, "y": 248 },
+    "n_docs_complete": { "x": 200, "y": 32 },
+    "n_verify_income_employment": { "x": 376, "y": 32 },
+    "n_issue_loan_offer": { "x": 904, "y": 32 },
+    "n_disburse_loan_funds": { "x": 1224, "y": 32 },
+    "n_loan_funded": { "x": 1400, "y": 32 },
+    "n_store_application_record": { "x": 376, "y": 48 },
+    "n_run_credit_fraud_check": { "x": 552, "y": 48 },
+    "n_credit_score_700": { "x": 728, "y": 48 },
+    "n_risk_acceptable": { "x": 904, "y": 48 },
+    "n_issue_decline_letter": { "x": 1066, "y": 48 }
   }
 }
   </script>
@@ -131,6 +132,7 @@
 --text-lg: 14px;
 --text-lg-plus: 15px;
 --text-xl: 16px;
+--text-xl-plus: 17px;
 --text-2xl: 18px;
 --weight-regular: 400;
 --weight-medium: 500;
@@ -157,6 +159,7 @@
 --text-rem-lg: 0.875rem;
 --text-rem-lg-plus: 0.9375rem;
 --text-rem-xl: 1rem;
+--text-rem-xl-plus: 1.0625rem;
 --text-rem-2xl: 1.125rem;
 --t-title-family: var(--font-diagram);
 --t-title-size: var(--text-lg);
@@ -324,10 +327,10 @@
 --end-bg: #f1f5f9;
 --end-border: #1e293b;
 --end-text: #0f172a;
---conn-bg: #f4e9f7;
---conn-border: #6e2c82;
---conn-text: #4b1d5c;
---conn-accent: #4b1d5c;
+--conn-bg: #ffffff;
+--conn-border: #475569;
+--conn-text: #1e293b;
+--conn-accent: #1e293b;
 --task-accent: #334155;
 --start-accent: #15803d;
 --end-accent: #0f172a;
@@ -396,6 +399,17 @@
 --primary-btn-glow: rgba(37, 99, 235, 0.36);
 --primary-btn-rim: rgba(255, 255, 255, 0.32);
 --scrim-bg: rgba(15, 23, 42, 0.36);
+--flow-connector: #1e293b;
+--flow-conn-border: #1e293b;
+--flow-node-border: #0f172a;
+--flow-node-bg: var(--node-bg);
+--flow-text-main: #020617;
+--flow-bg-panel: var(--bg-panel);
+--flow-lane-alt-bg: #f1f4f8;
+--flow-lane-hover-bg: #e8edf4;
+--flow-end-bg: #dfe5ee;
+--flow-decision-fill: var(--decision-fill);
+--flow-decision-stroke: var(--decision-stroke);
 --sw-1-fill: #cde0f2;
 --sw-1-line: #2f5d8a;
 --sw-1-ink: #0f172a;
@@ -507,10 +521,10 @@ color-scheme: light;
 --end-bg: #1e293b;
 --end-border: #e2e8f0;
 --end-text: #f8fafc;
---conn-bg: #56216b;
---conn-border: #c47edd;
---conn-text: #f4e9f7;
---conn-accent: #cfa6dc;
+--conn-bg: #252932;
+--conn-border: #b4bece;
+--conn-text: #f8fafc;
+--conn-accent: #ffffff;
 --task-accent: #e2e8f0;
 --start-accent: #4ade80;
 --end-accent: #ffffff;
@@ -573,6 +587,17 @@ color-scheme: light;
 --primary-btn-glow: rgba(124, 164, 212, 0.35);
 --primary-btn-rim: rgba(255, 255, 255, 0.28);
 --scrim-bg: rgba(2, 6, 23, 0.56);
+--flow-connector: #e2e8f0;
+--flow-conn-border: #e2e8f0;
+--flow-node-border: #f1f5f9;
+--flow-node-bg: #303644;
+--flow-text-main: #ffffff;
+--flow-bg-panel: #181b22;
+--flow-lane-alt-bg: #22262f;
+--flow-lane-hover-bg: #2b303b;
+--flow-end-bg: #3a4a63;
+--flow-decision-fill: #2f2717;
+--flow-decision-stroke: #d99a2b;
 --sw-1-fill: #1e4a73;
 --sw-1-line: #6ba8e0;
 --sw-1-ink: #eaf2fa;
@@ -1113,11 +1138,21 @@ box-shadow: var(--shadow-primary-btn);
 background: linear-gradient(135deg, var(--primary-hover) 0%, var(--primary-grad-hover-end) 100%);
 border-color: transparent;
 }
+.btn-primary:disabled,
+.btn-primary:disabled:hover {
+opacity: 0.5;
+background: linear-gradient(135deg, var(--primary) 0%, var(--primary-grad-end) 100%);
+border-color: transparent;
+}
 [data-theme="dark"] .btn-primary {
 background: linear-gradient(135deg, var(--primary) 0%, var(--primary-hover) 100%);
 }
 [data-theme="dark"] .btn-primary:hover {
 background: linear-gradient(135deg, var(--primary-hover) 0%, var(--primary) 100%);
+}
+[data-theme="dark"] .btn-primary:disabled,
+[data-theme="dark"] .btn-primary:disabled:hover {
+background: linear-gradient(135deg, var(--primary) 0%, var(--primary-hover) 100%);
 }
 .btn-success {
 background: var(--success);
@@ -2141,8 +2176,20 @@ border-color: var(--border-dark);
 }
 header .btn-icon:disabled, header .btn-icon:disabled:hover { background: transparent; border-color: transparent; }
 header .btn-icon svg, header .toolbar-right > .btn svg, header .menu-wrap > .btn svg { width: var(--icon-md); height: var(--icon-md); }
-header .toolbar-right > .btn:not(.btn-icon), header .menu-wrap > .btn:not(.btn-icon) { height: var(--ctrl-h); padding: 0 var(--space-8); font-size: var(--text-sm); }
+header .toolbar-right > .btn:not(.btn-icon), header .menu-wrap > .btn:not(.btn-icon) { height: var(--ctrl-h); padding: 0 var(--space-8); font-size: var(--text-sm); white-space: nowrap; }
 header .toolbar-right > .btn-primary { padding: 0 var(--space-12); }
+header .toolbar-right.has-host-done #btn-save {
+padding: 0 var(--space-8);
+background: var(--bg-panel);
+color: var(--text-main);
+border-color: var(--border-color);
+box-shadow: none;
+}
+header .toolbar-right.has-host-done #btn-save:not(:disabled):hover,
+header .toolbar-right.has-host-done #btn-save:focus-visible {
+background: var(--bg-hover);
+border-color: var(--border-dark);
+}
 @media (pointer: coarse) {
 header .btn { position: relative; }
 header .btn::after { content: ''; position: absolute; inset: -6px -2px; }
@@ -2428,7 +2475,9 @@ body.presentation .toolbar-left,
 body.presentation .menu-wrap,
 body.presentation #btn-help,
 body.presentation #btn-import-mermaid,
+body.presentation #btn-host-cancel,
 body.presentation #btn-save,
+body.presentation #btn-host-done,
 body.presentation .toolbar-sep,
 body.presentation #btn-undo,
 body.presentation #btn-redo,
@@ -2577,12 +2626,15 @@ header .type-btn:focus-visible,
 background: var(--glass-hover);
 border-color: transparent;
 }
-body:not(.presentation) header .toolbar-right > .btn:not(.btn-icon):not(.btn-primary) {
+body:not(.presentation) header .toolbar-right > .btn:not(.btn-icon):not(.btn-primary),
+body:not(.presentation) header .toolbar-right.has-host-done #btn-save {
 background: transparent;
 border-color: transparent;
 }
-body:not(.presentation) header .toolbar-right > .btn:not(.btn-icon):not(.btn-primary):hover,
-body:not(.presentation) header .toolbar-right > .btn:not(.btn-icon):not(.btn-primary):focus-visible {
+body:not(.presentation) header .toolbar-right > .btn:not(.btn-icon):not(.btn-primary):not(:disabled):hover,
+body:not(.presentation) header .toolbar-right > .btn:not(.btn-icon):not(.btn-primary):focus-visible,
+body:not(.presentation) header .toolbar-right.has-host-done #btn-save:not(:disabled):hover,
+body:not(.presentation) header .toolbar-right.has-host-done #btn-save:focus-visible {
 background: var(--glass-hover);
 border-color: transparent;
 }
@@ -2633,6 +2685,7 @@ backdrop-filter: none;
 .shape-outline > * { stroke: CanvasText; }
 .flow-node.selected .shape-outline > * { stroke: Highlight; }
 }
+#viewport { background-image: none; }
 #swimlanes-container {
 position: relative;
 display: flex;
@@ -2646,10 +2699,30 @@ margin: var(--space-40);
 width: fit-content;
 min-width: 1400px;
 }
+#swimlanes-container:not(.boxes-view) { background: var(--flow-bg-panel); }
+#swimlanes-container:not(.boxes-view) :is(#connector-svg, #lanes-root, .edge-label) {
+--connector: var(--flow-connector);
+--conn-border: var(--flow-conn-border);
+--node-border: var(--flow-node-border);
+--node-bg: var(--flow-node-bg);
+--text-main: var(--flow-text-main);
+--bg-panel: var(--flow-bg-panel);
+--lane-alt-bg: var(--flow-lane-alt-bg);
+--lane-hover-bg: var(--flow-lane-hover-bg);
+--end-bg: var(--flow-end-bg);
+--diamond-fill: var(--flow-decision-fill);
+--diamond-stroke: var(--flow-decision-stroke);
+--step-size: var(--text-xl-plus);
+--label-weight: var(--weight-regular);
+--arrow-label-size: var(--text-lg);
+--lane-title-size: var(--text-xl-plus);
+--lane-title-weight: var(--weight-medium);
+}
+#swimlanes-container:not(.boxes-view) #lanes-root { color: var(--text-main); }
 .swimlane {
 display: flex;
 position: relative;
-border-bottom: 1px dashed var(--border-dark);
+border-bottom: 1px solid var(--border-dark);
 min-height: var(--lane-min-height);
 transition: background-color var(--dur-micro) var(--curve-inout);
 }
@@ -2793,7 +2866,7 @@ padding: var(--space-2) var(--space-8);
 .edge-label-text {
 outline: none;
 min-width: 14px;
-font-size: var(--t-detail-size);
+font-size: var(--arrow-label-size, var(--text-md));
 display: -webkit-box;
 -webkit-box-orient: vertical;
 -webkit-line-clamp: 2;
@@ -2823,6 +2896,9 @@ body:has(.edge-label.is-editing) .edge-bar { display: none; }
 .edge-label.has-label {
 display: inline-flex;
 }
+.edge-label.has-label:not(:hover, .linked, .selected, .hl-in, .hl-out, .is-editing, :focus-within) {
+background: var(--label-lane-bg, var(--edge-label-bg));
+}
 .flow-node {
 position: absolute;
 background: var(--node-bg);
@@ -2832,8 +2908,8 @@ background: var(--node-bg);
 border: none;
 border-radius: var(--radius-lg);
 padding: calc(var(--space-4) + var(--node-stroke)) calc(var(--space-8) + var(--node-stroke));
-width: 164px;
-height: 74px;
+width: 144px;
+height: 96px;
 cursor: move;
 z-index: 20;
 box-shadow: inset 0 0 0 var(--node-stroke) var(--ring), var(--shadow-sm);
@@ -2841,8 +2917,8 @@ display: flex;
 align-items: center;
 justify-content: center;
 text-align: center;
-font-size: var(--text-lg-plus);
-font-weight: var(--weight-medium);
+font-size: var(--step-size, var(--text-xl));
+font-weight: var(--label-weight, var(--weight-medium));
 line-height: var(--t-title-leading);
 user-select: none;
 }
@@ -2850,7 +2926,7 @@ user-select: none;
 .flow-node { --node-accent: var(--task-accent); }
 .flow-node.type-start { --node-accent: var(--start-accent); }
 .flow-node.type-end { --node-accent: var(--end-accent); }
-.flow-node.type-decision { --node-accent: var(--decision-accent); }
+.flow-node.type-decision { --node-accent: var(--task-accent); }
 .flow-node.selected,
 .flow-node:has(.actionbar) { z-index: 53; }
 body.spec-focus-active .flow-node.selected {
@@ -2873,16 +2949,22 @@ background: var(--end-bg);
 --ring: var(--end-border);
 color: var(--end-text);
 }
+.flow-node:is(.type-start, .type-end) {
+height: 56px;
+margin: 20px 0;
+padding-inline: var(--space-16);
+font-size: var(--text-lg-plus);
+}
 .flow-node.terminal-dot {
 width: 40px;
 height: 40px;
-margin: 17px 62px;
+margin: 28px 52px;
 padding: 0;
 border-radius: var(--radius-round);
 }
 .flow-node.terminal-dot .node-label { width: 100%; height: 100%; min-width: 0; }
 .flow-node.type-decision {
-width: 164px;
+width: 144px;
 height: 104px;
 background: transparent !important;
 border: none !important;
@@ -2899,8 +2981,8 @@ z-index: 1;
 pointer-events: none;
 }
 .flow-node.type-decision .diamond-poly {
-fill: var(--decision-fill);
-stroke: var(--decision-stroke);
+fill: var(--diamond-fill, var(--node-bg));
+stroke: var(--diamond-stroke, var(--node-border));
 stroke-width: var(--node-stroke);
 stroke-linejoin: round;
 transition: stroke var(--dur-micro) var(--curve-out), fill var(--dur-fast) var(--curve-inout);
@@ -2952,11 +3034,11 @@ z-index: 2;
 .flow-node.type-decision .node-label {
 position: relative;
 z-index: 2;
-color: var(--decision-text);
-font-weight: var(--weight-medium);
+color: var(--text-main);
+font-weight: var(--label-weight, var(--weight-medium));
 max-width: 116px;
 -webkit-line-clamp: 3;
-font-size: var(--text-lg);
+font-size: var(--text-lg-plus);
 line-height: var(--leading-tight);
 }
 .node-label {
@@ -3018,7 +3100,7 @@ border: 2px solid var(--conn-border);
 --node-stroke: 0px;
 color: var(--conn-text);
 font-size: var(--text-lg-plus);
-font-weight: var(--weight-medium);
+font-weight: var(--label-weight, var(--weight-medium));
 cursor: pointer;
 }
 .flow-node.type-connector[data-style="1"] { background: var(--conn-border); color: var(--conn-bg); }
@@ -3137,7 +3219,10 @@ z-index: 40;
 cursor: move;
 transform-origin: 0 0;
 transform: translate(var(--pill-x, 12px), var(--pill-y, 12px));
-font-size: var(--text-2xl);
+font-size: var(--lane-title-size, var(--text-xl));
+font-weight: var(--lane-title-weight, inherit);
+background: var(--lane-bg);
+color: var(--text-main);
 --halo-bg: var(--lane-bg);
 }
 .lane-pill:has(.actionbar) { z-index: 53; }
@@ -3145,14 +3230,14 @@ font-size: var(--text-2xl);
 .swimlane.lane-hover .lane-pill,
 .swimlane:has(.flow-node.selected) .lane-pill,
 .swimlane.lane-selected .lane-pill {
-background: var(--lane-pill-solid);
-color: var(--sw-on-solid);
+background: var(--sw-pill-bg);
+color: var(--sw-pill-ink);
 }
 .node-bar { cursor: default; }
 body:has(.flow-node.is-dragging, .flow-node.is-editing) .node-bar, body:is(.connecting, .reconnecting, .palette-dragging) .node-bar { display: none; }
 #btn-delete-selection { display: none !important; }
 body:has(.lane-pill.is-editing) .lane-bar { display: none !important; }
-.lane-pill .lane-icon { width: auto; height: auto; border: none; background: none; border-radius: 0; color: inherit; }
+.lane-pill .lane-icon { width: auto; height: auto; border: none; background: none; border-radius: 0; color: var(--lane-stripe); }
 body.exporting .lane-pill { transform: translate(12px, 12px) !important; }
 body.exporting .lane-rail { left: 0 !important; border-left-width: 3px !important; }
 #swimlanes-container.no-swimlanes .lane-pill,
@@ -3165,11 +3250,11 @@ body.exporting .lane-rail { left: 0 !important; border-left-width: 3px !importan
 .btn-shape[data-node-type="start"] svg > *    { fill: var(--start-bg);      stroke: var(--start-border); }
 .btn-shape[data-node-type="end"] svg > *      { fill: var(--end-bg);        stroke: var(--end-border); }
 .btn-shape[data-node-type="task"] svg > *     { fill: var(--node-bg);       stroke: var(--node-border); }
-.btn-shape[data-node-type="decision"] svg > * { fill: var(--decision-fill); stroke: var(--decision-stroke); }
+.btn-shape[data-node-type="decision"] svg > * { fill: var(--node-bg);       stroke: var(--node-border); }
 .btn-shape[data-node-type="start"]:hover svg > *    { stroke: var(--start-accent); }
 .btn-shape[data-node-type="end"]:hover svg > *      { stroke: var(--end-accent); }
 .btn-shape[data-node-type="task"]:hover svg > *     { stroke: var(--task-accent); }
-.btn-shape[data-node-type="decision"]:hover svg > * { stroke: var(--decision-accent); }
+.btn-shape[data-node-type="decision"]:hover svg > * { stroke: var(--task-accent); }
 .btn-shape:is([data-node-type="subprocess"], [data-node-type="io"], [data-node-type="document"],
 [data-node-type="database"], [data-node-type="delay"]) svg > * { fill: var(--node-bg); stroke: var(--node-border); }
 .btn-shape:is([data-node-type="subprocess"], [data-node-type="io"], [data-node-type="document"],
@@ -3257,7 +3342,7 @@ z-index: 56;
 flex-direction: column;
 min-height: 0;
 border-bottom: none;
-border-right: 1px dashed var(--border-dark);
+border-right: 1px solid var(--border-dark);
 }
 #swimlanes-container.dir-tb .swimlane:last-child { border-right: none; }
 #swimlanes-container.dir-tb .lane-gutter { width: auto; height: var(--lane-gutter, 0px); }
@@ -3428,6 +3513,8 @@ background-image: linear-gradient(to right, var(--box-tint, transparent) 3px, tr
 padding: 0 var(--space-12);
 line-height: 20px;
 }
+.boxes-view .flow-node.type-box { font-size: var(--text-lg-plus); }
+.boxes-view .flow-node.type-decision .node-label { font-size: var(--text-lg); }
 .boxes-view .flow-node.type-box .node-label {
 display: block;
 -webkit-line-clamp: unset;
@@ -3438,8 +3525,8 @@ min-width: 0;
 .boxes-view .flow-node:is(.type-box, .type-decision) .node-label:not([contenteditable="true"]) { max-height: 100%; }
 .boxes-view .flow-node.terminal-dot { margin: 0; }
 .boxes-view .flow-node.type-decision:not(:hover):not(.selected) .diamond-poly {
-fill: var(--decision-fill);
-stroke: var(--decision-stroke);
+fill: var(--node-bg);
+stroke: var(--node-border);
 }
 .boxes-view .flow-node.type-decision .diamond-poly { vector-effect: non-scaling-stroke; }
 .boxes-view .flow-node.type-decision .node-label {
@@ -4088,16 +4175,15 @@ background: var(--bg-hover);
 }
 .spec-lane-badge {
 flex: none;
-display: inline-flex;
-align-items: center;
-max-width: min(120px, 42%);
-padding: var(--space-2) var(--space-8);
+display: block;
+max-width: 45%;
+padding: 0;
 border: 0;
-border-radius: var(--radius-pill);
-background: var(--sw-pill-bg, var(--bg-soft));
-color: var(--sw-pill-ink, var(--text-soft));
+border-radius: 0;
+background: none;
+color: var(--text-soft);
 font-size: var(--text-rem-xs);
-font-weight: var(--weight-semibold);
+font-weight: var(--weight-medium);
 line-height: var(--leading-tight);
 overflow: hidden;
 text-overflow: ellipsis;
@@ -4637,9 +4723,9 @@ border-color: var(--conn-border);
 color: var(--conn-text);
 }
 .spec-md-callout-warning {
-background: var(--decision-fill);
-border-color: var(--decision-stroke);
-color: var(--decision-text);
+background: var(--node-bg);
+border-color: var(--node-border);
+color: var(--text-main);
 }
 .spec-md-callout-caution {
 background: color-mix(in srgb, var(--danger) 12%, var(--bg-panel));
@@ -4940,9 +5026,11 @@ display: none;
         </button>
         <div id="more-menu" class="menu" role="menu" aria-labelledby="btn-more" hidden></div>
       </div>
+      <button id="btn-host-cancel" type="button" class="btn" title="Cancel" aria-label="Cancel" hidden>Cancel</button>
       <button id="btn-save" class="btn btn-primary" title="Save directly into this HTML file (Ctrl+S)" aria-label="Save">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4h10l4 4v10a2 2 0 0 1 -2 2h-12a2 2 0 0 1 -2 -2v-12a2 2 0 0 1 2 -2"/><path d="M10 14a2 2 0 1 0 4 0a2 2 0 1 0 -4 0"/><path d="M14 4l0 4l-6 0l0 -4"/></svg><span class="btn-label">Save</span>
       </button>
+      <button id="btn-host-done" type="button" class="btn btn-primary" title="Done" aria-label="Done" hidden>Done</button>
     </div>
   </header>
 
@@ -6025,6 +6113,7 @@ let hostSource = '';
 let hostPending = null;
 let hostSaveTimer = 0;
 let hostLastDirty = null;
+let hostActions = { done: false, cancel: false, busy: false };
 const HISTORY_LIMIT = 100;
 let undoStack = [];
 let redoStack = [];
@@ -6044,7 +6133,9 @@ const leftBar = headerEl && headerEl.querySelector('.toolbar-left');
 const rightBar = headerEl && headerEl.querySelector('.toolbar-right');
 const chartTitleEl = document.getElementById('chart-title');
 const saveStatus = document.getElementById('save-status');
+const btnHostCancel = document.getElementById('btn-host-cancel');
 const btnSave = document.getElementById('btn-save');
+const btnHostDone = document.getElementById('btn-host-done');
 const btnMore = document.getElementById('btn-more');
 const moreMenu = document.getElementById('more-menu');
 const btnAutoTidy = document.getElementById('btn-auto-tidy');
@@ -7299,7 +7390,9 @@ return;
 }
 const nextScale = Math.min(Math.max(Math.min(scaleX, scaleY), 0.25), 1.0);
 const nextPanX = Math.max(minPan, (vpRect.width - frame.w * nextScale) / 2) - frame.x * nextScale;
-const nextPanY = topBand + Math.max(minPan, (vpRect.height - dockBand - topBand - frame.h * nextScale) / 2) - frame.y * nextScale;
+const title = document.querySelector('header .toolbar-left').getBoundingClientRect();
+const top = nextScale > scaleY && title.height ? Math.max(topBand, title.bottom - vpRect.top) : topBand;
+const nextPanY = top + Math.max(minPan, (vpRect.height - dockBand - top - frame.h * nextScale) / 2) - frame.y * nextScale;
 if (animate && motion.enabled()) {
 animateViewport(nextPanX, nextPanY, nextScale, { duration: motion.dur('dur-camera', 240), easing: 'curve-out' });
 } else {
@@ -9522,6 +9615,51 @@ if (!found) return null;
 const i = found.id.indexOf(':');
 return { kind: found.id.slice(0, i), itemId: found.id.slice(i + 1), label: String(found.text).replace(/\s+/g, ' ').trim() };
 }
+function syncHostActionsUi() {
+const showDone = !!hostMode && hostActions.done === true;
+const showCancel = showDone && hostActions.cancel === true;
+const busy = showDone && hostActions.busy === true;
+if (rightBar) rightBar.classList.toggle('has-host-done', showDone);
+btnSave.classList.toggle('btn-primary', !showDone);
+if (btnHostDone) {
+btnHostDone.hidden = !showDone;
+btnHostDone.disabled = busy;
+if (busy) btnHostDone.setAttribute('aria-busy', 'true');
+else btnHostDone.removeAttribute('aria-busy');
+}
+if (btnHostCancel) {
+btnHostCancel.hidden = !showCancel;
+btnHostCancel.disabled = busy;
+}
+syncHeaderCompact();
+}
+function applyHostActions(actions, reset) {
+if (!actions || typeof actions !== 'object' || Array.isArray(actions)) {
+if (reset) {
+hostActions = { done: false, cancel: false, busy: false };
+syncHostActionsUi();
+}
+return;
+}
+hostActions = {
+done: actions.done === true,
+cancel: actions.cancel === true,
+busy: actions.busy === true,
+};
+syncHostActionsUi();
+}
+if (btnHostDone) {
+btnHostDone.addEventListener('click', () => {
+if (!hostMode || hostActions.busy || !hostActions.done) return;
+hostPost({ type: 'diagram-host-action', action: 'done' });
+});
+}
+if (btnHostCancel) {
+btnHostCancel.addEventListener('click', () => {
+if (!hostMode || hostActions.busy || !hostActions.done || !hostActions.cancel) return;
+hostPost({ type: 'diagram-host-action', action: 'cancel' });
+});
+}
 if (window.parent !== window) {
 window.addEventListener('message', (event) => {
 const msg = event && event.data;
@@ -9536,6 +9674,7 @@ hostLastDirty = null;
 setStatusBadge(hasUnsavedChanges);
 applyHostLook(msg.look);
 if (msg.view === 'embed' || msg.view === 'full') setHostView(msg.view);
+applyHostActions(msg.actions, true);
 } else if (type === 'export-png' || type === 'set-theme') {
 if (!hostMode && !legacyMermaidHost()) return;
 if (type === 'export-png') {
@@ -9548,6 +9687,9 @@ applyTheme(msg.theme, false, false);
 return;
 } else if (type === 'diagram-set-view') {
 if (msg.view === 'embed' || msg.view === 'full') setHostView(msg.view);
+applyHostActions(msg.actions);
+} else if (type === 'diagram-set-actions') {
+applyHostActions(msg.actions);
 } else if (type === 'diagram-set-look') {
 applyHostLook(msg.look);
 } else if (type === 'diagram-fit') {
@@ -9840,9 +9982,478 @@ d += ` L ${item[0]} ${item[1]}`;
 }
 return d;
 }
+const MIN_LAST_LEG = 30, MIN_FIRST_LEG = 12;
+const lastLeg = (pts) => {
+const a = pts[pts.length - 2], b = pts[pts.length - 1];
+return Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]);
+};
+function lengthenLastLegs(edges, polylines, ok) {
+const done = new Set();
+edges.forEach(e => {
+const pts = polylines[e.id];
+if (done.has(e.id) || !pts || pts.length < 4 || lastLeg(pts) >= MIN_LAST_LEG) return;
+const end = pts[pts.length - 1], turn = pts[pts.length - 2];
+const ax = Math.abs(end[1] - turn[1]) < 1 ? 0 : 1, dir = Math.sign(turn[ax] - end[ax]);
+if (!dir) return;
+const group = edges.filter(o => {
+const q = polylines[o.id];
+return q && o.to === e.to && q.length >= 4 && Math.abs(q[q.length - 1][0] - end[0]) < 1
+&& Math.abs(q[q.length - 1][1] - end[1]) < 1 && Math.abs(q[q.length - 2][ax] - turn[ax]) < 1;
+});
+group.forEach(o => done.add(o.id));
+for (let d = Math.ceil(MIN_LAST_LEG - lastLeg(pts)); d >= 2; d -= 2) {
+const moved = group.map(o => {
+const q = polylines[o.id].map(p => [...p]), n = q.length, before = q[n - 3][ax] - q[n - 4][ax];
+q[n - 2][ax] += d * dir;
+q[n - 3][ax] += d * dir;
+const after = q[n - 3][ax] - q[n - 4][ax];
+return Math.sign(after) === Math.sign(before) && Math.abs(after) >= MIN_FIRST_LEG ? q : null;
+});
+if (!moved.every((q, i) => q && ok(group[i], q, group))) continue;
+group.forEach((o, i) => { polylines[o.id] = moved[i]; });
+break;
+}
+});
+}
+const sideOf = (r, p) => Math.abs(p[0] - r.x) < 1.5 ? 'left' : Math.abs(p[0] - r.x - r.w) < 1.5 ? 'right'
+: Math.abs(p[1] - r.y) < 1.5 ? 'top' : Math.abs(p[1] - r.y - r.h) < 1.5 ? 'bottom' : '';
+const OUTWARD = { left: [-1, 0], right: [1, 0], top: [0, -1], bottom: [0, 1] };
+const labelOf = (e) => (e.label || '').trim().toLowerCase();
+const samePoint = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]) < 2;
+const tidyPoints = (pts) => {
+const out = [];
+for (const p of pts) {
+const b = out[out.length - 1], a = out[out.length - 2];
+if (b && Math.abs(p[0] - b[0]) < 0.5 && Math.abs(p[1] - b[1]) < 0.5) continue;
+if (a && ((Math.abs(a[0] - b[0]) < 0.5 && Math.abs(b[0] - p[0]) < 0.5) || (Math.abs(a[1] - b[1]) < 0.5 && Math.abs(b[1] - p[1]) < 0.5))) out.pop();
+out.push(p);
+}
+return out;
+};
+const pathLength = (p) => p.reduce((s, q, i) => i ? s + Math.abs(q[0] - p[i - 1][0]) + Math.abs(q[1] - p[i - 1][1]) : 0, 0);
+const onOutline = (r, p) => {
+const side = sideOf(r, p), hw = r.w / 2, hh = r.h / 2, cx = r.x + hw, cy = r.y + hh;
+if (side === 'left' || side === 'right') return [cx + (side === 'left' ? -1 : 1) * hw * Math.max(0, 1 - Math.abs(p[1] - cy) / hh), p[1]];
+return side ? [p[0], cy + (side === 'top' ? -1 : 1) * hh * Math.max(0, 1 - Math.abs(p[0] - cx) / hw)] : p;
+};
+const distToLeg = (q, a, b) => Math.hypot(q[0] - Math.max(Math.min(a[0], b[0]), Math.min(Math.max(a[0], b[0]), q[0])),
+q[1] - Math.max(Math.min(a[1], b[1]), Math.min(Math.max(a[1], b[1]), q[1])));
+function contactsOk(nodeMap, rects, e, p, o, q) {
+for (const nid of [e.from, e.to]) {
+if (o.from !== nid && o.to !== nid) continue;
+const r = rects[nid], diamond = nodeMap[nid] && nodeMap[nid].type === 'decision';
+for (const [eOut, i, j] of [[true, 0, 1], [false, p.length - 1, p.length - 2]]) {
+if ((eOut ? e.from : e.to) !== nid) continue;
+for (const [oOut, k, l] of [[true, 0, 1], [false, q.length - 1, q.length - 2]]) {
+if ((oOut ? o.from : o.to) !== nid) continue;
+const sameSide = sideOf(r, p[i]) === sideOf(r, q[k]);
+if (!diamond && !sameSide) continue;
+const a = diamond ? onOutline(r, p[i]) : p[i], b = diamond ? onOutline(r, q[k]) : q[k];
+const d = Math.hypot(a[0] - b[0], a[1] - b[1]), one = d < 1 && sameSide;
+if (eOut !== oOut) { if (d < 19.5) return false; }
+else if (!one && d < (diamond || !eOut ? 19.5 : Infinity)) return false;
+if (diamond && !one && (distToLeg(b, a, p[j]) < 8 || distToLeg(a, b, q[l]) < 8)) return false;
+}
+}
+}
+return true;
+}
+function hasLabelRoom(pts, others, need) {
+for (let i = 0; i < pts.length - 1; i++) {
+const p = pts[i], q = pts[i + 1], k = Math.abs(p[0] - q[0]) < 1 ? 0 : 1, m = 1 - k;
+let lo = Math.min(p[m], q[m]), hi = Math.max(p[m], q[m]);
+if (i === pts.length - 2) { if (q[m] > p[m]) hi -= 12; else lo += 12; }
+if (hi - lo < need[m]) continue;
+const AFTER_SPLIT = 12;
+const taken = [];
+for (const o of others) {
+for (let j = 0; j < o.length - 1; j++) {
+if (Math.abs(o[j][k] - o[j + 1][k]) < 1 && Math.abs(o[j][k] - p[k]) < 2) {
+const a = Math.min(o[j][m], o[j + 1][m]), b = Math.max(o[j][m], o[j + 1][m]);
+if (b > lo && a < hi) taken.push([a, b]);
+} else if (Math.abs(o[j][m] - o[j + 1][m]) < 1 && o[j][m] > lo && o[j][m] < hi
+&& Math.min(o[j][k], o[j + 1][k]) < p[k] - 1 && Math.max(o[j][k], o[j + 1][k]) > p[k] + 1) {
+taken.push([o[j][m], o[j][m]]);
+}
+}
+}
+let from = lo, split = 0;
+for (const [a, b] of taken.sort((x, y) => x[0] - y[0])) {
+if (a - from >= need[m] + split + AFTER_SPLIT) return true;
+if (b > from) { from = b; split = AFTER_SPLIT; }
+}
+if (hi - from >= need[m] + split) return true;
+}
+return false;
+}
+const labelFits = (e, pts, edges, drawn, need) => !labelOf(e)
+|| hasLabelRoom(pts, edges.filter(o => o !== e && labelOf(o) !== labelOf(e)).map(drawn).filter(Boolean), need(e));
+const FAN_SLOTS = [0.3, 0.64];
+function fanDecisionBranches(decisions, outEdges, rects, polylines, ok, fits) {
+decisions.forEach(id => {
+const r = rects[id], points = {};
+if (!r) return;
+(outEdges[id] || []).forEach(e => {
+const p = polylines[e.id];
+if (p && e.to !== id) (points[`${Math.round(p[0][0])},${Math.round(p[0][1])}`] ||= []).push(e);
+});
+Object.values(points).forEach(group => {
+if (new Set(group.map(labelOf)).size < 2) return;
+const run = (e) => {
+const p = polylines[e.id];
+return p.length < 3 ? Infinity : Math.abs(p[1][0] - p[0][0]) + Math.abs(p[1][1] - p[0][1]);
+};
+const order = [...group].sort((a, b) => run(b) - run(a) || (a.id < b.id ? -1 : 1)), stay = order[0];
+const used = { '-1': [], 1: [] };
+order.slice(1).filter(e => labelOf(e) !== labelOf(stay)).forEach(e => {
+const p = polylines[e.id];
+if (p.length < 3 || (fits(e, p) && fits(stay, polylines[stay.id], [p]))) return;
+const ax = Math.abs(p[1][1] - p[0][1]) < 1 ? 1 : 0;
+const dir = Math.sign(p[2][ax] - p[1][ax]), half = (ax ? r.h : r.w) / 2;
+if (!dir) return;
+const slot = FAN_SLOTS.find(f => !used[dir].includes(f));
+if (!slot) return;
+const d = Math.round(half * slot), q = p.map(v => [...v]);
+if (Math.abs(p[2][ax] - p[1][ax]) < d + (p.length === 3 ? MIN_LAST_LEG : MIN_FIRST_LEG)) return;
+q[0][ax] += d * dir;
+q[1][ax] += d * dir;
+if (!ok(e, q)) return;
+used[dir].push(slot);
+polylines[e.id] = q;
+});
+});
+});
+}
+function partParallelBranches(decisions, outEdges, polylines, cost) {
+const legs = (p) => p.slice(0, -1).map((a, i) => ({ i, a, b: p[i + 1], ax: Math.abs(a[0] - p[i + 1][0]) < 1 ? 0 : 1 }));
+const shared = (A, B) => A.ax === B.ax && Math.abs(A.a[A.ax] - B.a[B.ax]) < 10
+&& Math.min(Math.max(A.a[1 - A.ax], A.b[1 - A.ax]), Math.max(B.a[1 - A.ax], B.b[1 - A.ax]))
+- Math.max(Math.min(A.a[1 - A.ax], A.b[1 - A.ax]), Math.min(B.a[1 - A.ax], B.b[1 - A.ax])) > 20;
+decisions.forEach(id => {
+const out = (outEdges[id] || []).filter(e => polylines[e.id] && e.to !== id);
+out.forEach((e, k) => out.slice(k + 1).forEach(o => {
+if (labelOf(e) === labelOf(o) || e.to === o.to) return;
+const a = polylines[e.id][0], b = polylines[o.id][0];
+if (Math.hypot(a[0] - b[0], a[1] - b[1]) < 2) return;
+let best = null;
+legs(polylines[e.id]).forEach(A => legs(polylines[o.id]).forEach(B => {
+if (!shared(A, B)) return;
+[[e, A], [o, B]].forEach(([m, leg]) => {
+const p = polylines[m.id], ax = leg.ax, i = leg.i;
+if (i < 1 || i > p.length - 3) return;
+[-24, -18, -14, 14, 18, 24].forEach(d => {
+const q = p.map(v => [...v]);
+q[i][ax] += d;
+q[i + 1][ax] += d;
+const keeps = (a, b, min) => Math.sign(q[b][ax] - q[a][ax]) === Math.sign(p[b][ax] - p[a][ax]) && Math.abs(q[b][ax] - q[a][ax]) >= min;
+if (!keeps(i - 1, i, MIN_FIRST_LEG) || !keeps(i + 1, i + 2, i + 2 === p.length - 1 ? MIN_FIRST_LEG + 10 : MIN_FIRST_LEG)) return;
+const c = cost(m, q);
+if (c < cost(m, p) && (!best || c < best.c)) best = { c, id: m.id, q };
+});
+});
+}));
+if (best) polylines[best.id] = best.q;
+}));
+});
+}
+function shareDecisionTrunks(decisions, ctx) {
+const { nodeMap, rects, edges, outEdges, polylines, ports, relate, clear, need, underBadge } = ctx;
+const shared = new Set();
+decisions.forEach(id => {
+const r = rects[id];
+if (!r) return;
+const columns = [];
+(outEdges[id] || []).forEach(e => {
+const p = polylines[e.id], t = rects[e.to];
+if (!p || e.to === id || !labelOf(e)) return;
+const a = p[p.length - 2], b = p[p.length - 1];
+const side = Math.sign(Math.round(b[1] - r.cy));
+if (!side || t.x < r.x + r.w + MIN_FIRST_LEG + MIN_LAST_LEG || Math.abs(b[0] - t.x) > 1.5 || a[0] >= b[0] - 1 || Math.abs(a[1] - b[1]) > 0.5) return;
+const col = columns.find(c => c.side === side && Math.abs(c.x - t.x) <= 10);
+if (col) col.list.push(e); else columns.push({ side, x: t.x, list: [e] });
+});
+columns.forEach(({ side, list }) => {
+if (list.length < 2) return;
+const groups = [];
+for (let mask = 1; mask < 1 << Math.min(list.length, 8); mask++) {
+const g = list.filter((e, i) => mask & (1 << i));
+if (g.length > 1) groups.push(g);
+}
+groups.sort((a, b) => b.length - a.length);
+for (const group of groups) {
+const members = new Set(group);
+const others = edges.filter(o => !members.has(o) && polylines[o.id]).map(o => ({ o, p: polylines[o.id].slice() }));
+const ends = group.map(e => polylines[e.id][polylines[e.id].length - 1]);
+const free = (y) => group.every((e, i) => others.every(({ o, p }) => contactsOk(nodeMap, rects, e,
+[[r.x + r.w, y], [r.x + r.w + MIN_FIRST_LEG, y], ends[i]], o, p)));
+const spots = [0, ...FAN_SLOTS].map(f => r.cy + side * Math.round(f * r.h / 2))
+.filter(y => !underBadge(r, [r.x + r.w, y]) && free(y) && ends.every(b => side * (b[1] - y) >= MIN_FIRST_LEG));
+if (!spots.length) continue;
+const measure = (e, pts) => others.reduce((s, { o, p }) => {
+const v = relate(pts, p, false, false);
+const meant = (o.to === e.to && samePoint(p[p.length - 1], pts[pts.length - 1])) || (o.from === e.from && samePoint(p[0], pts[0]));
+return { cross: s.cross + v.cross, bad: s.bad + (meant ? 0 : (v.overlap > 0 ? 1 : 0) + v.near) };
+}, { cross: 0, bad: 0 });
+const now = group.reduce((s, e) => {
+const p = polylines[e.id].slice(), m = measure(e, p);
+return { score: s.score + tidyPoints(p).length - 2 + m.cross, bad: s.bad + m.bad };
+}, { score: 0, bad: 0 });
+const lo = r.x + r.w + MIN_FIRST_LEG, hi = Math.min(...ends.map(b => b[0])) - MIN_LAST_LEG;
+if (lo > hi) continue;
+const branches = (outEdges[id] || []).filter(e => polylines[e.id]);
+const before = branches.filter(e => labelOf(e)).map(e => polylines[e.id][polylines[e.id].length - 1][0] - need(e)[0] - 16);
+const roomy = Math.max(lo, Math.min(hi, ...before));
+const xs = [];
+edges.forEach(o => {
+const p = polylines[o.id];
+if (p) for (let i = 1; i < p.length; i++) if (Math.abs(p[i][0] - p[i - 1][0]) < 0.5 && p[i][0] >= lo && p[i][0] <= roomy) xs.push(p[i][0]);
+});
+xs.push(Math.max(lo, Math.min(roomy, Math.round((lo + hi) / 2))), roomy, Math.round((lo + hi) / 2), lo, hi);
+const fitted = branches.filter(e => labelFits(e, polylines[e.id], edges, o => polylines[o.id], need));
+let best = null;
+for (const strict of [true, false]) {
+for (const y0 of spots) {
+if (best || (!strict && y0 === r.cy)) continue;
+xs.forEach(x => {
+const routes = group.map((e, i) => [[r.x + r.w, y0], [x, y0], [x, ends[i][1]], ends[i]]);
+if (!routes.every((p, i) => clear(group[i], p))) return;
+const drawn = (o) => members.has(o) ? routes[group.indexOf(o)] : polylines[o.id];
+const fits = (e) => labelFits(e, drawn(e), edges, drawn, need);
+if (!branches.every(e => (members.has(e) ? !strict : !fitted.includes(e)) || fits(e))) return;
+const m = routes.reduce((s, p, i) => {
+const v = measure(group[i], p);
+return { score: s.score + 2 + v.cross, bad: s.bad + v.bad };
+}, { score: 0, bad: 0 });
+if (m.score > now.score || m.bad > now.bad) return;
+if (!best || m.score < best.score || (m.score === best.score && m.bad < best.bad)) best = { ...m, routes };
+});
+}
+}
+if (!best) continue;
+group.forEach((e, i) => {
+polylines[e.id] = best.routes[i];
+ports[e.id] = { ...ports[e.id], fromPort: 'right', toPort: 'left' };
+shared.add(e.id);
+});
+break;
+}
+});
+});
+return shared;
+}
+function straightenDecisionEnds(ctx) {
+const { nodeMap, rects, edges, polylines, ports, relate, clear, need, underBadge, laneDividers, facesAway, keep } = ctx;
+const isDecision = (id) => nodeMap[id] && nodeMap[id].type === 'decision';
+const boxes = Object.keys(rects).map(id => [id, rects[id]]);
+const snap = {};
+edges.forEach(o => { if (polylines[o.id]) snap[o.id] = polylines[o.id].slice(); });
+const drawn = (o) => snap[o.id];
+const movable = edges.filter(e => snap[e.id] && e.from !== e.to && !keep.has(e.id) && (isDecision(e.from) || isDecision(e.to)));
+const contact = (r, side, v) => side === 'left' ? [r.x, v] : side === 'right' ? [r.x + r.w, v]
+: side === 'top' ? [v, r.y] : [v, r.y + r.h];
+const offPoint = (nid, p) => {
+const r = rects[nid], side = sideOf(r, p);
+if (!side || !isDecision(nid)) return 0;
+return side === 'left' || side === 'right' ? Math.abs(p[1] - r.cy) / (r.h / 2) : Math.abs(p[0] - r.cx) / (r.w / 2);
+};
+const spots = (nid, current) => {
+const r = rects[nid], out = [];
+for (const side of ['right', 'bottom', 'top', 'left']) {
+const across = side === 'left' || side === 'right' ? 1 : 0;
+const mid = across ? r.cy : r.cx, half = (across ? r.h : r.w) / 2;
+const offs = isDecision(nid) ? [0, ...FAN_SLOTS.flatMap(f => [f, -f])] : [0];
+offs.forEach(f => {
+const p = contact(r, side, mid + Math.round(f * half));
+if (!isDecision(nid) || !underBadge(r, p)) out.push({ side, p, off: Math.abs(f) });
+});
+}
+const side = sideOf(r, current);
+if (!isDecision(nid) && side) out.push({ side, p: current, off: 0 });
+return out;
+};
+const aligned = (nid, side, far) => {
+const r = rects[nid], across = side === 'left' || side === 'right' ? 1 : 0;
+const lo = across ? r.y : r.x, len = across ? r.h : r.w, v = far[across], off = Math.abs(v - lo - len / 2) / (len / 2);
+if (isDecision(nid) ? off > 0.7 || underBadge(r, contact(r, side, v)) : v < lo + 14 || v > lo + len - 14) return null;
+return { side, p: contact(r, side, v), off: isDecision(nid) ? off : 0 };
+};
+const roomy = (e, pts) => {
+for (let i = 0; i < pts.length - 1; i++) {
+const x1 = Math.min(pts[i][0], pts[i + 1][0]) - 11, x2 = Math.max(pts[i][0], pts[i + 1][0]) + 11;
+const y1 = Math.min(pts[i][1], pts[i + 1][1]) - 11, y2 = Math.max(pts[i][1], pts[i + 1][1]) + 11;
+for (const [id, r] of boxes) {
+if ((id === e.from && i === 0) || (id === e.to && i === pts.length - 2)) continue;
+if (r.x < x2 && r.x + r.w > x1 && r.y < y2 && r.y + r.h > y1) return false;
+}
+}
+return true;
+};
+const onDivider = (pts) => pts.some((q, i) => i && Math.abs(q[1] - pts[i - 1][1]) < 1 && Math.abs(q[0] - pts[i - 1][0]) > 30
+&& laneDividers.some(y => Math.abs(q[1] - y) < 8));
+const attach = (e, p, o, q) => contactsOk(nodeMap, rects, e, p, o, q);
+const drawnEnds = new WeakMap();
+const real = (e, p) => {
+let q = drawnEnds.get(p);
+if (!q) {
+q = p.slice();
+if (isDecision(e.from)) q[0] = onOutline(rects[e.from], p[0]);
+if (isDecision(e.to)) q[q.length - 1] = onOutline(rects[e.to], p[p.length - 1]);
+drawnEnds.set(p, q);
+}
+return q;
+};
+const against = (e, p0, o, q0) => {
+const p = real(e, p0), q = real(o, q0), v = relate(p, q, false, false);
+if (v.cross && q.length === 2 && labelOf(o)) {
+const [w, h] = need(o), x = (q[0][0] + q[1][0]) / 2, y = (q[0][1] + q[1][1]) / 2, k = Math.abs(q[0][0] - q[1][0]) < 1 ? 1 : 0;
+if (p.some((b, i) => i && Math.abs(b[k] - p[i - 1][k]) < 1 && Math.abs(b[k] - (k ? y : x)) < (k ? h : w) / 2
+&& Math.min(b[1 - k], p[i - 1][1 - k]) < q[0][1 - k] && Math.max(b[1 - k], p[i - 1][1 - k]) > q[0][1 - k])) v.cross++;
+}
+if (!v.overlap && !v.near) return v.cross ? { cross: v.cross, bad: 0 } : null;
+const meant = (e.to === o.to && samePoint(p[p.length - 1], q[q.length - 1])) || (e.from === o.from && samePoint(p[0], q[0]));
+return { cross: v.cross, bad: meant ? 0 : (v.overlap > 0 ? 1 : 0) + v.near };
+};
+const measure = (e, pts, skip, list = edges) => {
+let cross = 0, bad = onDivider(pts) ? 1 : 0;
+for (const o of list) {
+if (o === e || o === skip || !snap[o.id]) continue;
+const v = against(e, pts, o, snap[o.id]);
+if (v) { cross += v.cross; bad += v.bad; }
+}
+return { cross, bad };
+};
+const labelsKept = (a, pa, b, pb) => {
+const next = (o) => o === a ? pa : o === b ? pb : snap[o.id];
+return edges.every(o => {
+if (!snap[o.id] || !labelOf(o)) return true;
+const met = (x, p) => { const v = relate(real(x, p), real(o, snap[o.id]), false, false); return v.overlap || v.cross; };
+if (o !== a && o !== b && !met(a, pa) && !(pb && met(b, pb))) return true;
+if (labelFits(o, next(o), edges, next, need)) return true;
+const over = (p, q) => relate(p, q, false, false).overlap;
+return !labelFits(o, snap[o.id], edges, drawn, need) && (o === a || o === b || (over(pa, snap[o.id]) <= over(snap[a.id], snap[o.id])
+&& (!pb || over(pb, snap[o.id]) <= over(snap[b.id], snap[o.id]))));
+});
+};
+const candidates = (e, limit, badLimit, skip) => {
+const cur = snap[e.id], f = rects[e.from], t = rects[e.to], out = [], seen = new Set();
+const curFrom = sideOf(f, cur[0]), curLen = pathLength(cur);
+const curAway = curFrom && facesAway(f, t, curFrom), minLast = Math.min(MIN_LAST_LEG, lastLeg(cur));
+const hull = [Math.min(f.x, t.x) - 56, Math.min(f.y, t.y) - 56, Math.max(f.x + f.w, t.x + t.w) + 56, Math.max(f.y + f.h, t.y + t.h) + 56];
+cur.forEach(([x, y]) => { hull[0] = Math.min(hull[0], x); hull[1] = Math.min(hull[1], y); hull[2] = Math.max(hull[2], x); hull[3] = Math.max(hull[3], y); });
+const local = edges.filter(o => o !== e && o !== skip && snap[o.id] && [0, 1].every(ax =>
+snap[o.id].some(p => p[ax] >= hull[ax] - 18) && snap[o.id].some(p => p[ax] <= hull[ax + 2] + 18)));
+const channels = [0, 1].map(ax => {
+const list = [];
+[f, t].forEach(r => { const lo = ax ? r.y : r.x, hi = lo + (ax ? r.h : r.w); list.push(lo - 24, hi + 24, lo - 32, hi + 32, lo - 52, hi + 52); });
+for (const o of local.concat(skip && snap[skip.id] ? [skip] : [])) {
+const p = snap[o.id];
+for (let i = 1; i < p.length - 2; i++) {
+if (Math.abs(p[i][ax] - p[i + 1][ax]) < 0.5 && p[i][ax] > hull[ax] && p[i][ax] < hull[ax + 2]) list.push(p[i][ax]);
+}
+}
+return [...new Set(list)];
+});
+const consider = (a, b, raw) => {
+const pts = tidyPoints(raw), n = pts.length;
+if (n < 2 || n - 2 >= limit) return;
+const da = OUTWARD[a.side], db = OUTWARD[b.side];
+const first = (pts[1][0] - pts[0][0]) * da[0] + (pts[1][1] - pts[0][1]) * da[1];
+const last = (pts[n - 2][0] - pts[n - 1][0]) * db[0] + (pts[n - 2][1] - pts[n - 1][1]) * db[1];
+if (first < MIN_FIRST_LEG || last < minLast) return;
+for (let i = 1; i < n; i++) if (Math.abs(pts[i][0] - pts[i - 1][0]) > 0.5 && Math.abs(pts[i][1] - pts[i - 1][1]) > 0.5) return;
+if (pts.some(([x, y]) => x < hull[0] || x > hull[2] || y < hull[1] || y > hull[3])) return;
+const key = pts.join(';');
+if (seen.has(key)) return;
+seen.add(key);
+if (facesAway(f, t, a.side) && !curAway) return;
+const len = pathLength(pts);
+if (len > curLen * 1.25 + 80) return;
+for (const o of local) if (!attach(e, pts, o, snap[o.id])) return;
+if (!clear(e, pts) || !roomy(e, pts)) return;
+const m = measure(e, pts, skip, local), score = n - 2 + m.cross;
+if (score >= limit || m.bad > badLimit) return;
+if (!skip && !labelsKept(e, pts)) return;
+out.push({ pts, from: a.side, to: b.side, score, bad: m.bad, off: a.off + b.off, len });
+};
+const shapes = (a, b) => {
+const P = a.p, Q = b.p, ha = a.side === 'left' || a.side === 'right', hb = b.side === 'left' || b.side === 'right';
+if (ha !== hb) { consider(a, b, ha ? [P, [Q[0], P[1]], Q] : [P, [P[0], Q[1]], Q]); return; }
+const ax = ha ? 0 : 1;
+if (Math.abs(P[1 - ax] - Q[1 - ax]) < 0.5) consider(a, b, [P, Q]);
+[Math.round((P[ax] + Q[ax]) / 2), ...channels[ax]].forEach(c => {
+consider(a, b, ax ? [P, [P[0], c], [Q[0], c], Q] : [P, [c, P[1]], [c, Q[1]], Q]);
+});
+};
+const A = spots(e.from, cur[0]), B = spots(e.to, cur[cur.length - 1]);
+A.forEach(a => B.forEach(b => shapes(a, b)));
+const OPP = { left: 'right', right: 'left', top: 'bottom', bottom: 'top' };
+A.forEach(a => { const b = aligned(e.to, OPP[a.side], a.p); if (b) shapes(a, b); });
+B.forEach(b => { const a = aligned(e.from, OPP[b.side], b.p); if (a) shapes(a, b); });
+return out.sort((x, y) => x.score - y.score || x.bad - y.bad || x.off - y.off || x.len - y.len);
+};
+const current = (e, skip) => {
+const p = snap[e.id], m = measure(e, p, skip);
+return { score: tidyPoints(p).length - 2 + m.cross, bad: m.bad, off: offPoint(e.from, p[0]) + offPoint(e.to, p[p.length - 1]) };
+};
+const apply = (e, c) => {
+snap[e.id] = c.pts;
+polylines[e.id] = c.pts.map(p => [...p]);
+ports[e.id] = { ...ports[e.id], fromPort: c.from, toPort: c.to };
+};
+const starves = (e, pts) => edges.some(o => {
+if (o === e || !snap[o.id] || !labelOf(o) || labelOf(o) === labelOf(e) || !relate(pts, snap[o.id], false, false).overlap) return false;
+return !labelFits(o, snap[o.id], edges, q => q === e ? pts : snap[q.id], need) && labelFits(o, snap[o.id], edges, q => q === e ? null : snap[q.id], need);
+});
+const single = () => movable.reduce((moved, e) => {
+const now = current(e), nearer = now.off > 0.1;
+const hides = starves(e, snap[e.id]);
+const wrong = hides || edges.some(o => o !== e && snap[o.id] && !attach(e, snap[e.id], o, snap[o.id]));
+if (!now.score && !nearer && !wrong) return moved;
+const best = wrong ? candidates(e, now.score + 3, now.bad).find(c => !hides || !starves(e, c.pts))
+: candidates(e, now.score + (nearer ? 1 : 0), now.bad).find(c => c.score < now.score || c.off < now.off - 0.1);
+if (best) apply(e, best);
+return moved || Boolean(best);
+}, false);
+const paired = () => {
+let moved = false;
+movable.forEach((e, i) => movable.slice(i + 1).forEach(o => {
+if (![e.from, e.to].some(id => isDecision(id) && (o.from === id || o.to === id))) return;
+const a = current(e, o), b = current(o, e), between = against(e, snap[e.id], o, snap[o.id]) || { cross: 0, bad: 0 };
+const total = a.score + b.score + between.cross, bad = a.bad + b.bad + between.bad;
+if (total < 2 || (!(e.from === o.from && isDecision(e.from)) && !between.cross && !between.bad)) return;
+const A = candidates(e, total, bad, o).slice(0, 60);
+if (!A.length) return;
+const B = candidates(o, total, bad, e).slice(0, 60);
+let best = null;
+for (const x of A) {
+for (const y of B) {
+const score = x.score + y.score;
+if (score >= total || (best && score > best.score)) continue;
+if (!attach(e, x.pts, o, y.pts)) continue;
+const v = against(e, x.pts, o, y.pts) || { cross: 0, bad: 0 };
+const c = { x, y, score: score + v.cross, bad: x.bad + y.bad + v.bad, off: x.off + y.off, len: x.len + y.len };
+if (c.score >= total || c.bad > bad) continue;
+if (best && (c.score - best.score || c.bad - best.bad || c.off - best.off || c.len - best.len) >= 0) continue;
+if (labelsKept(e, x.pts, o, y.pts)) best = c;
+}
+}
+if (best) { apply(e, best.x); apply(o, best.y); moved = true; }
+}));
+return moved;
+};
+for (let pass = 0; pass < 3; pass++) {
+const a = single(), b = paired();
+if (!a && !b) break;
+}
+}
+const flowLabelMetrics = () => {
+const m = TOKENS.font.metrics, k = 13 / 12;
+return { ...m, detail: m.detail * k, edgeLabel: m.edgeLabel * k, edgeWrap: m.edgeWrap * k };
+};
+const labelWords = (text) => String(text || '').trim().split(/\s+|(?<=[–—])(?=\S)/);
 function routeEdgesOrthogonal(model) {
-const { chartData, tb, boxes, laneDividers, loopSide, outlineInset, labelMaxW } = model;
-const FONT_M = TOKENS.font.metrics;
+const { chartData, tb, boxes, laneDividers, loopSide, outlineInset, labelMaxW, hasBadge } = model;
+const FONT_M = flowLabelMetrics();
 const rects = {};
 const nodeMap = {};
 chartData.nodes.forEach(n => {
@@ -10449,7 +11060,7 @@ if (Math.min(ax, bx) + 1 < cx && cx < Math.max(ax, bx) - 1 && Math.min(cy, dy) +
 }
 return { overlap, near, cross };
 };
-const COST = { overlap: 20000, near: 2500, cross: 1750, bend: 1000, divider: 1500, nearNode: 600, portClash: 2500, sharedBranch: 1200, entryShare: 2600, backwardExit: 3500, upstreamDetour: 4500, sideOvershoot: 1800 };
+const COST = { overlap: 20000, near: 2500, cross: 1750, bend: 1000, divider: 1500, nearNode: 600, portClash: 2500, sharedBranch: 1200, entryShare: 2600, backwardExit: 3500, oppositeExit: 8000, upstreamDetour: 4500, sideOvershoot: 1800, crampedHead: 25 };
 const routeDefects = (pts, ids) => {
 let d = 0;
 for (let i = 0; i < pts.length - 1; i++) {
@@ -10475,6 +11086,8 @@ if (!src || src.type !== 'decision') return 0;
 return outEdges[edge.from].filter(o => o !== edge && edgePorts[o.id] && edgePorts[o.id].fromPort === fp
 && (o.label || '').trim().toLowerCase() !== (edge.label || '').trim().toLowerCase()).length;
 };
+const facesAway = (f, t, fp) => fp === 'left' ? t.x >= f.x + f.w : fp === 'right' ? t.x + t.w <= f.x
+: fp === 'top' ? t.y >= f.y + f.h : t.y + t.h <= f.y;
 const ownBodyClear = (pts, edge) => {
 for (const id of [edge.from, edge.to]) {
 const r = rects[id];
@@ -10497,6 +11110,7 @@ if (!ownBodyClear(pts, edge)) return Infinity;
 const fixed = (pts.length - 2) * COST.bend + len;
 let defect = portClashes(edge, fp, tp) * COST.portClash + sharedBranchVertex(edge, fp) * COST.sharedBranch;
 const f = rects[edge.from], t = rects[edge.to];
+if (facesAway(f, t, fp)) defect += COST.oppositeExit;
 if (t.cx >= f.cx - 30) {
 if (nodeMap[edge.from] && nodeMap[edge.from].type === 'decision' && fp === 'left') {
 defect += COST.backwardExit;
@@ -10516,6 +11130,7 @@ const loY = Math.min(f.y, t.y) - 16, hiY = Math.max(f.y + f.h, t.y + t.h) + 16;
 const overY = Math.max(0, loY - minY) + Math.max(0, maxY - hiY);
 if (overY > 0) defect += COST.sideOvershoot + overY * 4;
 }
+defect += Math.max(0, MIN_LAST_LEG - lastLeg(pts)) * COST.crampedHead;
 if (fixed + defect >= limit) return Infinity;
 if (!polyClear(pts, ids)) return Infinity;
 const near = edgeGrid.near(segBoxes(pts), 0, nearBuf);
@@ -11283,6 +11898,32 @@ pts[b][ax] = target;
 });
 });
 }
+const clash = (pts, e, group) => validEdges.reduce((sum, o) => {
+if (o === e || group.includes(o) || !edgePolylines[o.id]) return sum;
+const r = relate(pts, edgePolylines[o.id].slice(), o.from === e.from, o.to === e.to, false);
+return sum + (r.overlap > 0 ? 10 : 0) + r.near + r.cross;
+}, 0);
+const fits = (e, pts, group) => polyClear(pts, [e.from, e.to]) && ownBodyClear(pts, e)
+&& clash(pts, e, group) <= clash(edgePolylines[e.id], e, group);
+const decisions = chartData.nodes.filter(n => n.type === 'decision').map(n => n.id);
+const labelLength = (e) => Math.min(labelMaxW, Math.max(40, (e.label || '').trim().length * FONT_M.edgeWrap + 18));
+const need = (e) => tb ? [34, labelLength(e)] : [labelLength(e), 34];
+const clear = (e, pts) => polyClear(pts, [e.from, e.to]) && ownBodyClear(pts, e);
+const drawn = (o) => edgePolylines[o.id];
+const badged = new Set(Object.keys(rects).filter(id => hasBadge && hasBadge(id)).map(id => rects[id]));
+const underBadge = (r, p) => {
+if (!badged.has(r)) return false;
+const dx = tb ? p[1] - r.cy : p[0] - r.cx, dy = tb ? p[0] - r.cx : p[1] - r.cy;
+return dx > 2 && dy < -2;
+};
+fanDecisionBranches(decisions, outEdges, rects, edgePolylines, (e, pts) => !underBadge(rects[e.from], pts[0]) && fits(e, pts, outEdges[e.from])
+&& validEdges.every(o => o === e || !edgePolylines[o.id] || contactsOk(nodeMap, rects, e, pts, o, edgePolylines[o.id])),
+(e, pts, others) => others ? hasLabelRoom(pts, others, need(e)) || !labelOf(e) : labelFits(e, pts, validEdges, drawn, need));
+const ends = { nodeMap, rects, edges: validEdges, outEdges, polylines: edgePolylines, ports: edgePorts, relate, laneDividers, facesAway, clear, need, underBadge };
+ends.keep = shareDecisionTrunks(decisions, ends);
+straightenDecisionEnds(ends);
+partParallelBranches(decisions, outEdges, edgePolylines, (e, pts) => (clear(e, pts) ? clash(pts, e, []) : Infinity));
+lengthenLastLegs(validEdges, edgePolylines, fits);
 if (tb) {
 const SIDE = { right: 'bottom', left: 'top', bottom: 'right', top: 'left' };
 Object.keys(edgePolylines).forEach(id => { edgePolylines[id] = edgePolylines[id].map(([a, b]) => [b, a]); });
@@ -11388,6 +12029,19 @@ nodeMap[e.from] && nodeMap[e.from].type === 'decision' && (e.label || '').trim()
 && outEdges[e.from].some(o => o !== e && (o.label || '').trim() && edgePorts[o.id] && edgePorts[o.id].fromPort === p.fromPort)
 );
 const labelPos = pickClearLabelPosition(points, p.fromPort, e.label, nodesNear, placedLabels, otherSegsNear, labelMaxW, isSharedDecisionFan);
+if (e.label && e.label.trim() && nodeMap[e.from].type === 'decision') {
+const half = (labelPos.wrapped ? labelPos.w : e.label.trim().length * FONT_M.edgeWrap / 1.09 + 8) / 2, room = half - 8;
+const own = points.some((q, j) => j && Math.abs(q[0] - points[j - 1][0]) < 1 && Math.abs(q[0] - labelPos.x) < 1
+&& (q[1] - labelPos.y) * (points[j - 1][1] - labelPos.y) < 0);
+if (own) {
+const covered = otherSegsNear(labelPos.x - half - 4, labelPos.y - 10, labelPos.x + half + 4, labelPos.y + 10)
+.filter(([, a, b]) => Math.abs(a[0] - b[0]) < 1 && Math.abs(a[0] - labelPos.x) < half + 4 && Math.abs(a[0] - labelPos.x) > 6
+&& Math.max(a[1], b[1]) > labelPos.y - 10 && Math.min(a[1], b[1]) < labelPos.y + 10).map(([, a]) => a[0] - labelPos.x);
+const right = covered.filter(d => d > 0), left = covered.filter(d => d < 0);
+if (right.length && !left.length) labelPos.x -= Math.min(room, half + 4 - Math.min(...right));
+else if (left.length && !right.length) labelPos.x += Math.min(room, half + 4 + Math.max(...left));
+}
+}
 if (e.label && e.label.trim()) {
 const lw = labelPos.wrapped ? labelPos.w : Math.max(48, e.label.length * FONT_M.edgeLabel + 20);
 const lh = Math.max(28, labelPos.h);
@@ -11406,7 +12060,7 @@ return routes;
 }
 const ARROWHEAD_LEN = 10;
 function pickClearLabelPosition(points, fromPort, labelText, nodesNear, placedLabels, otherSegsNear, labelMaxW, isSharedDecisionFan = false) {
-const FONT_M = TOKENS.font.metrics;
+const FONT_M = flowLabelMetrics();
 const textLen = labelText ? labelText.trim().length : 0;
 const singleLineWidth = Math.max(40, textLen * FONT_M.edgeWrap + 18);
 let lw = singleLineWidth;
@@ -11421,11 +12075,11 @@ horizClearance = maxX - minX - 16;
 }
 const wrapAt = Math.min(horizClearance || Infinity, labelMaxW);
 if (singleLineWidth > wrapAt) {
-const longestWord = Math.max(0, ...String(labelText || '').trim().split(/\s+/).map(w => w.length));
+const longestWord = Math.max(0, ...labelWords(labelText).map(w => w.length));
 const minWordW = Math.max(40, longestWord * FONT_M.label + 20);
 lw = Math.max(minWordW, Math.min(singleLineWidth, wrapAt));
 const lines = Math.ceil(singleLineWidth / lw);
-lh = Math.max(24, lines * 15 + 8);
+lh = Math.max(24, lines * 18 + 8);
 }
 const candidates = [];
 if (points.length === 2) {
@@ -11596,6 +12250,7 @@ const ex = tip[0] - (dx / segLen) * depth, ey = tip[1] - (dy / segLen) * depth;
 arrowBox = { x: Math.min(tip[0], ex), y: Math.min(tip[1], ey), w: Math.abs(tip[0] - ex), h: Math.abs(tip[1] - ey) };
 }
 }
+if (points.length === 2 && Math.abs(points[0][1] - points[1][1]) < 1 && Math.abs(points[1][0] - points[0][0]) < lw) candidates.length = 1;
 let fallback = null;
 for (const cand of candidates) {
 const bx = cand.x - lw / 2;
@@ -11637,7 +12292,7 @@ if (cand.x >= st.x - 4 && cand.x <= st.x + st.w + 4 && cand.y >= st.y - 4 && can
 sharedPenalty = 2500;
 break;
 }
-if (BoxOverlap(bx, by, lw, lh, st.x, st.y, st.w, st.h, 2)) sharedPenalty = 600;
+if (BoxOverlap(bx, by, lw, lh, st.x, st.y, st.w, st.h, 12)) sharedPenalty = 600;
 }
 penalty += sharedPenalty;
 if (penalty === 0) return { x: cand.x, y: cand.y, w: lw, h: lh, wrapped: lw < singleLineWidth };
@@ -11646,20 +12301,359 @@ if (!fallback || penalty < fallback.penalty) fallback = { cand, penalty };
 const spot = fallback ? fallback.cand : (candidates[0] || { x: points[0][0], y: points[0][1] });
 return { x: spot.x, y: spot.y, w: lw, h: lh, wrapped: lw < singleLineWidth };
 }
+const DOT_SIZE = 40;
+const TERMINAL_HEIGHT = 56;
+const specBodyOf = (entry) => (typeof entry === 'string' ? entry
+: (entry && typeof entry === 'object' && !Array.isArray(entry) ? String(entry.body || '') : ''));
+function specNodesOf(key, entry, isNode) {
+if (key === '_overview') return [];
+if (typeof entry === 'string') return isNode(key) ? [key] : [];
+if (entry && typeof entry === 'object' && !Array.isArray(entry) && Array.isArray(entry.nodes)) {
+return [...new Set(entry.nodes.filter(id => id && isNode(id)).map(String))];
+}
+return [];
+}
+const ALIGN_MAX_EDGES = 48;
+const CLOSE_MAX_EDGES = 70;
+const ALIGN = {
+MAX_PASSES: 6, MAX_TRIED: 12,
+REACH: 4,
+WIDE_GAP: 1.4,
+CLOSE_STEP: 24,
+LONGER_COST: 2500, FIX_COST: 1000, LENGTH_COST: 0.2, MIN_SCORE: -600,
+};
+function alignContext(data) {
+const lanes = data.lanes || [];
+const laneOf = new Map(lanes.map((l, i) => [l.id, i]));
+const nodes = [...(data.nodes || [])].sort((a, b) => a.x - b.x || laneOf.get(a.laneId) - laneOf.get(b.laneId) || a.y - b.y
+|| (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+const edges = (data.edges || []).filter(e => e.from !== e.to);
+const byId = {}; nodes.forEach(n => { byId[n.id] = n; });
+const steps = nodes.filter(n => !isConnector(n));
+const top = {}, laneDividers = [];
+let y = 0;
+lanes.forEach(l => { top[l.id] = y; y += l.height || LE.LANE_MIN; laneDividers.push(y); });
+laneDividers.pop();
+const host = {};
+nodes.filter(isConnector).forEach(c => {
+const e = edges.find(x => x.from === c.id || x.to === c.id);
+const other = e && byId[e.from === c.id ? e.to : e.from];
+if (other && !isConnector(other)) host[c.id] = other.id;
+});
+const forward = edges.filter(e => byId[e.from] && byId[e.to] && !isConnector(byId[e.from]) && !isConnector(byId[e.to])
+&& byId[e.to].x > byId[e.from].x - 1);
+const specs = data.specs && typeof data.specs === 'object' && !Array.isArray(data.specs) ? data.specs : {};
+const badged = new Set(Object.keys(specs).filter(k => specBodyOf(specs[k]).trim())
+.flatMap(k => specNodesOf(k, specs[k], id => !!byId[id])));
+const ctx = { lanes, nodes, edges, byId, steps, host, forward, top, laneDividers, badged, tb: LE.LABEL_ACROSS, routes: new Map() };
+ctx.clashLimit = countClashes(ctx);
+return ctx;
+}
+const slotAlong = (n) => (isConnector(n) ? CONN.SIZE : LE.NODE_W);
+const slotAcross = (n) => (isConnector(n) ? CONN.SIZE : n.type === 'decision' ? LE.DEC_H : LE.NODE_H);
+const positionKey = (ctx) => ctx.nodes.map(n => Math.round(n.x)).join();
+const xsOf = (ctx) => ctx.nodes.map(n => n.x);
+const setXs = (ctx, xs) => ctx.nodes.forEach((n, i) => { n.x = xs[i]; });
+function screenBox(ctx, n) {
+const lr = LE_PROFILES.LR, terminal = n.type === 'start' || n.type === 'end';
+const [w, h] = isConnector(n) ? [CONN.SIZE, CONN.SIZE]
+: terminal ? ((n.label || '').trim() ? [lr.NODE_W, TERMINAL_HEIGHT] : [DOT_SIZE, DOT_SIZE])
+: [lr.NODE_W, n.type === 'decision' ? lr.DEC_H : lr.NODE_H];
+const along = ctx.tb ? h : w, across = ctx.tb ? w : h;
+const x = n.x + (slotAlong(n) - along) / 2, y = ctx.top[n.laneId] + n.y + (slotAcross(n) - across) / 2;
+return ctx.tb ? { x: y, y: x, w: across, h: along } : { x, y, w: along, h: across };
+}
+function measureArrows(ctx) {
+const key = positionKey(ctx);
+let m = ctx.routes.get(key);
+if (!m) ctx.routes.set(key, m = routeAndCount(ctx));
+return m;
+}
+function routeAndCount(ctx) {
+const boxes = {};
+ctx.nodes.forEach(n => { boxes[n.id] = screenBox(ctx, n); });
+const routes = routeEdgesOrthogonal({
+chartData: { nodes: ctx.nodes, edges: ctx.edges }, tb: ctx.tb, boxes, laneDividers: ctx.laneDividers,
+loopSide: loopSides(ctx.nodes, ctx.edges, ctx.lanes), outlineInset: null, labelMaxW: LE.LABEL_MAX_W,
+hasBadge: id => ctx.badged.has(id),
+});
+const legs = [], trouble = {};
+let bends = 0, len = 0, hit = 0;
+ctx.edges.forEach(e => {
+if (!routes[e.id] || !routes[e.id].points) return;
+const pts = tidyPoints(routes[e.id].points);
+bends += pts.length - 2;
+trouble[e.id] = pts.length - 2;
+for (let k = 1; k < pts.length; k++) {
+const a = pts[k - 1], b = pts[k];
+const leg = { id: e.id, from: e.from, to: e.to, flat: Math.abs(a[1] - b[1]) < 1,
+x0: Math.min(a[0], b[0]), y0: Math.min(a[1], b[1]), x1: Math.max(a[0], b[0]), y1: Math.max(a[1], b[1]) };
+legs.push(leg);
+len += leg.x1 - leg.x0 + leg.y1 - leg.y0;
+for (const id in boxes) {
+const r = boxes[id];
+if (id !== e.from && id !== e.to && leg.x0 < r.x + r.w - 2 && leg.x1 > r.x + 2 && leg.y0 < r.y + r.h - 2 && leg.y1 > r.y + 2) hit++;
+}
+}
+});
+return { bends, cross: countCrossings(legs, trouble), shared: countShared(legs), hit, len, trouble };
+}
+function countCrossings(legs, trouble) {
+let cross = 0;
+for (let i = 0; i < legs.length; i++) {
+for (let j = i + 1; j < legs.length; j++) {
+const a = legs[i], b = legs[j];
+if (a.id === b.id || a.flat === b.flat) continue;
+const h = a.flat ? a : b, v = a.flat ? b : a;
+if (v.x0 > h.x0 + 2 && v.x0 < h.x1 - 2 && h.y0 > v.y0 + 2 && h.y0 < v.y1 - 2) {
+cross++; trouble[a.id]++; trouble[b.id]++;
+}
+}
+}
+return cross;
+}
+function countShared(legs) {
+let shared = 0;
+for (let i = 0; i < legs.length; i++) {
+for (let j = i + 1; j < legs.length; j++) {
+const a = legs[i], b = legs[j];
+if (a.id === b.id || a.flat !== b.flat || a.from === b.from || a.to === b.to) continue;
+const apart = a.flat ? Math.abs(a.y0 - b.y0) : Math.abs(a.x0 - b.x0);
+const run = a.flat ? Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0) : Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0);
+if (apart < 4 && run > 8) shared++;
+}
+}
+return shared;
+}
+function countClashes(ctx) {
+const near = (a, b) => a.laneId === b.laneId
+&& a.x < b.x + slotAlong(b) + 16 && b.x < a.x + slotAlong(a) + 16
+&& a.y < b.y + slotAcross(b) + 8 && b.y < a.y + slotAcross(a) + 8;
+return ctx.nodes.reduce((sum, a, i) => sum + ctx.nodes.slice(i + 1).filter(b => near(a, b)).length, 0);
+}
+function arrowRoom(ctx, e) {
+const u = ctx.byId[e.from], v = ctx.byId[e.to];
+const t = String(e.label || '').trim();
+if (!t || (ctx.tb && u.laneId !== v.laneId)) return LE.TIGHT_STEP;
+return Math.max(LE.TIGHT_STEP, LE.NODE_W + labelGapOf(t));
+}
+function tryClose(ctx, ids, shift, now) {
+const old = xsOf(ctx);
+ctx.nodes.forEach(n => { if (ids.has(n.id)) n.x -= shift; });
+const roomy = ctx.forward.every(e => ids.has(e.from) === ids.has(e.to)
+|| ctx.byId[e.to].x - ctx.byId[e.from].x >= arrowRoom(ctx, e) - 1);
+if (roomy && countClashes(ctx) <= ctx.clashLimit) {
+const m = measureArrows(ctx);
+if (m.cross <= now.cross && m.shared <= now.shared && m.hit <= now.hit && m.bends <= now.bends) return m;
+}
+setXs(ctx, old);
+return null;
+}
+function closeGaps(ctx, now) {
+const cols = [...new Set(ctx.steps.map(n => n.x))].sort((a, b) => a - b);
+for (let i = 1; i < cols.length; i++) {
+const gap = cols[i] - cols[i - 1];
+if (gap < LE.COL_WIDTH * ALIGN.WIDE_GAP) continue;
+const ids = new Set(ctx.steps.filter(n => n.x >= cols[i] - 0.5).map(n => n.id));
+Object.keys(ctx.host).forEach(c => { if (ids.has(ctx.host[c])) ids.add(c); });
+for (let want = LE.COL_WIDTH; want < gap - 20; want += ALIGN.CLOSE_STEP) {
+const m = tryClose(ctx, ids, gap - want, now);
+if (!m) continue;
+now = m;
+for (let k = i; k < cols.length; k++) cols[k] -= gap - want;
+break;
+}
+}
+return now;
+}
+function besideArrows(ctx) {
+return ctx.edges.filter(e => {
+const u = ctx.byId[e.from], v = ctx.byId[e.to];
+if (!u || !v || u.type !== 'decision' || isConnector(v) || u.laneId !== v.laneId) return false;
+if (Math.abs(u.x - v.x) > 20 || Math.abs(u.y - v.y) < 1) return false;
+const outs = ctx.edges.filter(o => o.from === v.id);
+return !outs.some(o => o.to === u.id || o.feedback || (ctx.byId[o.to] && ctx.byId[o.to].x < v.x - 20))
+&& outs.some(o => ctx.byId[o.to] && ctx.byId[o.to].laneId !== v.laneId);
+});
+}
+function moveBlock(ctx, e) {
+const u = ctx.byId[e.from], v = ctx.byId[e.to], x0 = u.x;
+const block = new Set([v.id]);
+for (const id of block) {
+ctx.forward.forEach(f => { if (f.from === id && f.to !== u.id && ctx.byId[f.to].x >= x0 - 20) block.add(f.to); });
+}
+ctx.nodes.forEach(n => { if (n.x > x0 + 20) block.add(n.id); });
+Object.keys(ctx.host).forEach(c => { if (block.has(ctx.host[c])) block.add(c); });
+const lane = ctx.nodes.filter(n => n.laneId === v.laneId);
+const firstRow = () => Math.min(...lane.filter(n => !isConnector(n)).map(n => n.y));
+const top = firstRow(), dy = u.y - v.y, step = Math.max(LE.COL_WIDTH, arrowRoom(ctx, e));
+ctx.nodes.forEach(n => { if (block.has(n.id)) n.x += step; });
+lane.forEach(n => { if (n === v || ctx.host[n.id] === v.id) n.y += dy; });
+const lift = firstRow() - top;
+lane.forEach(n => { n.y -= lift; });
+}
+function laneSize(data, lane) {
+const xById = {}; data.nodes.forEach(n => { xById[n.id] = n.x; });
+const inLane = data.nodes.filter(n => n.laneId === lane.id);
+const bottom = Math.max(0, ...inLane.filter(n => !isConnector(n)).map(n => n.y + slotAcross(n)));
+const circles = Math.max(0, ...inLane.filter(isConnector).map(n => n.y + CONN.SIZE + CONN.EDGE));
+const loopRoom = laneLoopRooms(data.nodes, data.edges || [], data.lanes, lane.id, id => xById[id] || 0).far;
+return Math.max(LE.LANE_MIN, bottom + Math.max(LE.BOTTOM_PAD, loopRoom), circles);
+}
+function moveBesideSteps(data) {
+const refused = new Set();
+for (;;) {
+const ctx = alignContext(data);
+const e = besideArrows(ctx).find(x => !refused.has(x.id));
+if (!e) return;
+const now = measureArrows(ctx);
+const nodes = ctx.nodes.map(n => ({ n, x: n.x, y: n.y }));
+const lane = ctx.lanes.find(l => l.id === ctx.byId[e.to].laneId), height = lane.height;
+moveBlock(ctx, e);
+lane.height = Math.min(height || LE.LANE_MIN, laneSize(data, lane));
+const next = alignContext(data);
+const m = measureArrows(next);
+if (m.cross <= now.cross && m.shared <= now.shared && m.hit <= now.hit && countClashes(next) <= ctx.clashLimit) continue;
+nodes.forEach(o => { o.n.x = o.x; o.n.y = o.y; });
+lane.height = height;
+refused.add(e.id);
+}
+}
+function guessBends(ctx, e) {
+const a = ctx.byId[e.from], b = ctx.byId[e.to];
+const ax = a.x + slotAlong(a) / 2, bx = b.x + slotAlong(b) / 2;
+const ay = ctx.top[a.laneId] + a.y + slotAcross(a) / 2, by = ctx.top[b.laneId] + b.y + slotAcross(b) / 2;
+const free = (x1, y1, x2, y2) => ctx.nodes.every(n => {
+if (n === a || n === b) return true;
+const y = ctx.top[n.laneId] + n.y;
+return Math.max(x1, x2) < n.x - 6 || Math.min(x1, x2) > n.x + slotAlong(n) + 6
+|| Math.max(y1, y2) < y - 6 || Math.min(y1, y2) > y + slotAcross(n) + 6;
+});
+if (Math.abs(ax - bx) < slotAlong(a) * 0.3 || Math.abs(ay - by) < 28) return free(ax, ay, bx, by) ? 0 : 3;
+return (free(ax, ay, bx, ay) && free(bx, ay, bx, by)) || (free(ax, ay, ax, by) && free(ax, by, bx, by)) ? 1 : 2;
+}
+const guessTotal = (ctx) => ctx.edges.reduce((sum, e) => sum + guessBends(ctx, e), 0);
+const keptDistance = (ctx, u, v, d) => Math.min(d,
+ctx.edges.some(e => e.from === u.id && e.to === v.id && e.label) ? LE.COL_WIDTH : LE.TIGHT_STEP);
+function pushSuccessors(ctx, old, cols, keep) {
+for (let round = 0; round <= 15; round++) {
+let again = false;
+for (const e of ctx.forward) {
+const u = ctx.byId[e.from], v = ctx.byId[e.to], d = old.get(v.id) - old.get(u.id);
+const need = keep === 'all' ? d : u.laneId === v.laneId || d < 1 ? keptDistance(ctx, u, v, d) : 0;
+if (v.x - u.x >= need - 1) continue;
+const x = keep === 'all' ? u.x + need : cols.find(c => c >= u.x + need - 1);
+if (x === undefined) return false;
+v.x = x;
+again = true;
+}
+if (!again) return true;
+}
+return false;
+}
+function pullPartners(ctx, old) {
+const tooClose = (f) => {
+const u = ctx.byId[f.from], v = ctx.byId[f.to];
+const need = u.laneId === v.laneId ? keptDistance(ctx, u, v, old.get(v.id) - old.get(u.id)) : 0;
+return v.x - u.x < need - 1;
+};
+ctx.steps.forEach(m => {
+if (m.x === old.get(m.id)) return;
+ctx.edges.forEach(e => {
+const w = ctx.byId[e.from === m.id ? e.to : e.to === m.id ? e.from : m.id];
+if (w === m || isConnector(w) || w.laneId === m.laneId || w.x !== old.get(w.id) || Math.abs(w.x - m.x) > 60) return;
+const kept = w.x;
+w.x = m.x;
+if (ctx.forward.some(f => (f.from === w.id || f.to === w.id) && tooClose(f))) w.x = kept;
+});
+});
+}
+function alignCandidates(ctx, maxX) {
+const old = new Map(ctx.nodes.map(n => [n.id, n.x]));
+const before = xsOf(ctx);
+const cols = [...new Set(ctx.steps.map(n => Math.round(n.x)))].sort((a, b) => a - b);
+if (cols[cols.length - 1] <= maxX + 1) cols.push(cols[cols.length - 1] + LE.COL_WIDTH);
+const guess = guessTotal(ctx), seen = new Set(), found = [];
+const lastX = Math.max(...ctx.steps.map(n => old.get(n.id)));
+const tryMove = (n, x, mode) => {
+n.x = x;
+const ok = pushSuccessors(ctx, old, cols, mode);
+if (ok && mode === 'partners') pullPartners(ctx, old);
+Object.keys(ctx.host).forEach(c => { ctx.byId[c].x = old.get(c) + ctx.byId[ctx.host[c]].x - old.get(ctx.host[c]); });
+const key = positionKey(ctx), far = Math.max(...ctx.steps.map(m => m.x));
+if (ok && !seen.has(key) && far <= maxX + LE.COL_WIDTH + 1 && countClashes(ctx) <= ctx.clashLimit) {
+seen.add(key);
+const grow = Math.max(0, far - lastX) / LE.COL_WIDTH;
+const score = guessTotal(ctx) - guess + grow * 2;
+if (score < 1) found.push({ score, grow, xs: xsOf(ctx) });
+}
+setXs(ctx, before);
+};
+for (const n of ctx.steps) {
+if (!ctx.forward.some(e => e.to === n.id)) continue;
+const outs = ctx.forward.filter(e => e.from === n.id)
+.map(e => keptDistance(ctx, n, ctx.byId[e.to], ctx.byId[e.to].x - n.x)).filter(d => d > 0);
+const targets = new Set([...cols, ...outs.flatMap(d => cols.map(c => c - d))]);
+for (const x of targets) {
+if (x <= n.x + 1 || x > n.x + LE.COL_WIDTH * ALIGN.REACH) continue;
+for (const mode of ['same-lane', 'all', 'partners']) tryMove(n, x, mode);
+}
+}
+return found.sort((a, b) => a.score - b.score);
+}
+function bestMove(ctx, candidates, now) {
+const before = xsOf(ctx);
+let best = null;
+const worthIt = (c) => {
+const moved = new Set(ctx.nodes.filter((n, i) => c.xs[i] !== before[i]).map(n => n.id));
+return ctx.edges.reduce((sum, e) => sum + (moved.has(e.from) || moved.has(e.to) ? now.trouble[e.id] || 0 : 0), 0) >= 2;
+};
+for (const c of candidates.filter(worthIt).slice(0, ALIGN.MAX_TRIED)) {
+setXs(ctx, c.xs);
+const m = measureArrows(ctx);
+const bends = m.bends - now.bends, cross = m.cross - now.cross;
+if (cross > 0 || m.shared > now.shared || m.hit > now.hit || bends >= 0 || -(bends + cross) < 2) continue;
+const score = c.grow * ALIGN.LONGER_COST + (bends + cross) * ALIGN.FIX_COST + (m.len - now.len) * ALIGN.LENGTH_COST;
+if (score < ALIGN.MIN_SCORE && (!best || score < best.score)) best = { score, m, xs: c.xs };
+}
+setXs(ctx, before);
+return best;
+}
+function moveLaterSteps(ctx, now) {
+const maxX = Math.max(...ctx.steps.map(n => n.x));
+for (let pass = 0; pass < ALIGN.MAX_PASSES; pass++) {
+const win = bestMove(ctx, alignCandidates(ctx, maxX), now);
+if (!win) break;
+setXs(ctx, win.xs);
+now = win.m;
+}
+return now;
+}
+function alignLateSteps(data) {
+useDirection(data);
+let ctx = alignContext(data);
+if (!ctx.steps.length || ctx.edges.length > CLOSE_MAX_EDGES) return;
+moveBesideSteps(data);
+ctx = alignContext(data);
+let now = closeGaps(ctx, measureArrows(ctx));
+if (ctx.edges.length > ALIGN_MAX_EDGES) return;
+now = moveLaterSteps(ctx, now);
+closeGaps(ctx, now);
+}
 const LE_PROFILES = {
 LR: {
-COL_WIDTH: 220, TIGHT_STEP: 164, START_X: 56, ROW_HEIGHT: 132,
-NODE_W: 164, MIN_GAP: 32, LABEL_MAX_W: 140, LABEL_STUB: 16, NODE_H: 74, DEC_H: 104, LANE_MIN: 204, TOP_PAD: 36, BOTTOM_PAD: 36, NEAR_MIN: 24, LOOP_ROOM: 72, LOOP_STEP: 16,
+COL_WIDTH: 200, TIGHT_STEP: 174, START_X: 56, ROW_HEIGHT: 166,
+NODE_W: 144, MIN_GAP: 32, LABEL_MAX_W: 140, LABEL_STUB: 16, NODE_H: 96, DEC_H: 104, LANE_MIN: 226, TOP_PAD: 36, BOTTOM_PAD: 36, NEAR_MIN: 24, LOOP_ROOM: 72, LOOP_STEP: 16,
 LABEL_ACROSS: false
 },
 TB: {
-COL_WIDTH: 148, TIGHT_STEP: 104, START_X: 56, ROW_HEIGHT: 236,
-NODE_W: 104, MIN_GAP: 32, LABEL_MAX_W: 140, LABEL_STUB: 16, NODE_H: 164, DEC_H: 164, LANE_MIN: 260, TOP_PAD: 32, BOTTOM_PAD: 32, NEAR_MIN: 24, LOOP_ROOM: 72, LOOP_STEP: 16,
+COL_WIDTH: 176, TIGHT_STEP: 144, START_X: 56, ROW_HEIGHT: 216,
+NODE_W: 104, MIN_GAP: 32, LABEL_MAX_W: 140, LABEL_STUB: 16, NODE_H: 144, DEC_H: 144, LANE_MIN: 240, TOP_PAD: 32, BOTTOM_PAD: 32, NEAR_MIN: 24, LOOP_ROOM: 72, LOOP_STEP: 16,
 LABEL_ACROSS: true
 }
 };
 const LE = Object.assign({}, LE_PROFILES.LR);
-const FONT_M = TOKENS.font.metrics;
+const FONT_M = flowLabelMetrics();
 function loopSides(nodes, edges, lanes) {
 const li = {}, laneOf = {}, far = {}, near = {};
 lanes.forEach((l, i) => { li[l.id] = i; });
@@ -11687,6 +12681,19 @@ const depth = list.reduce((d, [p0]) => Math.max(d, list.filter(([p, q]) => p <= 
 return depth ? LE.LOOP_ROOM + (depth - 1) * LE.LOOP_STEP : 0;
 };
 return { far: room(spans.far), near: room(spans.near) };
+}
+function labelWidth(t) {
+const words = labelWords(t);
+const longest = Math.max(...words.map(w => w.length));
+const singleW = t.length * FONT_M.detail + 16;
+const wrappedW = (words.length > 1 && singleW > LE.LABEL_MAX_W)
+? Math.min(singleW * 0.65, LE.LABEL_MAX_W)
+: Math.min(singleW, LE.LABEL_MAX_W);
+return Math.max(longest * FONT_M.detail + 18, wrappedW);
+}
+function labelGapOf(t) {
+const lines = Math.ceil((t.length * FONT_M.detail + 16) / LE.LABEL_MAX_W);
+return LE.LABEL_ACROSS ? 8 + 18 * Math.min(lines, 3) + 2 * LE.LABEL_STUB : labelWidth(t) + LE.LABEL_STUB + 8;
 }
 function useDirection(data) {
 Object.assign(LE, LE_PROFILES[flowDir(data) === 'TB' ? 'TB' : 'LR']);
@@ -11777,18 +12784,8 @@ const labelGap = {}, labelW = {};
 edges.forEach(e => {
 const t = String(e.label || '').trim();
 if (!t) return;
-const words = t.split(/\s+/);
-const longest = Math.max(...words.map(w => w.length));
-const singleW = t.length * FONT_M.detail + 16;
-const wrappedW = (words.length > 1 && singleW > LE.LABEL_MAX_W)
-? Math.min(singleW * 0.65, LE.LABEL_MAX_W)
-: Math.min(singleW, LE.LABEL_MAX_W);
-const w = Math.max(longest * FONT_M.detail + 18, wrappedW);
-const lines = Math.ceil(singleW / LE.LABEL_MAX_W);
-labelW[KEY(e.from, e.to)] = w;
-labelGap[KEY(e.from, e.to)] = LE.LABEL_ACROSS
-? 8 + 17 * Math.min(lines, 3) + 2 * LE.LABEL_STUB
-: w + LE.LABEL_STUB + 8;
+labelW[KEY(e.from, e.to)] = labelWidth(t);
+labelGap[KEY(e.from, e.to)] = labelGapOf(t);
 });
 const stepOf = (k, zero, tight) => {
 let step = zero.has(k) ? 0 : (tight.has(k) ? LE.TIGHT_STEP : LE.COL_WIDTH);
@@ -11867,6 +12864,7 @@ cnt += 1;
 seen.delete(id);
 return cnt ? sum / cnt : 0;
 };
+let seatApart = false;
 const placeNodes = (ranks, xs, zero, tight) => {
 const groups = new Map();
 nodes.forEach(n => {
@@ -12056,6 +13054,13 @@ break;
 col += 1;
 if (col >= cap) { col = 0; row += 1; }
 }
+});
+});
+if (seatApart) lanes.forEach(l => {
+const seated = [];
+nodes.filter(n => n.laneId === l.id).sort((a, b) => sub[a.id] - sub[b.id] || X[a.id] - X[b.id]).forEach(n => {
+while (seated.some(m => sub[m.id] === sub[n.id] && Math.abs(X[m.id] - X[n.id]) < LE.NODE_W)) sub[n.id] += 1;
+seated.push(n);
 });
 });
 const subrows = {};
@@ -12779,6 +13784,11 @@ finalXs = xPositions(best.zero, best.tight, floor);
 }
 }
 placeNodes(best.ranks, finalXs, best.zero, best.tight);
+if (nodes.some((n, i) => nodes.slice(i + 1).some(m => m.laneId === n.laneId && Math.abs(m.x - n.x) < LE.NODE_W
+&& n.y < m.y + nodeH(m) && m.y < n.y + nodeH(n)))) {
+seatApart = true;
+placeNodes(best.ranks, finalXs, best.zero, best.tight);
+}
 {
 const fwdOut = {}, fwdIn = {};
 forwardEdges.forEach(e => {
@@ -12847,7 +13857,7 @@ if (nodes.every(m => m === n || m.laneId !== n.laneId || Math.abs(newX - m.x) >=
 }
 const flowView = (data) => data.view || ((data.lanes || []).length < 2 ? 'boxes' : 'swimlanes');
 const flowDir = (data) => (data && data.direction) || (flowView(data || {}) === 'boxes' ? 'TB' : 'LR');
-function layoutDiagram(data) {
+function layoutDiagram(data, opts) {
 if (flowView(data) === 'boxes') {
 layoutBoxes(data);
 if ((data.nodes || []).every(n => Number.isFinite(n.x) && Number.isFinite(n.y))) return;
@@ -12858,7 +13868,13 @@ const lanes = data.lanes || [], nodes = data.nodes || [], edges = data.edges || 
 const c = collapseConnectors(nodes, edges);
 runLayoutEngine(lanes, c.steps, c.edges);
 centreLooseConnectors(c.inConns);
-if (!c.sats.length && !c.loose.length) return;
+if (c.sats.length || c.loose.length) settleConnectors(lanes, c);
+if (!(opts && opts.draft)) finishDiagram(data);
+}
+function finishDiagram(data) {
+if (flowView(data) !== 'boxes') alignLateSteps(data);
+}
+function settleConnectors(lanes, c) {
 const room = placeConnectors(lanes, c);
 if (room) {
 runLayoutEngine(lanes, c.steps, c.edges, room);
@@ -13000,7 +14016,7 @@ if (!t) return alongFlow ? (compact ? CONN.GAP_TIGHT : CONN.GAP) : CONN.GAP_ACRO
 const w = Math.min(Math.max(40, t.length * FONT_M.edgeWrap + 18), LE.LABEL_MAX_W);
 const lines = Math.ceil((t.length * FONT_M.edgeWrap + 18) / LE.LABEL_MAX_W);
 const vertical = alongFlow ? LE.LABEL_ACROSS : !LE.LABEL_ACROSS;
-return (vertical ? 24 + 15 * (Math.min(lines, 3) - 1) : w) + 2 * (compact ? CONN.LABEL_PAD_TIGHT : CONN.LABEL_PAD) + CONN.ARROW;
+return (vertical ? 24 + 18 * (Math.min(lines, 3) - 1) : w) + 2 * (compact ? CONN.LABEL_PAD_TIGHT : CONN.LABEL_PAD) + CONN.ARROW;
 };
 const cornerGap = (s) => {
 const t = String(s.stub.label || '').trim();
@@ -17619,6 +18635,20 @@ if (el === hoverLaneEl) return;
 if (hoverLaneEl) hoverLaneEl.classList.remove('lane-hover');
 hoverLaneEl = el;
 if (el) el.classList.add('lane-hover');
+syncLabelBackgrounds();
+}
+function syncLabelBackgrounds() {
+if (isBoxes() || !routeGeom) return;
+const lanes = lanesRoot.children, along = isTB() ? 'left' : 'top';
+edgeLabelsGroup.querySelectorAll('.edge-label.has-label').forEach(label => {
+const at = parseFloat(label.style[along]);
+const lane = lanes[routeGeom.laneDividers.filter(d => d < at).length];
+if (!lane) return;
+const name = lane.matches('.lane-hover, .lane-selected, :has(.flow-node.selected)') ? 'lane-hover-bg'
+: lane.classList.contains('lane-alt') ? 'lane-alt-bg' : 'bg-panel';
+const dropTarget = lane.querySelector('.lane-track.drag-hover-lane');
+label.style.setProperty('--label-lane-bg', dropTarget ? 'linear-gradient(var(--primary-wash), var(--primary-wash)), var(--bg-panel)' : `var(--${name})`);
+});
 }
 swimlanesContainer.addEventListener('pointermove', (e) => {
 const tb = isTB();
@@ -17969,9 +18999,11 @@ const to = insertIdx > from ? insertIdx - 1 : insertIdx;
 endLaneDrag();
 if (to !== from) moveLane(from, to - from);
 });
-const DOT_SIZE = 40;
 function isDot(n) { return (n.type === 'start' || n.type === 'end') && !(n.label || '').trim(); }
-function dotOffset(n) { return isDot(n) ? { x: (NODE_WIDTH - DOT_SIZE) / 2, y: (NODE_HEIGHT - DOT_SIZE) / 2 } : { x: 0, y: 0 }; }
+function dotOffset(n) {
+if (n.type !== 'start' && n.type !== 'end') return { x: 0, y: 0 };
+return isDot(n) ? { x: (NODE_WIDTH - DOT_SIZE) / 2, y: (NODE_HEIGHT - DOT_SIZE) / 2 } : { x: 0, y: (NODE_HEIGHT - TERMINAL_HEIGHT) / 2 };
+}
 const DIAMOND_ROUND = 10;
 function diamondPath(w, h) {
 const a = w / 2 - 1, b = h / 2 - 1, L = Math.hypot(a, b), cx = w / 2, cy = h / 2;
@@ -17980,16 +19012,16 @@ return `M${f(cx - kx)},${f(1 + ky)}Q${cx},1 ${f(cx + kx)},${f(1 + ky)}L${f(w - 1
 + `L${f(cx + kx)},${f(h - 1 - ky)}Q${cx},${h - 1} ${f(cx - kx)},${f(h - 1 - ky)}L${f(1 + kx)},${f(cy + ky)}Q1,${cy} ${f(1 + kx)},${f(cy - ky)}Z`;
 }
 const SHAPE_OUTLINES = {
-decision:   { h: DECISION_HEIGHT, svg: `<path class="shape-path diamond-poly" d="${diamondPath(144, DECISION_HEIGHT)}"/>` },
-subprocess: { h: 64, svg: '<rect class="shape-path" x="1" y="1" width="142" height="62" rx="8"/><rect class="shape-line sub-mark" x="7" y="7" width="12" height="12" rx="4"/><path class="shape-line sub-mark" d="M13 10V16M10 13H16"/>' },
-document:   { h: 64, svg: '<path class="shape-path" d="M1 1H143V57C119 49 96 49 72 57C48 65 25 65 1 57Z"/>' },
-io:         { h: 64, svg: '<polygon class="shape-path" points="13,1 143,1 131,63 1,63"/>' },
-database:   { h: 64, svg: '<path class="shape-path" d="M1 9A71 8 0 0 1 143 9V55A71 8 0 0 1 1 55Z"/><path class="shape-line" d="M1 9A71 8 0 0 0 143 9"/>' },
-delay:      { h: 64, svg: '<path class="shape-path" d="M1 1H111A32 31 0 0 1 111 63H1Z"/>' },
+decision:   { h: DECISION_HEIGHT, svg: `<path class="shape-path diamond-poly" d="${diamondPath(NODE_WIDTH, DECISION_HEIGHT)}"/>` },
+subprocess: { h: NODE_HEIGHT, svg: '<rect class="shape-path" x="1" y="1" width="142" height="94" rx="8"/><rect class="shape-line sub-mark" x="7" y="7" width="12" height="12" rx="4"/><path class="shape-line sub-mark" d="M13 10V16M10 13H16"/>' },
+document:   { h: NODE_HEIGHT, svg: '<path class="shape-path" d="M1 1H143V89C119 81 96 81 72 89C48 97 25 97 1 89Z"/>' },
+io:         { h: NODE_HEIGHT, svg: '<polygon class="shape-path" points="13,1 143,1 131,95 1,95"/>' },
+database:   { h: NODE_HEIGHT, svg: '<path class="shape-path" d="M1 9A71 8 0 0 1 143 9V87A71 8 0 0 1 1 87Z"/><path class="shape-line" d="M1 9A71 8 0 0 0 143 9"/>' },
+delay:      { h: NODE_HEIGHT, svg: '<path class="shape-path" d="M1 1H111A32 47 0 0 1 111 95H1Z"/>' },
 };
 function shapeOutlineSvg(type) {
 const s = SHAPE_OUTLINES[type];
-return s ? `<svg class="shape-outline${type === 'decision' ? ' decision-diamond-svg' : ''}" viewBox="0 0 144 ${s.h}" preserveAspectRatio="none" aria-hidden="true">${s.svg}</svg>` : '';
+return s ? `<svg class="shape-outline${type === 'decision' ? ' decision-diamond-svg' : ''}" viewBox="0 0 ${NODE_WIDTH} ${s.h}" preserveAspectRatio="none" aria-hidden="true">${s.svg}</svg>` : '';
 }
 function outlineInset(type, r, side, along) {
 if (type === 'connector') {
@@ -18001,8 +19033,8 @@ const s = SHAPE_OUTLINES[type];
 if (!s) return 0;
 const horiz = side === 'top' || side === 'bottom';
 const c = Math.max(0, Math.min(1, horiz ? (along - r.x) / r.w : (along - r.y) / r.h));
-const sx = r.w / 144, sy = r.h / s.h;
-const vx = c * 144;
+const sx = r.w / NODE_WIDTH, sy = r.h / s.h;
+const vx = c * NODE_WIDTH;
 const arc = (t) => 1 - Math.sqrt(Math.max(0, 1 - t * t));
 switch (type) {
 case 'decision': {
@@ -18016,13 +19048,13 @@ case 'database':
 return horiz ? 8 * sy * arc(2 * c - 1) : 0;
 case 'delay':
 if (side === 'right') return 32 * sx * arc(2 * c - 1);
-if (horiz && vx > 111) return 31 * sy * arc((vx - 111) / 32);
+if (horiz && vx > 111) return 47 * sy * arc((vx - 111) / 32);
 return 0;
 case 'document': {
 if (side !== 'bottom') return 0;
 const right = vx > 72, t = right ? (143 - vx) / 71 : (72 - vx) / 71;
-const y = 57 + (right ? -1 : 1) * 24 * t * (1 - t);
-return Math.max(0, 63 - y) * sy;
+const y = 89 + (right ? -1 : 1) * 24 * t * (1 - t);
+return Math.max(0, 95 - y) * sy;
 }
 default: return 0;
 }
@@ -18578,6 +19610,7 @@ tb: isTB(), boxes: geom.boxes, laneDividers: geom.laneDividers,
 loopSide: loopSides(chartData.nodes, chartData.edges, chartData.lanes),
 outlineInset: (node, r, side, along) => (SHAPE_OUTLINES[node.type] || isConnector(node) ? outlineInset(node.type, r, side, along) : 0),
 labelMaxW: LE.LABEL_MAX_W,
+hasBadge: nodeHasSpec,
 });
 }
 let measureLabelCtx = null;
@@ -18593,7 +19626,7 @@ if (edge.label && edge.label.trim()) {
 if (!labelFont) { const cs = getComputedStyle(labelText); labelFont = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`; }
 const ctx = (measureLabelCtx = measureLabelCtx || document.createElement('canvas').getContext('2d'));
 ctx.font = labelFont;
-const words = String(edge.label).trim().split(/\s+/);
+const words = labelWords(edge.label);
 const wordW = Math.max(...words.map(w => ctx.measureText(w).width));
 maxLabelW = Math.max(maxLabelW, Math.ceil(wordW + 16 + 3 + 4));
 }
@@ -18724,6 +19757,7 @@ motion.showBar(bar);
 });
 if (!draggingNode) lastEdgeBarId = selectedEdgeId;
 applyNodeHover();
+syncLabelBackgrounds();
 }
 let dragBoxes = null;
 function rerouteDragFrame() {
@@ -18761,6 +19795,7 @@ els.label.style.top = `${r.midY}px`;
 setLabelMaxW(els.label, els.text, edge, r);
 }
 });
+syncLabelBackgrounds();
 }
 function dragAffectedEdges(ids, oldBoxes, newBoxes) {
 const moved = new Set(ids), ends = new Set(), pick = new Set();
@@ -19094,6 +20129,7 @@ setInsertTarget(null);
 document.querySelectorAll('.lane-track').forEach(t => {
 t.classList.toggle('drag-hover-lane', !target && t.dataset.laneId === targetLane.id);
 });
+syncLabelBackgrounds();
 if (dragCanInsert || e.altKey) return;
 if (!dragEdgeFrame) {
 dragEdgeFrame = requestAnimationFrame(() => { dragEdgeFrame = 0; rerouteDragFrame(); });
@@ -19176,6 +20212,7 @@ if (dragEdgeFrame) { cancelAnimationFrame(dragEdgeFrame); dragEdgeFrame = 0; }
 dragBoxes = null;
 hideSnapGuides();
 document.querySelectorAll('.lane-track').forEach(t => t.classList.remove('drag-hover-lane'));
+syncLabelBackgrounds();
 const target = insertTarget;
 setInsertTarget(null);
 if (draggingNode) {
@@ -19416,6 +20453,7 @@ window.removeEventListener('pointerup', onConnectingPointerUp);
 }
 function markSelectedLane() {
 lanesRoot.querySelectorAll('.swimlane').forEach(l => l.classList.toggle('lane-selected', l.dataset.laneId === selectedLaneId));
+syncLabelBackgrounds();
 }
 function selectLane(laneId) {
 const hadEdge = selectedEdgeId;
@@ -19469,6 +20507,7 @@ let boxBase = [];
 function markSelectedNodes() {
 const many = selectedNodeIds.size > 1;
 document.querySelectorAll('.flow-node[data-node-id]').forEach(el => el.classList.toggle('selected', isNodeSelected(el.dataset.nodeId)));
+syncLabelBackgrounds();
 swimlanesContainer.classList.toggle('multi-select', many);
 swimlanesContainer.classList.toggle('is-multi', many);
 updateSubButtons();
@@ -19913,9 +20952,11 @@ gy = e.clientY + 14;
 }
 pd.placement = p;
 document.querySelectorAll('.lane-track').forEach(t => t.classList.toggle('drag-hover-lane', !target && t.dataset.laneId === p.laneId));
+syncLabelBackgrounds();
 } else {
 hideSnapGuides();
 document.querySelectorAll('.lane-track').forEach(t => t.classList.remove('drag-hover-lane'));
+syncLabelBackgrounds();
 }
 setInsertTarget(target);
 pd.ghost.classList.toggle('inserting', !!target);
@@ -19953,6 +20994,7 @@ document.body.classList.remove('palette-dragging');
 hideSnapGuides();
 setInsertTarget(null);
 document.querySelectorAll('.lane-track').forEach(t => t.classList.remove('drag-hover-lane'));
+syncLabelBackgrounds();
 window.removeEventListener('pointermove', onPaletteMove);
 window.removeEventListener('pointerup', onPaletteUp);
 window.removeEventListener('pointercancel', cancelPaletteDrag);
@@ -20185,21 +21227,12 @@ const c = swimlanesContainer.getBoundingClientRect(), r = el.getBoundingClientRe
 return { x: (r.left - c.left) / scale, y: (r.top - c.top) / scale, w: r.width / scale, h: r.height / scale };
 }
 const specsMap = () => (chartData.specs && typeof chartData.specs === 'object' && !Array.isArray(chartData.specs) ? chartData.specs : null);
-const specBodyOf = (entry) => (typeof entry === 'string' ? entry : (entry && typeof entry === 'object' && !Array.isArray(entry) ? String(entry.body || '') : ''));
-const specNodesOf = (key, entry) => {
-if (key === '_overview') return [];
-if (typeof entry === 'string') return nodeById(key) ? [key] : [];
-if (entry && typeof entry === 'object' && !Array.isArray(entry) && Array.isArray(entry.nodes)) {
-return [...new Set(entry.nodes.filter(id => id && nodeById(id)).map(String))];
-}
-return [];
-};
 const specRawOf = (key) => { const m = specsMap(); return m && key in m ? specBodyOf(m[key]) : ''; };
 const specTextOf = (key) => specRawOf(key).trim();
 const specEntriesForNode = (nodeId) => {
 const m = specsMap();
 if (!m || !nodeId) return [];
-return Object.keys(m).filter(k => k !== '_overview' && specBodyOf(m[k]).trim() && specNodesOf(k, m[k]).includes(nodeId));
+return Object.keys(m).filter(k => k !== '_overview' && specBodyOf(m[k]).trim() && specNodesOf(k, m[k], id => !!nodeById(id)).includes(nodeId));
 };
 const nodeHasSpec = (nodeId) => specEntriesForNode(nodeId).length > 0;
 const allocSpecKey = () => {
@@ -20296,7 +21329,7 @@ if (next) el.appendChild(next);
 }
 function syncSpecBadgesForKey(key, extraNodes = []) {
 const m = specsMap();
-const linked = m && key in m ? specNodesOf(key, m[key]) : [];
+const linked = m && key in m ? specNodesOf(key, m[key], id => !!nodeById(id)) : [];
 const all = new Set([...linked, ...extraNodes]);
 if (key !== '_overview' && nodeById(key)) all.add(key);
 all.forEach(syncNodeSpecBadge);
@@ -20304,7 +21337,7 @@ all.forEach(syncNodeSpecBadge);
 function setSpecDraft(key, md) {
 const text = String(md || '');
 const m = specsMap();
-const prevNodes = m && key in m ? specNodesOf(key, m[key]) : [];
+const prevNodes = m && key in m ? specNodesOf(key, m[key], id => !!nodeById(id)) : [];
 if (text.trim()) {
 if (!chartData.specs || typeof chartData.specs !== 'object' || Array.isArray(chartData.specs)) chartData.specs = {};
 const cur = chartData.specs[key];
@@ -20328,7 +21361,7 @@ specDirtyTimer = 0;
 if (specDirtyKey) {
 const m = specsMap();
 const cur = m ? m[specDirtyKey] : null;
-const prevNodes = cur != null ? specNodesOf(specDirtyKey, cur) : [];
+const prevNodes = cur != null ? specNodesOf(specDirtyKey, cur, id => !!nodeById(id)) : [];
 const trimmed = specRawOf(specDirtyKey).trim();
 if (trimmed) {
 if (!chartData.specs) chartData.specs = {};
@@ -20366,7 +21399,7 @@ const m = specsMap();
 if (!m || !(key in m)) return key;
 const body = specBodyOf(m[key]).trim();
 if (!body) return key;
-const prevNodes = specNodesOf(key, m[key]);
+const prevNodes = specNodesOf(key, m[key], id => !!nodeById(id));
 const cleanNodes = [...new Set((nextNodeIds || []).filter(id => id && nodeById(id)).map(String))];
 let nextKey = key;
 if (cleanNodes.length === 1) {
@@ -20398,7 +21431,7 @@ flushSpecDirty();
 closeSpecLinkPop();
 const m = specsMap();
 if (!m || !(key in m)) return;
-const prevNodes = specNodesOf(key, m[key]);
+const prevNodes = specNodesOf(key, m[key], id => !!nodeById(id));
 delete m[key];
 if (!Object.keys(m).length) delete chartData.specs;
 syncSpecBadgesForKey(key, prevNodes);
@@ -20431,7 +21464,7 @@ list.className = 'spec-link-pop-list';
 const steps = orderedFlowNodes();
 const laneNames = new Map((chartData.lanes || []).map(l => [l.id, l.name || '']));
 const showLaneHint = chartData.swimlanes !== false && (chartData.lanes || []).length >= 2;
-const linkedSet = new Set(specNodesOf(curKey, m[curKey]));
+const linkedSet = new Set(specNodesOf(curKey, m[curKey], id => !!nodeById(id)));
 const fold = (v) => String(v || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 const rows = steps.map(n => {
 const row = document.createElement('label');
@@ -20739,7 +21772,7 @@ const entries = [];
 Object.keys(m).forEach(k => {
 if (k === '_overview') return;
 if (!specBodyOf(m[k]).trim()) return;
-const linked = specNodesOf(k, m[k]).sort((a, b) => (flowIndex.get(a) ?? 9999) - (flowIndex.get(b) ?? 9999));
+const linked = specNodesOf(k, m[k], id => !!nodeById(id)).sort((a, b) => (flowIndex.get(a) ?? 9999) - (flowIndex.get(b) ?? 9999));
 entries.push({ key: k, linked, hasText: true });
 });
 entries.sort((a, b) => {
@@ -21449,13 +22482,14 @@ delete d.layout;
 slotColors(d, 'lanes');
 const lanes = d.lanes || [], nodes = d.nodes || [], kids = d.children || {};
 if (d.view === flowView({ lanes })) delete d.view;
+const cameIn = [d, ...Object.values(kids)].map(c => [[...(c.nodes || [])], NODE_LAYOUT]);
 flowSort(nodes, lanes.map(l => l.id));
 Object.values(kids).forEach(c => flowSort(c.nodes || [], c.laneOrder || []));
 renameGeneratedIds(d);
 migrateFlowchartSpecs(d, true);
 Object.values(d.children || {}).forEach(c => { if (c && typeof c === 'object') migrateFlowchartSpecs(c, true); });
 const layout = {};
-[[lanes, LANE_LAYOUT], [nodes, NODE_LAYOUT], ...Object.values(d.children || {}).map(c => [c.nodes || [], NODE_LAYOUT])].forEach(([items, keys]) => items.forEach(o => {
+[[lanes, LANE_LAYOUT], ...cameIn].forEach(([items, keys]) => items.forEach(o => {
 const pos = {};
 keys.forEach(k => { if (k in o) { pos[k] = o[k]; delete o[k]; } });
 if (Object.keys(pos).length) layout[o.id] = pos;
@@ -21478,6 +22512,8 @@ if (!d.view) d.view = flowView(d);
 const layout = d.layout || {};
 delete d.layout;
 [...(d.lanes || []), ...(d.nodes || []), ...Object.values(d.children || {}).flatMap(c => c.nodes || [])].forEach(o => Object.assign(o, layout[o.id] || {}));
+const rank = new Map(Object.keys(layout).map((id, i) => [id, i]));
+[d, ...Object.values(d.children || {})].forEach(c => (c.nodes || []).sort((a, b) => (rank.get(a.id) ?? rank.size) - (rank.get(b.id) ?? rank.size)));
 slotColors(d, 'lanes');
 migrateFlowchartSpecs(d, false);
 Object.values(d.children || {}).forEach(c => { if (c && typeof c === 'object') migrateFlowchartSpecs(c, false); });
