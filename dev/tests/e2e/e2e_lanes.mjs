@@ -1,12 +1,13 @@
 // Flowchart lane action bar: the colour row, rename, delete and the colour row over a selected lane's pill (the manual-parity
 // plan, part A: everything the AI can set in a lane's `color` a person can set in the editor; the icon stays AI-only).
-//   node dev/e2e_lanes.mjs --browser <chrome> --page <default.html> [--tb <default-tb.html>]
+//   node dev/e2e_lanes.mjs --browser <chrome> --page <default.html> [--tb <default-tb.html>] [--tall <tall.html>]
 // --page: assets/types/flowchart/default.json (two lanes) laid out with `layout_engine.py --layout`.
 // --tb (optional): the same with "direction": "TB", lanes as columns.
+// --tall (optional): a chart that does not fit a laptop screen even at the smallest zoom.
 // Driven with real mouse and keyboard input (see cdp.mjs). Exit codes: 0 all passed, 1 setup error, 2 a check failed.
 import { argOf, launch, sleep } from './cdp.mjs';
 
-const browser = argOf('browser'), page = argOf('page'), tb = argOf('tb');
+const browser = argOf('browser'), page = argOf('page'), tb = argOf('tb'), tall = argOf('tall');
 if (!browser || !page) { console.error('usage: --browser <chrome> --page <html> [--tb <html>]'); process.exit(1); }
 const t = await launch(browser).catch((e) => { console.error('[ERROR]', e.message); process.exit(1); });
 let code = 0;
@@ -141,6 +142,24 @@ try {
   await tap(bar(' .swatch-btn[data-value="5"]'));
   t.check('touch: tapping the pill shows the bar and tapping a swatch colours the lane', (await sw(1)) === '5' && before !== '5', `${before} -> ${await sw(1)}`);
   await t.send('Emulation.setDeviceMetricsOverride', { width: 0, height: 0, deviceScaleFactor: 0, mobile: false });
+
+  // A chart too tall to fit opens, and Fit puts it back, below the title bar
+  if (tall) {
+    const place = () => t.ev(`(() => { const r = (s) => document.querySelector(s).getBoundingClientRect(), s = r('.flow-node.type-start, .flow-node[data-type="start"]'), l = r('.lane-title'), h = r('header .toolbar-left');
+      return { start: s.top, lane: l.top, bar: h.bottom, zoom: new DOMMatrix(getComputedStyle(document.getElementById('stage')).transform).a }; })()`);
+    const clear = (p) => p.start >= p.bar && p.lane >= p.bar;
+    for (const [width, height] of [[1280, 800], [390, 844]]) {
+      await t.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
+      await t.open(tall);
+      const opened = await place();
+      t.check(`tall chart, ${width} px: at the smallest zoom the title bar covers neither the first step nor the lane name`, opened.zoom === 0.25 && clear(opened), J(opened));
+      await t.ev(`document.getElementById('btn-zoom-reset').click()`);
+      await sleep(500);
+      const fit = await place();
+      t.check(`tall chart, ${width} px: Fit keeps that place`, Math.abs(fit.start - opened.start) < 1, J(fit));
+    }
+    await t.send('Emulation.setDeviceMetricsOverride', { width: 0, height: 0, deviceScaleFactor: 0, mobile: false });
+  }
 
   t.check('no page errors', t.errors.length === 0, t.errors.join(' | '));
   code = t.finish();

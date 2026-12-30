@@ -721,6 +721,7 @@ try {
   await t.clickOn('.frame-summary');
   t.check('clicking the summary row expands the frame again', (await count('.seq-msg-label')) === 42 && (await count('.frame-summary')) === 0);
   // Focus
+  await t.press('Escape');   // the expanded frame is selected: its bar sits above it, over the participants
   await t.clickOn('.seq-participant[data-node-id="spm"]');
   const dim = await count('.seq-msg-label.is-dim');
   await t.clickOn('.seq-msg-label[data-edge-id="m6"]');
