@@ -187,7 +187,7 @@
     .edge-label-text {
       outline: none;
       min-width: 14px;
-      font-size: var(--t-detail-size);
+      font-size: var(--text-md);   /* 13px: width estimates use flowLabelMetrics (ortho-router.js) */
       display: -webkit-box;
       -webkit-box-orient: vertical;
       -webkit-line-clamp: 2;
@@ -240,7 +240,7 @@
       align-items: center;
       justify-content: center;
       text-align: center;
-      font-size: var(--text-lg-plus);
+      font-size: var(--text-xl);
       font-weight: var(--weight-medium);
       line-height: var(--t-title-leading);
       user-select: none;
@@ -279,6 +279,7 @@
       height: 56px;
       margin: 20px 0; /* tokens-ok: centers the 56px pill in the 96px slot */
       padding-inline: var(--space-16);
+      font-size: var(--text-lg-plus);   /* one size below a step: a slim pill holds two lines */
     }
     /* Unlabelled start/end: a plain circle, centred in the usual 144x96 slot (margins = (slot - size) / 2) */
     .flow-node.terminal-dot {
@@ -371,7 +372,7 @@
       font-weight: var(--weight-medium);
       max-width: 116px;
       -webkit-line-clamp: 3;   /* a diamond is taller than a step: room for a third line */
-      font-size: var(--text-lg);
+      font-size: var(--text-lg-plus);
       line-height: var(--leading-tight);
     }
 
@@ -916,6 +917,8 @@
       padding: 0 var(--space-12);
       line-height: 20px; /* tokens-ok: must equal engine BX.LINE_H so boxes size to their text */
     }
+    .boxes-view .flow-node.type-box { font-size: var(--text-lg-plus); }   /* boxes are sized to 15px text (engine.js boxSize) */
+    .boxes-view .flow-node.type-decision .node-label { font-size: var(--text-lg); }
     .boxes-view .flow-node.type-box .node-label {
       display: block;
       -webkit-line-clamp: unset;

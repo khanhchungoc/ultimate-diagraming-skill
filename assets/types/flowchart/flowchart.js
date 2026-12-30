@@ -1600,7 +1600,7 @@
           if (!labelFont) { const cs = getComputedStyle(labelText); labelFont = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`; }
           const ctx = (measureLabelCtx = measureLabelCtx || document.createElement('canvas').getContext('2d'));
           ctx.font = labelFont;
-          const words = String(edge.label).trim().split(/\s+/);
+          const words = labelWords(edge.label);
           const wordW = Math.max(...words.map(w => ctx.measureText(w).width));
           maxLabelW = Math.max(maxLabelW, Math.ceil(wordW + 16 + 3 + 4));   // padding + border + slack
         }

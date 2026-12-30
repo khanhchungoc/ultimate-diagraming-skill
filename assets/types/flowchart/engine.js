@@ -19,7 +19,7 @@
         }
       };
       const LE = Object.assign({}, LE_PROFILES.LR);
-      const FONT_M = TOKENS.font.metrics;   // average character widths (TOKENS is defined by the page or by scripts/run_engine.mjs)
+      const FONT_M = flowLabelMetrics();   // average character widths (TOKENS is defined by the page or by scripts/run_engine.mjs)
 
       // Which side of its lane a same-lane loop-back runs on (a loop-back: an arrow between two nodes of one lane
       // that runs back against the flow). Normally the far side: below the nodes, right of them top-to-bottom.
@@ -165,10 +165,10 @@
         edges.forEach(e => {
           const t = String(e.label || '').trim();
           if (!t) return;
-          const words = t.split(/\s+/);
+          const words = labelWords(t);
           const longest = Math.max(...words.map(w => w.length));
           const singleW = t.length * FONT_M.detail + 16;
-          // Edge labels render at 12px (detail size) and wrap at LABEL_MAX_W; multi-word labels wrap onto 2 lines
+          // Edge labels render at 13px and wrap at LABEL_MAX_W; multi-word labels wrap onto 2 lines
           // narrower than the full cap when they just cross LABEL_MAX_W, while single long words cannot wrap.
           const wrappedW = (words.length > 1 && singleW > LE.LABEL_MAX_W)
             ? Math.min(singleW * 0.65, LE.LABEL_MAX_W)

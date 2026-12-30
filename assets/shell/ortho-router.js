@@ -17,9 +17,16 @@
       // Top-to-bottom diagrams are routed in flow terms too: node boxes are transposed (x <-> y) before the route
       // search, so every rule written for a left-to-right flow applies unchanged, and the finished polylines are
       // transposed back before hops and labels are placed on screen (step 6).
+      // Text widths for the flowchart's arrow labels: the shared averages are for 12px labels, the flowchart's are 13px
+      const flowLabelMetrics = () => {
+        const m = TOKENS.font.metrics, k = 13 / 12;
+        return { ...m, detail: m.detail * k, edgeLabel: m.edgeLabel * k, edgeWrap: m.edgeWrap * k };
+      };
+      // The parts a label may wrap between: words, and the two ends of a range ("$10,000–$250,000" may break after its dash)
+      const labelWords = (text) => String(text || '').trim().split(/\s+|(?<=[–—])(?=\S)/);
       function routeEdgesOrthogonal(model) {
         const { chartData, tb, boxes, laneDividers, loopSide, outlineInset, labelMaxW } = model;
-        const FONT_M = TOKENS.font.metrics;
+        const FONT_M = flowLabelMetrics();
         const rects = {};
         const nodeMap = {};
 
@@ -1683,8 +1690,14 @@
           const r = relate(pts, edgePolylines[o.id].slice(), o.from === e.from, o.to === e.to, false);
           return sum + (r.overlap > 0 ? 10 : 0) + r.near + r.cross;
         }, 0);
-        lengthenLastLegs(validEdges, edgePolylines, (e, pts, group) => polyClear(pts, [e.from, e.to]) && ownBodyClear(pts, e)
-          && clash(pts, e, group) <= clash(edgePolylines[e.id], e, group));
+        const fits = (e, pts, group) => polyClear(pts, [e.from, e.to]) && ownBodyClear(pts, e)
+          && clash(pts, e, group) <= clash(edgePolylines[e.id], e, group);
+        // A free vertex is always taken first (COST.sharedBranch); this parts the branches that still share one
+        const decisions = chartData.nodes.filter(n => n.type === 'decision').map(n => n.id);
+        fanDecisionBranches(decisions, outEdges, rects, edgePolylines, (e, pts) => fits(e, pts, outEdges[e.from]));
+        partParallelBranches(decisions, outEdges, edgePolylines,
+          (e, pts) => (polyClear(pts, [e.from, e.to]) && ownBodyClear(pts, e) ? clash(pts, e, []) : Infinity));
+        lengthenLastLegs(validEdges, edgePolylines, fits);
 
         // 5e. Top-to-bottom: back to screen coordinates (flow x -> screen y). A port named in flow terms maps to the
         // screen side it faces: along the flow ('right') is down, against it ('left') up, across the lanes sideways.
@@ -1820,6 +1833,21 @@
             && outEdges[e.from].some(o => o !== e && (o.label || '').trim() && edgePorts[o.id] && edgePorts[o.id].fromPort === p.fromPort)
           );
           const labelPos = pickClearLabelPosition(points, p.fromPort, e.label, nodesNear, placedLabels, otherSegsNear, labelMaxW, isSharedDecisionFan);
+          if (e.label && e.label.trim() && nodeMap[e.from].type === 'decision') {
+            // A label on a vertical leg may cover a neighbouring vertical line: slide it sideways just enough to show that
+            // line again, while its own line still runs through the label
+            const half = (labelPos.wrapped ? labelPos.w : e.label.trim().length * FONT_M.edgeWrap / 1.09 + 8) / 2, room = half - 8;
+            const own = points.some((q, j) => j && Math.abs(q[0] - points[j - 1][0]) < 1 && Math.abs(q[0] - labelPos.x) < 1
+              && (q[1] - labelPos.y) * (points[j - 1][1] - labelPos.y) < 0);
+            if (own) {
+              const covered = otherSegsNear(labelPos.x - half - 4, labelPos.y - 10, labelPos.x + half + 4, labelPos.y + 10)
+                .filter(([, a, b]) => Math.abs(a[0] - b[0]) < 1 && Math.abs(a[0] - labelPos.x) < half + 4 && Math.abs(a[0] - labelPos.x) > 6
+                  && Math.max(a[1], b[1]) > labelPos.y - 10 && Math.min(a[1], b[1]) < labelPos.y + 10).map(([, a]) => a[0] - labelPos.x);
+              const right = covered.filter(d => d > 0), left = covered.filter(d => d < 0);
+              if (right.length && !left.length) labelPos.x -= Math.min(room, half + 4 - Math.min(...right));
+              else if (left.length && !right.length) labelPos.x += Math.min(room, half + 4 + Math.max(...left));
+            }
+          }
           if (e.label && e.label.trim()) {
             // Reserve the box the label is drawn in: one line is estimated generously; a wrapped label is as wide
             // as its wrap width and as tall as its lines (a 28px box let the next label sit on its second line)
@@ -1847,7 +1875,7 @@
       // otherSegsNear(x1, y1, x2, y2): other arrows' segments [_, start, end] that may touch it, in arrow then segment order.
       // Both may return extra items (every test below is exact); they keep the search off a scan of the whole diagram.
       function pickClearLabelPosition(points, fromPort, labelText, nodesNear, placedLabels, otherSegsNear, labelMaxW, isSharedDecisionFan = false) {
-        const FONT_M = TOKENS.font.metrics;
+        const FONT_M = flowLabelMetrics();
         const textLen = labelText ? labelText.trim().length : 0;
         const singleLineWidth = Math.max(40, textLen * FONT_M.edgeWrap + 18);
         let lw = singleLineWidth;
@@ -1868,7 +1896,7 @@
         const wrapAt = Math.min(horizClearance || Infinity, labelMaxW);
         if (singleLineWidth > wrapAt) {
           // Never narrower than the longest word, so words are not split mid-word
-          const longestWord = Math.max(0, ...String(labelText || '').trim().split(/\s+/).map(w => w.length));
+          const longestWord = Math.max(0, ...labelWords(labelText).map(w => w.length));
           const minWordW = Math.max(40, longestWord * FONT_M.label + 20);
           lw = Math.max(minWordW, Math.min(singleLineWidth, wrapAt));
           const lines = Math.ceil(singleLineWidth / lw);
@@ -2067,6 +2095,9 @@
             arrowBox = { x: Math.min(tip[0], ex), y: Math.min(tip[1], ey), w: Math.abs(tip[0] - ex), h: Math.abs(tip[1] - ey) };
           }
         }
+
+        // No room anywhere on a short straight arrow: its middle, so the label covers neither step nor the arrowhead
+        if (points.length === 2 && Math.abs(points[0][1] - points[1][1]) < 1 && Math.abs(points[1][0] - points[0][0]) < lw) candidates.length = 1;
 
         // The first spot that touches nothing wins. When every spot touches something, take the least bad one
         // (a node or another label is far worse than sitting on another arrow) instead of the first.
