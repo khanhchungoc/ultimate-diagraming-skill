@@ -5275,7 +5275,9 @@ return;
 }
 const nextScale = Math.min(Math.max(Math.min(scaleX, scaleY), 0.25), 1.0);
 const nextPanX = Math.max(minPan, (vpRect.width - frame.w * nextScale) / 2) - frame.x * nextScale;
-const nextPanY = topBand + Math.max(minPan, (vpRect.height - dockBand - topBand - frame.h * nextScale) / 2) - frame.y * nextScale;
+const title = document.querySelector('header .toolbar-left').getBoundingClientRect();
+const top = nextScale > scaleY && title.height ? Math.max(topBand, title.bottom - vpRect.top) : topBand;
+const nextPanY = top + Math.max(minPan, (vpRect.height - dockBand - top - frame.h * nextScale) / 2) - frame.y * nextScale;
 if (animate && motion.enabled()) {
 animateViewport(nextPanX, nextPanY, nextScale, { duration: motion.dur('dur-camera', 240), easing: 'curve-out' });
 } else {
