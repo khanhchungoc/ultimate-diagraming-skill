@@ -114,4 +114,4 @@ Moved from the agent-facing visual checklist: the engine guarantees these, so a 
 
 ## One Engine
 
-The phases above are implemented once, in `assets/types/flowchart/engine.js`. The page runs it for the Auto-Tidy button and `scripts/layout_engine.py --layout` runs the same file through Node.js (headless Chrome as a fallback, see `scripts/engine_runner.py`). Regression tests: `python dev/check_golden.py` (see [architecture.md](architecture.md)). The Python side only audits (`--verify`).
+The phases above are implemented once, in `assets/shell/lane-layout.js` (the flowchart's `engine.js` runs it, and so does the bpmn one). The page runs it for the Auto-Tidy button and `scripts/layout_engine.py --layout` runs the same file through Node.js (headless Chrome as a fallback, see `scripts/engine_runner.py`). Regression tests: `python dev/check_golden.py` (see [architecture.md](architecture.md)). The Python side only audits (`--verify`).

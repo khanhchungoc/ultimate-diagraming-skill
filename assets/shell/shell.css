@@ -399,6 +399,11 @@
     .uc-help-line svg .h { fill: var(--bg-panel); stroke: var(--text-soft); stroke-width: var(--ring-md); }
 
 
+    /* A read-only type (plugin.readOnly): no edit controls, and no help rows for them (data-edit) */
+    body.read-only :is(#btn-save, #btn-undo, #btn-redo, #btn-auto-tidy, #btn-delete-selection, .dock-sep, [data-edit]) { display: none !important; }
+    body.read-only h1#chart-title { cursor: default; }
+    body.read-only h1#chart-title:hover { border-color: transparent; background: none; }
+
     /* Presentation mode (?present): read-only, no editing chrome. Display options stay visible in .toolbar-center. */
     body.presentation .toolbar-left,
     body.presentation .menu-wrap,

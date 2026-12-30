@@ -1,0 +1,225 @@
+// Unit cases for the BPMN reader (assets/types/bpmn/io.js via scripts/bpmn_io.mjs) and audit (scripts/audit_bpmn.py).
+// Usage: node dev/tests/unit/test_bpmn_io.mjs [-v|--verbose]
+// Exit codes: 0 all passed, 2 a case failed.
+import { execFileSync, spawnSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { BPMN_MAX_BYTES, BPMN_MODEL_NS, BpmnError, readBpmn } from '../../../scripts/bpmn_io.mjs';
+
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
+const FIXTURES = join(ROOT, 'dev', 'fixtures', 'bpmn');
+const PYTHON = process.platform === 'win32' ? 'python' : 'python3';
+const VERBOSE = process.argv.includes('-v') || process.argv.includes('--verbose');
+
+const utf16leBom = (str) => Buffer.concat([Buffer.from([0xFF, 0xFE]), Buffer.from(str, 'utf16le')]);
+const utf16beBom = (str) => Buffer.from('\ufeff' + str, 'utf16le').swap16();
+
+const OK = '<startEvent id="s"/><task id="t" name="Do"/><endEvent id="e"/>'
+  + '<sequenceFlow id="f1" sourceRef="s" targetRef="t"/><sequenceFlow id="f2" sourceRef="t" targetRef="e"/>';
+const doc = (process = OK, extra = '') => `<definitions xmlns="${BPMN_MODEL_NS}"><process id="p">${process}</process>${extra}</definitions>`;
+const pooled = (messages) => doc(OK, `<collaboration id="c"><participant id="main" name="Us" processRef="p"/><participant id="other" name="Them"/>${messages}</collaboration>`);
+const flow = (fid, a, b, extra = '') => `<sequenceFlow id="${fid}" sourceRef="${a}" targetRef="${b}" ${extra}/>`;
+
+const BOMB = '<?xml version="1.0"?><!DOCTYPE d [<!ENTITY a "aaaaaaaaaa"><!ENTITY b "&a;&a;&a;&a;&a;">]><d>&b;</d>';
+
+const ERRORS = [
+  ['doctype utf-8', Buffer.from(BOMB, 'utf8'), 'DOCTYPE'],
+  ['doctype utf-16', utf16leBom(BOMB), 'DOCTYPE'],
+  ['doctype utf-16 big endian', utf16beBom(BOMB), 'DOCTYPE'],
+  ['doctype as str', BOMB, 'DOCTYPE'],
+  ['too large', Buffer.alloc(BPMN_MAX_BYTES + 1, 0x20), 'over 5 MB'],
+  ['bad xml with line', '<definitions>\n<process>\n</definitions>', 'line 3'],
+  ['unknown encoding', Buffer.from('<?xml version="1.0" encoding="nope"?><a/>', 'utf8'), 'Bad XML'],
+  ['wrong root', '<svg/>', 'Not a BPMN 2.0 file'],
+  ['wrong namespace', '<definitions xmlns="urn:x"/>', 'Not a BPMN 2.0 file'],
+  ['deep nesting', doc('<subProcess id="x">'.repeat(20000) + '</subProcess>'.repeat(20000)), "Duplicate id 'x'"],
+  ['no flow nodes', doc(''), 'no flow nodes'],
+  ['missing id', doc(OK + '<task name="x"/>'), '<task> on line 1 has no id'],
+  ['duplicate id', doc(OK + '<task id="t"/>'), "Duplicate id 't'"],
+  ['unknown sequence ref', doc(OK + flow('x', 't', 'ghost')), "unknown targetRef 'ghost'"],
+  ['unknown message ref', pooled('<messageFlow id="m" sourceRef="ghost" targetRef="t"/>'), "unknown sourceRef 'ghost'"],
+  ['unknown host', doc(OK + '<boundaryEvent id="b" attachedToRef="ghost"/>'), "unknown step 'ghost'"],
+  ['host not a task', doc(OK + '<boundaryEvent id="b" attachedToRef="s"/>'), 'not a task or subprocess'],
+  ['attached event with incoming', doc(OK + '<boundaryEvent id="b" attachedToRef="t"/>' + flow('x', 't', 'b')), 'cannot have an incoming'],
+  ['start with incoming', doc(OK + flow('x', 't', 's')), "Start event 's'"],
+  ['end with outgoing', doc(OK + flow('x', 'e', 't')), "End event 'e'"],
+  ['message within main pool', pooled('<messageFlow id="m" sourceRef="t" targetRef="main"/>'), 'inside one pool'],
+  ['message within closed pool', pooled('<messageFlow id="m" sourceRef="other" targetRef="other"/>'), 'inside one pool'],
+  ['all errors are collected', doc(OK + flow('x', 't', 'g1') + flow('y', 'g2', 't')), 'g2'],
+];
+
+const GATE = '<exclusiveGateway id="g" default="d"/><endEvent id="e2"/>';
+const WARNINGS = [
+  ['clean', doc(), null],
+  ['no start', doc('<task id="t" name="Do"/><endEvent id="e"/>' + flow('f', 't', 'e')), 'no start event'],
+  ['no end', doc('<startEvent id="s"/><task id="t" name="Do"/>' + flow('f', 's', 't')), 'no end event'],
+  ['unreachable and dead end', doc(OK + '<task id="u" name="Lost"/>'), "'u' cannot be reached"],
+  ['dead end', doc(OK + '<task id="u" name="Lost"/>'), "'u' has no outgoing"],
+  ['attached event without flow', doc(OK + '<boundaryEvent id="b" attachedToRef="t"/>'), "'b' has no outgoing"],
+  ['unlabelled branch', doc(OK + GATE + flow('a', 't', 'g') + flow('d', 'g', 'e') + flow('n', 'g', 'e2')), "Branch 'n'"],
+  ['default flow not outgoing', doc(OK + GATE), "Default flow 'd'"],
+  ['blank task label', doc(OK.replace('name="Do"', '')), "'t' has no label"],
+  ['long task label', doc(OK.replace('name="Do"', 'name="a b c d e f g h"')), 'over 7 words'],
+  ['event gateway to task', doc(OK + '<eventBasedGateway id="g"/>' + flow('x', 'g', 't')), 'must lead to catch events'],
+  ['too many steps', doc(OK + Array.from({ length: 31 }, (_, i) => `<task id="n${i}" name="N"/>`).join('')), 'over 30'],
+  ['too many lanes', doc('<laneSet>' + Array.from({ length: 7 }, (_, i) => `<lane id="l${i}"/>`).join('') + '</laneSet>' + OK), 'over 6'],
+  ['node in two lanes', doc('<laneSet><lane id="a"><flowNodeRef>t</flowNodeRef></lane><lane id="b"><flowNodeRef>t</flowNodeRef></lane></laneSet>' + OK), 'two lanes'],
+  ['node in no lane', doc('<laneSet><lane id="a"/></laneSet>' + OK), 'is in no lane'],
+];
+
+function auditBatch(models) {
+  const code = `import json, sys\nsys.path.insert(0, ${JSON.stringify(join(ROOT, 'scripts'))})\nfrom audit_bpmn import BpmnAudit\nprint(json.dumps([BpmnAudit(d).verify_collisions() for d in json.load(sys.stdin)]))`;
+  return JSON.parse(execFileSync(PYTHON, ['-c', code], { input: JSON.stringify(models), encoding: 'utf8', maxBuffer: 1 << 28 }));
+}
+
+function readSafe(input) {
+  try {
+    return { ok: true, ...readBpmn(input), errors: [] };
+  } catch (err) {
+    if (!(err instanceof BpmnError)) throw err;
+    return { ok: false, data: null, infos: [], warnings: [], errors: err.message.split(/\r?\n/) };
+  }
+}
+
+const claimRaw = readFileSync(join(FIXTURES, 'claim.bpmn'));
+const foreignRaw = readFileSync(join(FIXTURES, 'foreign.bpmn'));
+const errReads = ERRORS.map(([, text]) => readSafe(text));
+const warnReads = WARNINGS.map(([, text]) => readSafe(text));
+const claimRes = readSafe(claimRaw);
+const foreignRes = readSafe(foreignRaw);
+
+const toAudit = [];
+for (const r of [...errReads, ...warnReads, claimRes, foreignRes]) {
+  if (r.ok) { r._auditIdx = toAudit.length; toAudit.push(r.data); }
+}
+const reports = auditBatch(toAudit);
+const outcomeOf = (r) => {
+  if (!r.ok) return { data: null, warnings: [], errors: r.errors };
+  const rep = reports[r._auditIdx];
+  return { data: r.data, warnings: [...r.warnings, ...rep.budget_warnings], errors: rep.issues };
+};
+
+let total = 0;
+let failed = 0;
+const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+const check = (name, ok, detail = '') => {
+  total++;
+  if (!ok) failed++;
+  if (!ok || VERBOSE) {
+    const tail = ok || detail === '' ? '' : ` - ${(typeof detail === 'string' ? detail : JSON.stringify(detail)).slice(0, 600)}`;
+    console.log(`[${ok ? 'PASS' : 'FAIL'}] ${name}${tail}`);
+  }
+};
+
+ERRORS.forEach(([name, , expect], i) => {
+  const { errors } = outcomeOf(errReads[i]);
+  check(`error: ${name}`, errors.some((e) => e.includes(expect)), errors);
+});
+WARNINGS.forEach(([name, , expect], i) => {
+  const { warnings, errors } = outcomeOf(warnReads[i]);
+  const ok = expect === null ? warnings.length === 0 : warnings.some((w) => w.includes(expect));
+  check(`warning: ${name}`, ok && errors.length === 0, { warnings, errors });
+});
+
+// claim.bpmn: the full model
+{
+  const { data, warnings, errors } = outcomeOf(claimRes);
+  check('claim: no errors or warnings', errors.length === 0 && warnings.length === 0, { errors, warnings });
+  const nodes = Object.fromEntries(data.nodes.map((n) => [n.id, n]));
+  const events = Object.fromEntries(data.events.map((e) => [e.id, e]));
+  const edges = Object.fromEntries(data.edges.map((e) => [e.id, e]));
+  check('claim: header', eq([data.title, data.direction, data.pool], ['Insurance Claim Handling', 'LR', { id: 'insurer', name: 'Insurer' }]));
+  check('claim: participants and lanes', eq(data.participants, [{ id: 'customer', name: 'Customer' }])
+    && eq(data.lanes.map((l) => l.name), ['Claim Handler', 'Assessor', 'Finance']), data.lanes);
+  check('claim: node types', eq(['received', 'register', 'complete', 'split', 'fraud', 'reject', 'pay', 'escalate'].map((i) => nodes[i].type),
+    ['start', 'userTask', 'exclusive', 'parallel', 'serviceTask', 'manualTask', 'subprocess', 'task']));
+  check('claim: node lanes and event', eq([nodes.fraud.laneId, nodes.received.event], ['finance', 'message']));
+  check('claim: attached events', eq(events.overdue, { id: 'overdue', host: 'assess', event: 'timer', interrupting: true, label: '3 days' })
+    && events.reminder.interrupting === false, events);
+  check('claim: edges', edges.f_missing.default === true && !('default' in edges.f_complete)
+    && edges.f14.from === 'overdue', edges.f_missing);
+  check('claim: messages both ways', eq(data.messages.map((m) => [m.from, m.to]),
+    [['customer', 'received'], ['ask_docs', 'customer'], ['customer', 'withdrawn'], ['notify', 'customer']]));
+  check('claim: note', eq(data.notes, [{ id: 'sla', text: 'Target: decision within 10 working days.', targets: ['decide'] }]), data.notes);
+  check('claim: nothing unsupported, file order', eq(data.unsupported, []) && eq(Object.keys(nodes).slice(0, 3), ['received', 'register', 'complete']));
+  check('claim: deterministic', JSON.stringify(data) === JSON.stringify(readBpmn(claimRaw).data));
+  const prefixed = claimRaw.toString('utf8')
+    .replace('xmlns="', 'xmlns:x="').replaceAll('</', '\0').replaceAll('<', '<x:').replaceAll('\0', '</x:').replace('<x:?xml', '<?xml');
+  check('prefix independence', eq(readBpmn(prefixed).data, data));
+  check('utf-16 input', eq(readBpmn(utf16leBom(claimRaw.toString('utf8').replace('UTF-8', 'UTF-16'))).data, data));
+}
+
+// foreign.bpmn: mapping of what we do not draw
+{
+  const { data, infos, warnings } = foreignRes;
+  const rep = reports[foreignRes._auditIdx];
+  check('foreign: no errors, only mapping warnings', !rep.issues.length && !rep.budget_warnings.length && warnings.length === 4, { rep, warnings });
+  check('foreign: unsupported list', eq(data.unsupported.map((u) => [u.element, u.drawnAs]),
+    [['signalEventDefinition', 'start'], ['scriptTask', 'task'], ['dataObjectReference', ''], ['subProcess', 'subprocess']]), data.unsupported);
+  check('foreign: title, label, single lane', data.title === 'Order fulfilment' && !('pool' in data)
+    && eq(data.lanes, [{ id: 'Process_1', name: 'Order fulfilment' }])
+    && data.nodes[1].label === 'Compute totals' && !('event' in data.nodes[0]), data);
+  check('foreign: subprocess content left out', eq(data.nodes.map((n) => n.id), ['Start_1', 'Script_1', 'Sub_1', 'End_1']) && data.edges.length === 3);
+  check('foreign: infos', infos.some((i) => i.includes('positions')) && infos.some((i) => i.includes('2 documentation')), infos);
+}
+
+// Other mappings
+{
+  const two = doc(OK, '<process id="q" name="Partner"><task id="qt"/></process>'
+    + '<collaboration id="c"><participant id="a" processRef="p"/><participant id="b" name="Partner" processRef="q"/>'
+    + '<messageFlow id="m" sourceRef="t" targetRef="qt"/></collaboration>');
+  let res = readBpmn(two).data;
+  check('second process becomes a closed pool', eq(res.participants, [{ id: 'b', name: 'Partner' }])
+    && res.messages[0].to === 'b' && res.unsupported[0].element === 'participant', res);
+
+  res = readBpmn(doc(OK, '<process id="q"><task id="qt"/></process>')).data;
+  check('second process without collaboration', eq(res.participants, [{ id: 'q', name: '' }]), res);
+
+  const inner = OK.replace('<task id="t" name="Do"/>', '<transaction id="t" name="Do"><task id="in"/></transaction>');
+  res = readBpmn(doc(inner, '<collaboration id="c"><participant id="a" processRef="p"/><participant id="b"/>'
+    + '<messageFlow id="m" sourceRef="b" targetRef="in"/></collaboration>')).data;
+  check('message into left-out content goes to the subprocess', res.messages[0].to === 't', res.messages);
+
+  const nested = readBpmn(doc('<laneSet><lane id="a" name="Ops"><childLaneSet><lane id="a1" name="Night">'
+    + '<flowNodeRef>s</flowNodeRef></lane></childLaneSet></lane></laneSet>' + OK));
+  check('nested lanes', eq(nested.data.lanes, [{ id: 'a1', name: 'Ops / Night' }]) && nested.infos.some((i) => i.includes('Nested')), nested.data.lanes);
+
+  const cg = readBpmn(doc(OK + '<complexGateway id="g"/><callActivity id="k"/><task id="u"/>'));
+  check('complex gateway and call activity', eq(cg.data.nodes.slice(-3).map((n) => n.type), ['exclusive', 'subprocess', 'task']) && cg.warnings.length === 1, cg.warnings);
+}
+
+// Unsafe XML & parser edge checks
+{
+  const unsafe = [
+    ['entity decl rejected', '<!ENTITY x "1">' + doc(), 'DOCTYPE'],
+    ['unknown entity rejected', doc(OK.replace('Do', '&nope;')), 'Bad XML'],
+    ['duplicate attr rejected', doc(OK.replace('name="Do"', 'name="Do" name="Again"')), 'duplicate attribute'],
+    ['duplicate ns attr rejected', `<definitions xmlns="${BPMN_MODEL_NS}" xmlns:a="urn:1" xmlns:b="urn:1" a:x="1" b:x="2"><process id="p">${OK}</process></definitions>`, 'duplicate attribute'],
+    ['unclosed tag rejected', '<definitions xmlns="' + BPMN_MODEL_NS + '"><process id="p">', 'unclosed tag'],
+    ['junk after root rejected', doc() + '<extra/>', 'junk after document element'],
+  ];
+  for (const [name, xml, expect] of unsafe) {
+    const r = readSafe(xml);
+    check(`xml safety: ${name}`, !r.ok && r.errors.some((e) => e.includes(expect)), r.errors);
+  }
+  const cdata = readBpmn(doc(OK.replace('Do', '&amp; &#65; &#x42;') + '<textAnnotation id="n"><text><![CDATA[A < B & C]]></text></textAnnotation>')).data;
+  check('xml entities and CDATA', cdata.nodes[1].label === '& A B' && cdata.notes[0].text === 'A < B & C', { label: cdata.nodes[1].label, note: cdata.notes[0].text });
+  const protoXml = doc('<startEvent id="__proto__"/><task id="constructor" name="Do"/><endEvent id="toString"/><sequenceFlow id="hasOwnProperty" sourceRef="__proto__" targetRef="constructor"/><sequenceFlow id="valueOf" sourceRef="constructor" targetRef="toString"/>');
+  const protoData = readBpmn(protoXml).data;
+  check('prototype-key ids safe', protoData.nodes.length === 3 && protoData.edges.length === 2, protoData.nodes);
+}
+
+// CLI
+{
+  const script = join(ROOT, 'scripts', 'bpmn_io.mjs');
+  let run = spawnSync(process.execPath, [script, join(FIXTURES, 'claim.bpmn')], { encoding: 'utf8' });
+  check('cli: prints model from file', run.status === 0 && JSON.parse(run.stdout).data.diagramType === 'bpmn', run.stderr);
+  run = spawnSync(process.execPath, [script], { input: claimRaw, encoding: 'utf8' });
+  check('cli: prints model from stdin', run.status === 0 && JSON.parse(run.stdout).data.diagramType === 'bpmn', run.stderr);
+  run = spawnSync(process.execPath, [script, join(FIXTURES, 'missing.bpmn')], { encoding: 'utf8' });
+  check('cli: error exits 1', run.status === 1 && run.stderr.startsWith('[ERROR]') && !run.stdout, run.stderr);
+}
+
+console.log(`${total - failed}/${total} cases passed`);
+process.exit(failed ? 2 : 0);

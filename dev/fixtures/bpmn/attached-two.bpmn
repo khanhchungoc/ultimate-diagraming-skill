@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" id="defs" targetNamespace="urn:example:attached">
+  <collaboration id="collab" name="Payment with timer and error">
+    <participant id="pool" processRef="process"/>
+  </collaboration>
+  <process id="process" isExecutable="false">
+    <laneSet id="lanes">
+      <lane id="lane-handler" name="Claim Handler">
+        <flowNodeRef>start</flowNodeRef>
+        <flowNodeRef>pay</flowNodeRef>
+        <flowNodeRef>confirm</flowNodeRef>
+        <flowNodeRef>done</flowNodeRef>
+      </lane>
+      <lane id="lane-lead" name="Team Lead">
+        <flowNodeRef>chase</flowNodeRef>
+      </lane>
+      <lane id="lane-finance" name="Finance">
+        <flowNodeRef>fix</flowNodeRef>
+      </lane>
+    </laneSet>
+    <startEvent id="start" name="Start"/>
+    <userTask id="pay" name="Send Payment"/>
+    <userTask id="confirm" name="Confirm Receipt"/>
+    <endEvent id="done" name="Paid"/>
+    <userTask id="chase" name="Chase Approval"/>
+    <userTask id="fix" name="Fix Bank Details"/>
+    <boundaryEvent id="ev_timer" name="After 2 days" attachedToRef="pay" cancelActivity="false">
+      <timerEventDefinition id="ev_timer_def"/>
+    </boundaryEvent>
+    <boundaryEvent id="ev_error" name="Rejected" attachedToRef="pay">
+      <errorEventDefinition id="ev_error_def"/>
+    </boundaryEvent>
+    <sequenceFlow id="flow_start_pay" sourceRef="start" targetRef="pay"/>
+    <sequenceFlow id="flow_pay_confirm" sourceRef="pay" targetRef="confirm"/>
+    <sequenceFlow id="flow_confirm_done" sourceRef="confirm" targetRef="done"/>
+    <sequenceFlow id="flow_pay_chase" sourceRef="ev_timer" targetRef="chase"/>
+    <sequenceFlow id="flow_pay_fix" sourceRef="ev_error" targetRef="fix"/>
+  </process>
+</definitions>

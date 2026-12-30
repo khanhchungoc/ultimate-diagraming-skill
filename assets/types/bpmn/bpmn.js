@@ -1,0 +1,460 @@
+(() => {
+  'use strict';
+
+  // Read-only BPMN page. Everything is drawn from data.geo (engine.js): px positions, no DOM measuring for layout.
+  const canvas = document.getElementById('bpmn-canvas');
+  const SVG_NS = 'http://www.w3.org/2000/svg';
+  const view = { direction: null, icons: true, notes: true, colors: true };   // session only, never saved
+  const TASK_ICONS = { userTask: 'user', serviceTask: 'cog', manualTask: 'hand' };
+  const KIND_NAMES = { task: 'Task', userTask: 'User task', serviceTask: 'Service task', manualTask: 'Manual task', subprocess: 'Subprocess',
+    start: 'Start event', end: 'End event', catch: 'Intermediate catch event', throw: 'Intermediate throw event',
+    exclusive: 'Exclusive gateway', parallel: 'Parallel gateway', inclusive: 'Inclusive gateway', eventBased: 'Event-based gateway' };
+  const EVENT_NAMES = { timer: 'Timer', message: 'Message', error: 'Error' };
+  const list = (v) => (Array.isArray(v) ? v : []);
+  const str = (v) => String(v == null ? '' : v);
+
+  function el(tag, cls, parent, text) {
+    const n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (text != null) n.textContent = text;
+    if (parent) parent.appendChild(n);
+    return n;
+  }
+  function svg(tag, attrs, parent) {
+    const n = document.createElementNS(SVG_NS, tag);
+    for (const k in attrs) n.setAttribute(k, attrs[k]);
+    if (parent) parent.appendChild(n);
+    return n;
+  }
+  const place = (n, r) => Object.assign(n.style, { left: `${r.x}px`, top: `${r.y}px`, width: `${r.w}px`, height: `${r.h}px` });
+
+  // --- SYMBOLS ---
+  function ring(g, c, r, cls, dashed) {
+    const circle = svg('circle', { cx: c, cy: c, r, class: cls }, g);
+    if (dashed) { circle.setAttribute('pathLength', 32); circle.setAttribute('stroke-dasharray', '1.25 0.75'); }   // 16 even dashes
+    return circle;
+  }
+  // The glyph inside an event: c the centre, r the room inside the inner ring, filled for a throwing event
+  function glyph(g, kind, c, r, filled, faceDrawn) {
+    const line = (x1, y1, x2, y2, cls) => svg('line', { x1: c + x1, y1: c + y1, x2: c + x2, y2: c + y2, class: cls }, g);
+    if (kind === 'timer') {
+      const R = faceDrawn ? r : r - (r < 13 ? 2.5 : 3);
+      if (!faceDrawn) svg('circle', { cx: c, cy: c, r: R, class: 'bpmn-glyph' }, g);
+      [[0, -1], [1, 0], [0, 1], [-1, 0]].forEach(([x, y]) => line(x * (R - 0.5), y * (R - 0.5), x * (R - 3), y * (R - 3), 'bpmn-glyph'));
+      line(0, 0, 0, -(R - 3.5), 'bpmn-hand');
+      line(0, 0, (R - 3.5) * 0.7, (R - 3.5) * 0.4, 'bpmn-hand');
+    } else if (kind === 'message') {
+      const w = r * 0.72, h = r * 0.5;
+      svg('rect', { x: c - w, y: c - h, width: 2 * w, height: 2 * h, class: filled ? 'bpmn-glyph is-filled' : 'bpmn-glyph' }, g);
+      svg('path', { d: `M ${c - w} ${c - h} L ${c} ${c + h * 0.25} L ${c + w} ${c - h}`, class: filled ? 'bpmn-glyph is-cut' : 'bpmn-glyph' }, g);
+    } else if (kind === 'error') {
+      const k = r / 11;
+      const pts = [[-7, 7], [-3, -7], [1.5, 0], [7, -7], [3, 7], [-1.5, 0]].map(([x, y]) => `${c + x * k},${c + y * k}`).join(' ');
+      svg('polygon', { points: pts, class: filled ? 'bpmn-glyph is-filled' : 'bpmn-glyph' }, g);
+    }
+  }
+  // An event's picture; size is its box (44 on the flow, 40 on a task border)
+  function eventSvg(type, kind, size, interrupting) {
+    const c = size / 2, attached = type === 'attached';
+    const root = svg('svg', { width: size, height: size, viewBox: `0 0 ${size} ${size}`, class: `bpmn-symbol is-${type}`, 'aria-hidden': 'true' });
+    const dashed = attached && interrupting === false;
+    const outer = attached ? c - 0.75 : type === 'end' ? c - 2 : c - 1;
+    ring(root, c, outer, 'bpmn-ring item-shape', dashed);
+    const double = attached || type === 'catch' || type === 'throw';
+    const inner = double ? outer - 3.5 : outer - (type === 'end' ? 3 : 2);
+    if (double) ring(root, c, inner, 'bpmn-ring is-inner', dashed);
+    if (kind) glyph(root, kind, c, attached ? inner : inner - 4 + (kind === 'timer' ? 0 : 1), type === 'throw' || type === 'end', attached && !dashed);   // a dashed ring is no clock face
+    return root;
+  }
+  function gatewaySvg(type, size) {
+    const c = size / 2, root = svg('svg', { width: size, height: size, viewBox: `0 0 ${size} ${size}`, class: 'bpmn-symbol is-gateway', 'aria-hidden': 'true' });
+    svg('polygon', { points: `${c},0.75 ${size - 0.75},${c} ${c},${size - 0.75} 0.75,${c}`, class: 'bpmn-diamond item-shape' }, root);
+    const a = 9, mark = (d) => svg('path', { d, class: 'bpmn-mark' }, root);
+    if (type === 'exclusive') mark(`M ${c - a} ${c - a} L ${c + a} ${c + a} M ${c + a} ${c - a} L ${c - a} ${c + a}`);
+    else if (type === 'parallel') mark(`M ${c} ${c - 12} V ${c + 12} M ${c - 12} ${c} H ${c + 12}`);
+    else if (type === 'inclusive') svg('circle', { cx: c, cy: c, r: 11, class: 'bpmn-mark' }, root);
+    else {
+      svg('circle', { cx: c, cy: c, r: 14, class: 'bpmn-glyph' }, root);
+      svg('circle', { cx: c, cy: c, r: 11, class: 'bpmn-glyph' }, root);
+      const pts = [0, 1, 2, 3, 4].map((i) => `${c + 6.5 * Math.sin(i * 0.4 * Math.PI)},${c - 6.5 * Math.cos(i * 0.4 * Math.PI)}`).join(' ');
+      svg('polygon', { points: pts, class: 'bpmn-glyph' }, root);
+    }
+    return root;
+  }
+
+  // --- NOTICE: what the reader simplified or left out ---
+  const notice = document.getElementById('bpmn-notice');
+  const noticeBtn = document.getElementById('btn-bpmn-notice');
+  const noticeList = document.getElementById('bpmn-notice-list');
+  const words = (name) => {
+    const s = str(name).replace(/(EventDefinition(Ref)?)$/, 'Event').replace(/Reference$/, '').replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase();
+    return s.charAt(0).toUpperCase() + s.slice(1);
+  };
+  const DRAWN_AS = { task: 'a task', subprocess: 'a subprocess', participant: 'a closed pool', exclusive: 'an exclusive gateway' };
+  function setNoticeOpen(open) {
+    noticeList.hidden = !open;
+    noticeBtn.setAttribute('aria-expanded', String(open));
+  }
+  noticeBtn.addEventListener('click', (e) => { e.stopPropagation(); setNoticeOpen(noticeList.hidden); });
+  noticeList.addEventListener('click', (e) => e.stopPropagation());
+  document.addEventListener('click', () => setNoticeOpen(false));
+  notice.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !noticeList.hidden) { e.stopPropagation(); setNoticeOpen(false); noticeBtn.focus(); } });
+  function renderNotice() {
+    const found = list(chartData.unsupported);
+    notice.hidden = !found.length;
+    if (!found.length) return;
+    noticeBtn.querySelector('.btn-label').textContent = `${found.length} symbol${found.length > 1 ? 's' : ''} simplified or left out`;
+    const ul = noticeList.querySelector('ul');
+    ul.replaceChildren();
+    found.forEach((u) => {
+      const name = u.label ? ` '${u.label}'` : '';
+      const how = u.drawnAs ? `drawn as ${(u.element === 'subProcess' && 'a closed box, without its inner steps') || DRAWN_AS[u.drawnAs] || `a plain ${words(u.drawnAs).toLowerCase()} event`}` : 'not drawn';
+      el('li', '', ul, `${words(u.element)}${name}: ${how}`);
+    });
+  }
+
+  // --- THE VIEW MODEL: chartData with the display options applied, then the engine. chartData is never changed ---
+  function viewData() {
+    const d = JSON.parse(JSON.stringify(chartData));
+    delete d.geo;
+    if (!view.notes) d.notes = [];
+    const dir = view.direction || chartData.direction || 'LR';
+    if (dir !== (chartData.direction || 'LR')) { d.direction = dir; layoutDiagram(d); }
+    else routeDiagram(d);
+    return d;
+  }
+
+  // --- RENDER ---
+  let items = [];   // search: [{ id, text, el }] in reading order
+  let lines = [];   // { from, to, path, label }
+  const item = (id, text, node) => { if (str(text).trim()) items.push({ id, text: str(text), el: node }); };
+
+  function highlight(ids) {
+    lines.forEach((l) => {
+      const isIn = !!ids && ids.has(l.to), isOut = !!ids && ids.has(l.from) && !isIn;
+      [l.path, l.label].forEach((n) => { if (n) { n.classList.toggle('hl-in', isIn); n.classList.toggle('hl-out', isOut); } });
+    });
+  }
+  function hoverable(node, ids) {
+    node.addEventListener('pointerenter', () => highlight(ids));
+    node.addEventListener('pointerleave', () => highlight(null));
+  }
+
+  function markers(defs) {
+    const marker = (id, color, refX, draw) => {
+      const m = svg('marker', { id, markerWidth: 10, markerHeight: 10, refX, refY: 5, orient: 'auto', markerUnits: 'userSpaceOnUse' }, defs);
+      draw(m).style.stroke = color;
+    };
+    [['', 'var(--connector)'], ['-in', 'var(--edge-in)'], ['-out', 'var(--edge-out)']].forEach(([suffix, color]) => {
+      marker(`arrowhead${suffix}`, color, 8, (m) => {
+        const p = svg('polygon', { points: '1 1.5, 9 5, 1 8.5, 2.5 5', class: 'bpmn-head' }, m);
+        p.style.fill = color;
+        return p;
+      });
+      marker(`bpmn-msg-end${suffix}`, color, 9, (m) => svg('polygon', { points: '1 1.5, 9 5, 1 8.5', class: 'bpmn-open-head' }, m));
+      marker(`bpmn-msg-start${suffix}`, color, 1.5, (m) => svg('circle', { cx: 5, cy: 5, r: 3.5, class: 'bpmn-open-head' }, m));
+    });
+  }
+
+  // An arrow stops short of its target by a hair, so the line does not show past the head's point
+  function trimEnd(d, pts, inset = 1.5) {
+    const a = pts[pts.length - 2], b = pts[pts.length - 1], len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    if (len <= 4) return d;
+    const at = (i) => +(b[i] - ((b[i] - a[i]) / len) * inset).toFixed(1);
+    return d.replace(/ L -?\d+(?:\.\d+)? -?\d+(?:\.\d+)?$/, ` L ${at(0)} ${at(1)}`);
+  }
+
+  function drawLine(layer, labels, geo, e, kind, from, to, aria, laneAt) {
+    const message = kind === 'message';
+    const path = svg('path', { d: message ? geo.path : trimEnd(geo.path, geo.points), class: `edge-line${message ? ' is-message' : ''}`,
+      'data-edge-id': e.id, role: 'img', 'aria-label': aria }, layer);
+    path.setAttribute('marker-end', message ? 'url(#bpmn-msg-end)' : 'url(#arrowhead)');
+    if (message) path.setAttribute('marker-start', 'url(#bpmn-msg-start)');
+    if (e.default && geo.points.length > 1) {   // default flow: a short slash near the start
+      const [a, b] = geo.points, len = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+      const ux = (b[0] - a[0]) / len, uy = (b[1] - a[1]) / len, at = Math.min(12, len / 2);
+      const cx = a[0] + ux * at, cy = a[1] + uy * at, dx = (ux - uy) * 4, dy = (ux + uy) * 4;
+      svg('path', { d: `M ${cx - dx} ${cy - dy} L ${cx + dx} ${cy + dy}`, class: 'bpmn-default-mark' }, layer);
+    }
+    const rec = { from, to, path, label: null };
+    lines.push(rec);
+    const hit = svg('path', { d: geo.path, class: 'edge-hit' }, layer);
+    const enter = () => [path, rec.label].forEach((n) => n && n.classList.add('hl-out'));
+    const leave = () => highlight(null);
+    hit.addEventListener('pointerenter', enter);
+    hit.addEventListener('pointerleave', leave);
+    if (!geo.label) return;
+    const pill = el('div', 'edge-label has-label', labels);
+    pill.dataset.edgeId = e.id;
+    pill.title = geo.label;
+    Object.assign(pill.style, { left: `${geo.midX}px`, top: `${geo.midY}px` });
+    pill.style.setProperty('--edge-label-max-w', `${geo.lw + 12}px`);   // the engine's estimate is for a tighter pill
+    pill.style.setProperty('--label-lane-bg', laneAt(geo.midX, geo.midY));
+    el('span', 'bpmn-edge-text', pill, geo.label);
+    pill.addEventListener('pointerenter', enter);
+    pill.addEventListener('pointerleave', leave);
+    rec.label = pill;
+    item(`edge:${e.id}`, geo.label, pill);
+  }
+
+  // --- NAME PILLS AND STRIPES of the lanes and the outside parties: the shared floating ones (components/lane.css, pinLanes) ---
+  let pinned = [];   // [{ el, left, top, lanes }] per group that shares an origin, in canvas px
+
+  // `rows`: [{ r, name, lane, sw, alt, corners: [top-left, top-right, bottom-right, bottom-left], id }]
+  function namePlates(rows, tb, box) {
+    const group = el('div', 'bpmn-layer is-pills', canvas);
+    const left = Math.min(...rows.map((o) => o.r.x)), top = Math.min(...rows.map((o) => o.r.y));
+    const lanes = rows.map((o) => {
+      // inside the surface's 1px border where the two meet, so the stripe follows its curve
+      const x = Math.max(o.r.x, box.x + 1), y = Math.max(o.r.y, box.y + 1);
+      const r = { x, y, w: Math.min(o.r.x + o.r.w, box.x + box.w - 1) - x, h: Math.min(o.r.y + o.r.h, box.y + box.h - 1) - y };
+      const wrap = el('div', `bpmn-pin${o.alt ? ' is-alt' : ''}`, group);
+      place(wrap, r);
+      if (o.sw) wrap.dataset.sw = o.sw;
+      const clip = el('div', 'bpmn-clip', wrap);
+      clip.style.borderRadius = o.corners.map((on) => (on ? 'calc(var(--radius-4xl) - 1px)' : '0')).join(' ');
+      el('div', 'lane-rail', clip).setAttribute('aria-hidden', 'true');
+      let pill = null;
+      if (str(o.name)) {
+        pill = el('div', 'lane-pill swatch-pill', wrap);
+        const chip = el('span', 'lane-icon', pill);
+        chip.setAttribute('aria-hidden', 'true');
+        chip.appendChild(ui.iconEl(laneIconName(o.lane), { size: 18 }));
+        el('span', 'lane-title', pill, o.name);
+        pill.title = o.name;
+        if (tb) pill.style.maxWidth = `${r.w - 16}px`;
+        item(o.id, o.name, pill);
+      }
+      return { laneEl: wrap, offsetLeft: x - left, offsetTop: y - top, w: r.w, h: r.h, pill };
+    });
+    lanes.forEach((l) => { l.pw = l.pill ? l.pill.offsetWidth : 0; l.ph = l.pill ? l.pill.offsetHeight : 0; });
+    pinned.push({ el: group, left, top, lanes });
+  }
+
+  function pin() {
+    const tb = canvas.classList.contains('dir-tb');
+    const x = canvas.offsetLeft + canvas.clientLeft, y = canvas.offsetTop + canvas.clientTop;
+    pinned.forEach((g) => pinLanes(g.el, { left: x + g.left, top: y + g.top, vpW: viewport.clientWidth, lanes: g.lanes }, tb));
+  }
+
+  function render() {
+    const d = viewData(), geo = d.geo, tb = geo.tb;
+    items = [];
+    lines = [];
+    pinned = [];
+    canvas.replaceChildren();
+    canvas.className = `${tb ? 'dir-tb' : 'dir-lr'}${view.colors ? '' : ' no-colors'}`;
+    canvas.setAttribute('aria-label', `BPMN process diagram: ${str(chartData.title)}`);
+    Object.assign(canvas.style, { width: `${geo.w}px`, height: `${geo.h}px` });
+
+    // The pool (or the lanes alone) is the surface, like the flowchart's swimlane box
+    const lanes = list(d.lanes).length ? d.lanes : [{ id: 'lane', name: '' }];
+    const rects = lanes.map((l) => geo.lanes[l.id]).filter(Boolean);
+    const box = geo.pool || (() => {
+      const x = Math.min(...rects.map((r) => r.x)), y = Math.min(...rects.map((r) => r.y));
+      return { x, y, w: Math.max(...rects.map((r) => r.x + r.w)) - x, h: Math.max(...rects.map((r) => r.y + r.h)) - y };
+    })();
+    const surface = el('div', 'bpmn-surface', canvas);
+    place(surface, box);
+    const inside = (r) => ({ x: r.x - box.x - 1, y: r.y - box.y - 1, w: r.w, h: r.h });   // 1px: the surface's border
+    const header = geo.pool && geo.pool.header.w && geo.pool.header.h ? geo.pool.header : null;   // none without a name
+    if (header) {
+      const head = el('div', 'bpmn-pool-header', surface);
+      place(head, inside(header));
+      el('span', 'bpmn-pool-name', head, str(d.pool && d.pool.name)).title = str(d.pool && d.pool.name);
+    }
+    const laneRows = [];
+    lanes.forEach((lane, i) => {
+      const r = geo.lanes[lane.id];
+      if (!r) return;
+      const laneEl = el('div', `bpmn-lane${i % 2 ? ' is-alt' : ''}${i === lanes.length - 1 ? ' is-last' : ''}`, surface);
+      place(laneEl, inside(r));
+      const slot = colorSlot(lane.color || SWATCHES[i % SWATCHES.length].slot), sw = paletteOf(slot);
+      const first = !header && !i, last = !header && i === lanes.length - 1;
+      laneRows.push({ r, name: lane.name, lane, sw: sw ? sw.slot : '', alt: i % 2, id: `lane:${lane.id}`,
+        corners: [first, tb && last, false, !tb && last] });
+    });
+
+    list(d.participants).forEach((p) => {
+      const r = geo.participants[p.id];
+      if (!r) return;
+      const bar = el('div', 'bpmn-participant', canvas);
+      bar.dataset.participantId = p.id;
+      place(bar, r);
+      el('span', 'bpmn-pool-name', bar, p.name);
+      bar.title = str(p.name);
+      bar.setAttribute('role', 'img');
+      bar.setAttribute('aria-label', `Closed pool: ${str(p.name)}`);
+      item(`participant:${p.id}`, p.name, bar);
+    });
+
+    const root = svg('svg', { class: 'bpmn-lines', width: geo.w, height: geo.h }, canvas);
+    markers(svg('defs', {}, root));
+    const edgeLayer = svg('g', {}, root);
+    const nodeLayer = el('div', 'bpmn-layer', canvas);
+    const labelLayer = el('div', 'bpmn-layer is-labels', canvas);
+    if (laneRows.length) namePlates(laneRows, tb, box);
+
+    // Nodes in reading order along the flow, each followed by the events on its border
+    const along = (r) => (tb ? [r.y, r.x] : [r.x, r.y]);
+    const nodes = list(d.nodes).filter((n) => geo.nodes[n.id]).sort((a, b) => {
+      const p = along(geo.nodes[a.id]), q = along(geo.nodes[b.id]);
+      return p[0] - q[0] || p[1] - q[1];
+    });
+    const name = new Map(nodes.map((n) => [n.id, str(n.label) || KIND_NAMES[n.type] || 'Step']));
+    const events = list(d.events).filter((v) => geo.events[v.id]);
+    events.forEach((v) => name.set(v.id, str(v.label) || `${EVENT_NAMES[v.event] || ''} event`.trim()));
+    list(d.participants).forEach((p) => name.set(p.id, str(p.name)));
+    if (d.pool) name.set(d.pool.id, str(d.pool.name));
+
+    const addLabel = (id, nodeId) => {
+      const r = geo.labels[id];
+      if (!r) return;
+      const label = el('div', 'bpmn-label', labelLayer);
+      label.dataset.labelId = id;
+      place(label, r);
+      label.style.textAlign = r.align;
+      el('span', 'bpmn-label-text', label, r.text);
+      label.title = r.text;
+      label.setAttribute('aria-hidden', 'true');   // the symbol's own name says it
+      item(`label:${nodeId}`, r.text, label);
+    };
+
+    nodes.forEach((n) => {
+      const r = geo.nodes[n.id];
+      const task = !!geo.nodes[n.id] && r.w > 60;
+      const wrap = el('div', `bpmn-node${task ? ` bpmn-task type-${n.type}` : ''}`, nodeLayer);
+      wrap.dataset.nodeId = n.id;
+      place(wrap, r);
+      wrap.setAttribute('role', 'img');
+      const kind = n.event && EVENT_NAMES[n.event] ? `${EVENT_NAMES[n.event]} ${KIND_NAMES[n.type].toLowerCase()}` : KIND_NAMES[n.type] || 'Step';
+      wrap.setAttribute('aria-label', n.label ? `${kind}: ${n.label}` : kind);
+      if (task) {
+        wrap.dataset.item = '';
+        if (events.some((v) => v.host === n.id && /left|right/.test(geo.events[v.id].side))) wrap.classList.add('has-side-event');
+        const icon = view.icons && TASK_ICONS[n.type];
+        if (icon) { el('span', 'bpmn-task-icon', wrap).appendChild(ui.iconEl(icon, { size: 'lg' })); }
+        el('div', 'bpmn-node-title', wrap, str(n.label));
+        if (n.type === 'subprocess') {
+          const mark = svg('svg', { class: 'bpmn-sub-mark', width: 16, height: 16, viewBox: '0 0 16 16', 'aria-hidden': 'true' }, wrap);
+          svg('path', { d: 'M 1 1 H 15 V 15 H 1 Z M 8 4 V 12 M 4 8 H 12', class: 'bpmn-glyph' }, mark);
+        }
+        item(`node:${n.id}`, n.label, wrap);
+      } else if (BPMN_GATEWAYS.has(n.type)) wrap.appendChild(gatewaySvg(n.type, r.w));
+      else wrap.appendChild(eventSvg(n.type, n.event, r.w, true));
+      const own = new Set([n.id, ...events.filter((v) => v.host === n.id).map((v) => v.id)]);
+      hoverable(wrap, own);
+      if (!task) addLabel(n.id, n.id);
+
+      events.filter((v) => v.host === n.id).forEach((v) => {
+        const e = geo.events[v.id];
+        const ev = el('div', 'bpmn-node bpmn-attached', nodeLayer);
+        ev.dataset.eventId = v.id;
+        place(ev, e);
+        ev.setAttribute('role', 'img');
+        const what = `${EVENT_NAMES[v.event] ? `${EVENT_NAMES[v.event]} event` : 'Event'}, ${v.interrupting === false ? 'not interrupting' : 'interrupting'}, on ${name.get(n.id)}`;
+        ev.setAttribute('aria-label', v.label ? `${what}: ${v.label}` : what);
+        ev.title = v.label ? `${what}: ${v.label}` : what;
+        ev.appendChild(eventSvg('attached', v.event, e.w, v.interrupting));
+        hoverable(ev, new Set([v.id]));
+        addLabel(v.id, v.id);
+      });
+    });
+
+    // A label on a line takes the colour of what is behind it
+    const laneAt = (x, y) => {
+      const i = lanes.findIndex((l) => { const r = geo.lanes[l.id]; return r && x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h; });
+      return i < 0 ? 'var(--bg-viewport)' : i % 2 ? 'var(--lane-alt-bg)' : 'var(--bg-panel)';
+    };
+    list(d.edges).forEach((e) => {
+      const g = geo.edges[e.id];
+      if (!g) return;
+      drawLine(edgeLayer, labelLayer, g, e, 'flow', e.from, e.to,
+        `Flow from ${name.get(e.from)} to ${name.get(e.to)}${g.label ? `: ${g.label}` : ''}`, laneAt);
+    });
+    list(d.messages).forEach((m) => {
+      const g = geo.messages[m.id];
+      if (!g) return;
+      drawLine(edgeLayer, labelLayer, g, m, 'message', m.from, m.to,
+        `Message from ${name.get(m.from)} to ${name.get(m.to)}${g.label ? `: ${g.label}` : ''}`, laneAt);
+    });
+
+    list(d.notes).forEach((note) => {
+      const r = geo.notes[note.id];
+      if (!r) return;
+      const { card } = ui.noteCard({ id: note.id, text: r.text }, {});
+      place(card, { x: r.x, y: r.y, w: r.w });   // as tall as its text; the engine reserves a little more
+      labelLayer.appendChild(card);
+      item(`note:${note.id}`, r.text, card);
+      // from the card's middle (hidden under the card) to the target
+      if (r.link) svg('line', { x1: r.x + r.w / 2, y1: r.y + card.offsetHeight / 2, x2: r.link[1][0], y2: r.link[1][1], class: 'note-leader show', 'data-note-id': note.id }, edgeLayer);
+    });
+
+    fitNodeLabels([...canvas.querySelectorAll('.bpmn-node-title')]);
+    renderNotice();
+    pin();
+  }
+
+  // --- DISPLAY OPTIONS: redraw, morph the boxes from where they were, then fit ---
+  const SPECS = [
+    { selector: '.bpmn-surface', key: () => 'surface', mode: 'size' },
+    { selector: '.bpmn-node[data-node-id]', key: 'nodeId', mode: 'pos' },
+    { selector: '.bpmn-node[data-event-id]', key: 'eventId', mode: 'pos' },
+    { selector: '.edge-label[data-edge-id]', key: 'edgeId', mode: 'pos' },
+    { selector: '.bpmn-participant', key: 'participantId', mode: 'size' },
+    { selector: '.bpmn-label', key: 'labelId', mode: 'pos' },
+  ];
+  function change(update) {
+    const snap = motion.capture(canvas, SPECS);
+    update();
+    render();
+    motion.play(snap, canvas, SPECS, { easing: 'curve-inout' });
+    fitView(true);
+  }
+  function toggle(id, key) {
+    const btn = document.getElementById(id);
+    btn.addEventListener('click', () => change(() => { view[key] = !view[key]; btn.setAttribute('aria-pressed', String(view[key])); }));
+  }
+  toggle('btn-task-icons', 'icons');
+  toggle('btn-notes', 'notes');
+  toggle('btn-lane-colors', 'colors');
+  const dirBtn = document.getElementById('btn-direction');
+  const syncDir = () => dirBtn.setAttribute('aria-pressed', String((view.direction || chartData.direction) === 'TB'));
+  dirBtn.addEventListener('click', () => change(() => { view.direction = (view.direction || chartData.direction) === 'TB' ? 'LR' : 'TB'; syncDir(); }));
+
+  registerDiagramPlugin({
+    id: 'bpmn',
+    readOnly: true,
+    defaultTitle: 'BPMN Diagram',
+    contentEl: canvas,
+    report: { node: '.bpmn-node', label: '.edge-label', labelText: '.bpmn-edge-text', nodeText: '.bpmn-node-title' },
+    render() { render(); syncDir(); },
+    toBpmn: () => writeBpmn(viewData()),
+    // The disk format keeps positions in "layout" (disk_format.py bpmn_to_disk / bpmn_from_disk); geo is never written
+    fromDisk(disk) {
+      const d = { ...disk }, layout = d.layout || {};
+      delete d.layout;
+      [...list(d.lanes), ...list(d.nodes)].forEach((o) => {
+        const pos = Object.prototype.hasOwnProperty.call(layout, o.id) && layout[o.id];
+        if (pos) ['x', 'y', 'height'].forEach((k) => { if (Number.isFinite(pos[k])) o[k] = pos[k]; });
+      });
+      return d;
+    },
+    toDisk(data) {
+      const d = JSON.parse(JSON.stringify(data)), layout = Object.create(null);
+      delete d.geo;
+      [[d.lanes, ['height']], [d.nodes, ['x', 'y']]].forEach(([all, keys]) => list(all).forEach((o) => {
+        keys.forEach((k) => { if (k in o) { (layout[o.id] || (layout[o.id] = {}))[k] = o[k]; delete o[k]; } });
+      }));
+      if (Object.keys(layout).length) d.layout = layout;
+      return d;
+    },
+    isBackground: (node) => canvas.contains(node),   // read-only: a drag anywhere pans
+    clearSelection() {},
+    cancelInteraction: () => false,
+    deleteSelection() {},
+    searchItems: () => items,
+    onViewChange: pin,
+    fitPad: (width) => (width < 700 ? 40 : 144),   // keeps the top closed pool clear of the header pills
+  });
+})();

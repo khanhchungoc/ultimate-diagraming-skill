@@ -1,0 +1,57 @@
+    /* Floating lane heading and stripe, one look for every swimlane type (flowchart, BPMN). The lane (or a wrapper placed like it) sets
+       --lane-bg and --lane-stripe; pinLanes (shell.js) keeps pill and stripe at the lane's visible edge. A type adds only placement. */
+    .lane-pill {
+      position: absolute;
+      left: 0;
+      top: 0;
+      z-index: 40;
+      transform-origin: 0 0;
+      transform: translate(var(--pill-x, 12px), var(--pill-y, 12px));
+      font-size: var(--lane-title-size, var(--text-xl));
+      font-weight: var(--lane-title-weight, inherit);
+      background: var(--lane-bg);   /* a quiet heading: plain text, the icon keeps the lane colour */
+      color: var(--text-main);
+      --halo-bg: var(--lane-bg);
+    }
+    .lane-title {
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      outline: none;
+      user-select: none;
+      border-radius: var(--radius-sm);
+      padding: 0 var(--space-2);
+      margin: 0 calc(-1 * var(--space-2));
+      border: 1px solid transparent;
+    }
+    .lane-pill .lane-icon { display: inline-flex; flex: none; width: auto; height: auto; border: none; background: none; border-radius: 0; color: var(--lane-stripe); }
+    .lane-rail {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      left: var(--rail-x, 0px);
+      width: 0;
+      z-index: 39;
+      pointer-events: none;
+      border-left: var(--rail-b, 3px) solid var(--lane-stripe);
+    }
+    /* Top-to-bottom: the stripe runs along the top of a column; the pill is centred on it and a long name wraps to two lines */
+    .dir-tb .lane-rail {
+      top: var(--rail-y, 0px);
+      bottom: auto;
+      left: 0;
+      right: 0;
+      width: auto;
+      height: 0;
+      border-left: none;
+      border-top: var(--rail-b, 3px) solid var(--lane-stripe);
+    }
+    .dir-tb .lane-pill { white-space: normal; border-radius: var(--radius-2xl); justify-content: center; text-align: center; }
+    .dir-tb .lane-pill .lane-title {
+      display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; text-overflow: clip; overflow-wrap: anywhere;
+    }
+    /* Exports draw each pill and stripe at the lane's own top-left (a column's top-centre), whatever the view */
+    body.exporting .lane-pill { transform: translate(12px, 12px) !important; }
+    body.exporting .dir-tb .lane-pill { transform: translate(var(--pill-cx, 12px), 12px) !important; }
+    body.exporting .lane-rail { left: 0 !important; border-left-width: 3px !important; }
+    body.exporting .dir-tb .lane-rail { top: 0 !important; border-top-width: 3px !important; }

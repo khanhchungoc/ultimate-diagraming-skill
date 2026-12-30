@@ -1,0 +1,256 @@
+// Unit tests for BPMN 2.0 XML + BPMNDI export (assets/types/bpmn/export.js via scripts/bpmn_io.mjs).
+// Zero dependencies: validates XML well-formedness, BPMN 2.0 + BPMNDI schema rules, and readBpmn round-trips.
+// Usage: node dev/tests/unit/test_bpmn_export.mjs
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { BPMN_MODEL_NS, readBpmn, writeBpmn } from '../../../scripts/bpmn_io.mjs';
+
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
+const FIXTURES = join(ROOT, 'dev', 'fixtures', 'bpmn');
+const EXAMPLES = join(ROOT, 'dev', 'examples');
+const PYTHON = process.platform === 'win32' ? 'python' : 'python3';
+
+const BPMNDI_NS = 'http://www.omg.org/spec/BPMN/20100524/DI';
+const DC_NS = 'http://www.omg.org/spec/DD/20100524/DC';
+const DI_NS = 'http://www.omg.org/spec/DD/20100524/DI';
+const NCNAME_RE = /^[A-Za-z_\u00C0-\u00D6\u00D8-\u00F6\u00F8-\u02FF\u0370-\u037D\u037F-\u1FFF\u200C-\u200D\u2070-\u218F\u2C00-\u2FEF\u3001-\uD7FF\uF900-\uFDCF\uFDF0-\uFFFD][A-Za-z0-9._\-\u00B7\u00C0-\u00D6\u00D8-\u00F6\u00F8-\u037D\u037F-\u1FFF\u200C-\u200D\u203F-\u2040\u2070-\u218F\u2C00-\u2FEF\u3001-\uD7FF\uF900-\uFDCF\uFDF0-\uFFFD]*$/;
+
+const tokens = JSON.parse(execFileSync(PYTHON, ['-c',
+  `import sys, json\nsys.path.insert(0, ${JSON.stringify(join(ROOT, 'scripts'))})\nfrom tokens import load_tokens, tokens_data\nprint(json.dumps(tokens_data(load_tokens())))`],
+{ encoding: 'utf8', maxBuffer: 1 << 28 }));
+
+const engineSrc = ['shell/curve-path.js', 'shell/diamond-ends.js', 'shell/ortho-router.js', 'shell/lane-layout.js', 'types/bpmn/route.js', 'types/bpmn/engine.js']
+  .map((f) => readFileSync(join(ROOT, 'assets', f), 'utf8')).join('\n');
+const engine = new Function('TOKENS', `${engineSrc}\nreturn { layoutDiagram, routeDiagram };`)(tokens);
+
+const ioXmlSrc = readFileSync(join(ROOT, 'assets/types/bpmn/io.js'), 'utf8');
+const parseXml = new Function(`${ioXmlSrc}\nreturn bpmnParseXml;`)();
+
+function walkXml(elem, fn) {
+  fn(elem);
+  for (const child of elem.children) walkXml(child, fn);
+}
+
+function kids(elem, ns, local) {
+  return elem.children.filter((c) => c.ns === ns && (!local || c.local === local));
+}
+
+function stripLayout(data) {
+  const copy = structuredClone(data);
+  delete copy.geo;
+  for (const l of copy.lanes || []) delete l.height;
+  for (const n of copy.nodes || []) { delete n.x; delete n.y; }
+  return copy;
+}
+
+function layoutCopy(sourceData, direction) {
+  const d = structuredClone(sourceData);
+  d.direction = direction;
+  engine.layoutDiagram(d);
+  return d;
+}
+
+function validateBpmnDi(xml, data, label) {
+  const root = parseXml(xml);
+  assert.equal(root.ns, BPMN_MODEL_NS, `${label}: definitions namespace`);
+  assert.equal(root.local, 'definitions', `${label}: root is definitions`);
+  assert.ok(root.attrs.get('targetNamespace'), `${label}: definitions has targetNamespace`);
+
+  const allIds = new Set();
+  const byId = new Map();
+  walkXml(root, (el) => {
+    const id = el.attrs.get('id');
+    if (id !== undefined) {
+      assert.match(id, NCNAME_RE, `${label}: id '${id}' is valid NCName`);
+      assert.ok(!allIds.has(id), `${label}: duplicate id '${id}'`);
+      allIds.add(id);
+      byId.set(id, el);
+    }
+  });
+
+  const collabs = kids(root, BPMN_MODEL_NS, 'collaboration');
+  const procs = kids(root, BPMN_MODEL_NS, 'process');
+  const diagrams = kids(root, BPMNDI_NS, 'BPMNDiagram');
+  assert.equal(procs.length, 1, `${label}: one process`);
+  assert.equal(diagrams.length, 1, `${label}: one BPMNDiagram`);
+  assert.equal(procs[0].attrs.get('isExecutable'), 'false', `${label}: process isExecutable="false"`);
+
+  const expectCollab = Boolean(data.pool) || (data.participants || []).length > 0;
+  assert.equal(collabs.length, expectCollab ? 1 : 0, `${label}: collaboration presence`);
+
+  const planes = kids(diagrams[0], BPMNDI_NS, 'BPMNPlane');
+  assert.equal(planes.length, 1, `${label}: one BPMNPlane`);
+  const plane = planes[0];
+  const expectedPlaneEl = expectCollab ? collabs[0].attrs.get('id') : procs[0].attrs.get('id');
+  assert.equal(plane.attrs.get('bpmnElement'), expectedPlaneEl, `${label}: BPMNPlane bpmnElement`);
+
+  const shapes = kids(plane, BPMNDI_NS, 'BPMNShape');
+  const edges = kids(plane, BPMNDI_NS, 'BPMNEdge');
+  const shapeByEl = new Map();
+  for (const s of shapes) {
+    const ref = s.attrs.get('bpmnElement');
+    assert.ok(ref && byId.has(ref), `${label}: shape bpmnElement '${ref}' exists`);
+    assert.ok(!shapeByEl.has(ref), `${label}: duplicate shape for '${ref}'`);
+    shapeByEl.set(ref, s);
+    const bounds = kids(s, DC_NS, 'Bounds');
+    assert.equal(bounds.length, 1, `${label}: shape '${ref}' has one dc:Bounds`);
+    const nums = ['x', 'y', 'width', 'height'].map((k) => Number(bounds[0].attrs.get(k)));
+    assert.ok(nums.every((n) => Number.isFinite(n)) && nums[2] > 0 && nums[3] > 0, `${label}: shape '${ref}' positive finite bounds`);
+  }
+
+  const edgeByEl = new Map();
+  for (const e of edges) {
+    const ref = e.attrs.get('bpmnElement');
+    assert.ok(ref && byId.has(ref), `${label}: edge bpmnElement '${ref}' exists`);
+    assert.ok(!edgeByEl.has(ref), `${label}: duplicate edge for '${ref}'`);
+    edgeByEl.set(ref, e);
+    const wps = kids(e, DI_NS, 'waypoint');
+    assert.ok(wps.length >= 2, `${label}: edge '${ref}' has >= 2 waypoints`);
+    for (const wp of wps) {
+      const x = Number(wp.attrs.get('x')), y = Number(wp.attrs.get('y'));
+      assert.ok(Number.isFinite(x) && Number.isFinite(y), `${label}: edge '${ref}' finite waypoint`);
+    }
+  }
+
+  const expectedHoriz = data.geo.tb ? 'false' : 'true';
+  if (data.pool) {
+    assert.ok(shapeByEl.has(data.pool.id), `${label}: main pool shape`);
+    assert.equal(shapeByEl.get(data.pool.id).attrs.get('isHorizontal'), expectedHoriz, `${label}: pool isHorizontal`);
+  }
+  for (const p of data.participants || []) {
+    assert.ok(shapeByEl.has(p.id), `${label}: participant shape '${p.id}'`);
+    assert.equal(shapeByEl.get(p.id).attrs.get('isHorizontal'), expectedHoriz, `${label}: participant isHorizontal`);
+  }
+  for (const l of data.lanes || []) {
+    assert.ok(shapeByEl.has(l.id), `${label}: lane shape '${l.id}'`);
+    assert.equal(shapeByEl.get(l.id).attrs.get('isHorizontal'), expectedHoriz, `${label}: lane isHorizontal`);
+  }
+  for (const n of data.nodes || []) assert.ok(shapeByEl.has(n.id), `${label}: node shape '${n.id}'`);
+  for (const v of data.events || []) assert.ok(shapeByEl.has(v.id), `${label}: event shape '${v.id}'`);
+  for (const n of data.notes || []) assert.ok(shapeByEl.has(n.id), `${label}: note shape '${n.id}'`);
+
+  for (const e of data.edges || []) assert.ok(edgeByEl.has(e.id), `${label}: sequenceFlow edge '${e.id}'`);
+  for (const m of data.messages || []) assert.ok(edgeByEl.has(m.id), `${label}: messageFlow edge '${m.id}'`);
+  const assocEls = [];
+  walkXml(root, (el) => { if (el.ns === BPMN_MODEL_NS && el.local === 'association') assocEls.push(el); });
+  assert.equal(assocEls.length, (data.notes || []).reduce((n, note) => n + (note.targets || []).length, 0), `${label}: association count`);
+  for (const a of assocEls) assert.ok(edgeByEl.has(a.attrs.get('id')), `${label}: association edge '${a.attrs.get('id')}'`);
+}
+
+// 1. Round-trip + BPMNDI checks on claim.bpmn and example-bpmn-complex.bpmn in LR and TB
+const mainFiles = [
+  ['claim.bpmn', join(FIXTURES, 'claim.bpmn')],
+  ['example-bpmn-complex.bpmn', join(EXAMPLES, 'example-bpmn-complex.bpmn')],
+];
+
+for (const [name, filePath] of mainFiles) {
+  const base = readBpmn(readFileSync(filePath)).data;
+  const expected = stripLayout(base);
+  for (const dir of ['LR', 'TB']) {
+    const label = `${name} ${dir}`;
+    const laid = layoutCopy(base, dir);
+    const xml = writeBpmn(laid);
+    assert.ok(xml.startsWith('<?xml version="1.0" encoding="UTF-8"?>\n'), `${label}: XML declaration`);
+    validateBpmnDi(xml, laid, label);
+    const back = readBpmn(xml);
+    assert.deepEqual(back.warnings, [], `${label}: round-trip zero warnings`);
+    assert.ok(back.infos.some((i) => i.includes('positions')), `${label}: round-trip sees BPMNDI`);
+    assert.deepEqual(back.data, expected, `${label}: round-trip model matches`);
+  }
+}
+
+// 2. Single-process diagram without pool/collaboration (foreign.bpmn)
+{
+  const base = readBpmn(readFileSync(join(FIXTURES, 'foreign.bpmn'))).data;
+  for (const dir of ['LR', 'TB']) {
+    const label = `foreign.bpmn ${dir}`;
+    const laid = layoutCopy(base, dir);
+    const xml = writeBpmn(laid);
+    validateBpmnDi(xml, laid, label);
+    const back = readBpmn(xml);
+    assert.equal(back.data.title, base.title, `${label}: title preserved`);
+    assert.deepEqual(back.data.lanes, base.lanes, `${label}: lanes preserved`);
+    assert.deepEqual(back.data.nodes, base.nodes, `${label}: nodes preserved`);
+    assert.deepEqual(back.data.edges, base.edges, `${label}: edges preserved`);
+    assert.deepEqual(back.data.notes, base.notes, `${label}: notes preserved`);
+  }
+}
+
+// 3. XML escaping and special / prototype-key / invalid NCName IDs
+{
+  const claim = readBpmn(readFileSync(join(FIXTURES, 'claim.bpmn'))).data;
+  const special = structuredClone(claim);
+  special.title = 'Claims & "Quotes" <Test> \'One\'';
+  special.pool.name = 'Insurer & Co <HQ>';
+  special.nodes[1].label = 'Check "A" & <B>';
+  special.edges[2].label = 'X < Y & "Z"';
+  special.notes[0].text = 'Keep <A & B> "quoted"';
+  const laidSpecial = layoutCopy(special, 'LR');
+  const xmlSpecial = writeBpmn(laidSpecial);
+  validateBpmnDi(xmlSpecial, laidSpecial, 'xml escaping');
+  const backSpecial = readBpmn(xmlSpecial);
+  assert.deepEqual(backSpecial.warnings, [], 'xml escaping: zero warnings');
+  assert.deepEqual(backSpecial.data, stripLayout(special), 'xml escaping: round-trips exactly');
+
+  // Prototype-key IDs remain safe and valid NCNames; invalid NCName IDs get sanitized cleanly
+  const weird = structuredClone(claim);
+  const swap = new Map([
+    [weird.lanes[0].id, '__proto__'],
+    [weird.nodes[0].id, 'constructor'],
+    [weird.nodes[1].id, 'toString'],
+    [weird.events[0].id, 'hasOwnProperty'],
+    [weird.edges[0].id, 'valueOf'],
+    [weird.messages[0].id, 'prototype'],
+  ]);
+  const mapId = (id) => swap.get(id) ?? id;
+  for (const list of ['lanes', 'nodes', 'events', 'edges', 'messages', 'notes']) {
+    for (const o of weird[list]) {
+      for (const k of ['id', 'laneId', 'host', 'from', 'to']) if (k in o) o[k] = mapId(o[k]);
+    }
+  }
+  for (const n of weird.notes) n.targets = n.targets.map(mapId);
+  const laidWeird = layoutCopy(weird, 'LR');
+  const xmlWeird = writeBpmn(laidWeird);
+  validateBpmnDi(xmlWeird, laidWeird, 'prototype-key ids');
+  const backWeird = readBpmn(xmlWeird);
+  assert.deepEqual(backWeird.data, stripLayout(weird), 'prototype-key ids: round-trip intact');
+
+  const dirty = structuredClone(claim);
+  dirty.nodes[0].id = '1 bad:id';
+  dirty.edges[0].from = '1 bad:id';
+  dirty.messages[0].to = '1 bad:id';
+  const laidDirty = layoutCopy(dirty, 'LR');
+  const xmlDirty = writeBpmn(laidDirty);
+  const rootDirty = parseXml(xmlDirty);
+  walkXml(rootDirty, (el) => {
+    const id = el.attrs.get('id');
+    if (id !== undefined) assert.match(id, NCNAME_RE, `sanitized NCName '${id}'`);
+  });
+  const backDirty = readBpmn(xmlDirty);
+  assert.equal(backDirty.data.nodes.length, dirty.nodes.length, 'dirty id: nodes round-trip');
+  assert.equal(backDirty.data.edges.length, dirty.edges.length, 'dirty id: edges round-trip');
+  assert.equal(backDirty.data.messages.length, dirty.messages.length, 'dirty id: messages round-trip');
+}
+
+// 4. Built HTML page includes writeBpmn, toBpmn, and export menu item, and parses cleanly
+{
+  const out = mkdtempSync(join(tmpdir(), 'bpmn-export-'));
+  try {
+    const page = join(out, 'claim.html');
+    execFileSync(PYTHON, [join(ROOT, 'scripts/layout_engine.py'), '--layout', join(FIXTURES, 'claim.bpmn'), '-o', page, '--no-save-helper'],
+      { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+    const html = readFileSync(page, 'utf8');
+    assert.ok(html.includes('data-export="bpmn"'), 'built page includes bpmn export button');
+    assert.ok(html.includes('writeBpmn') && html.includes('toBpmn'), 'built page includes writeBpmn and toBpmn');
+    const scripts = [...html.matchAll(/<script(?![^>]*type=)[^>]*>([\s\S]*?)<\/script>/g)].map((m) => m[1]).join('\n');
+    execFileSync(process.execPath, ['--check', '-'], { input: scripts, encoding: 'utf8' });
+  } finally {
+    rmSync(out, { recursive: true, force: true });
+  }
+}
+
+console.log('[PASS] bpmn export: all checks passed');

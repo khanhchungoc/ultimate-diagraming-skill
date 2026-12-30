@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:camunda="http://camunda.org/schema/1.0/bpmn" id="Definitions_1" targetNamespace="http://bpmn.io/schema/bpmn">
+  <bpmn:signal id="Signal_1" name="stock"/>
+  <bpmn:process id="Process_1" name="Order   fulfilment" isExecutable="true">
+    <bpmn:documentation>Exported by a modelling tool.</bpmn:documentation>
+    <bpmn:startEvent id="Start_1" name="Stock signal">
+      <bpmn:outgoing>Flow_1</bpmn:outgoing>
+      <bpmn:signalEventDefinition id="SignalDef_1" signalRef="Signal_1"/>
+    </bpmn:startEvent>
+    <bpmn:scriptTask id="Script_1" name="Compute&#10;totals" camunda:asyncBefore="true">
+      <bpmn:documentation>Adds the lines.</bpmn:documentation>
+      <bpmn:extensionElements>
+        <camunda:properties>
+          <camunda:property name="a" value="b"/>
+        </camunda:properties>
+      </bpmn:extensionElements>
+      <bpmn:dataOutputAssociation id="DOA_1">
+        <bpmn:targetRef>DataRef_1</bpmn:targetRef>
+      </bpmn:dataOutputAssociation>
+    </bpmn:scriptTask>
+    <bpmn:dataObjectReference id="DataRef_1" name="Invoice" dataObjectRef="Data_1"/>
+    <bpmn:dataObject id="Data_1"/>
+    <bpmn:subProcess id="Sub_1" name="Pack order">
+      <bpmn:startEvent id="SubStart"/>
+      <bpmn:task id="SubTask" name="Pick items"/>
+      <bpmn:sequenceFlow id="SubFlow" sourceRef="SubStart" targetRef="SubTask"/>
+    </bpmn:subProcess>
+    <bpmn:endEvent id="End_1" name="Shipped"/>
+    <bpmn:sequenceFlow id="Flow_1" sourceRef="Start_1" targetRef="Script_1"/>
+    <bpmn:sequenceFlow id="Flow_2" sourceRef="Script_1" targetRef="Sub_1"/>
+    <bpmn:sequenceFlow id="Flow_3" sourceRef="Sub_1" targetRef="End_1"/>
+    <bpmn:association id="Assoc_1" sourceRef="Script_1" targetRef="DataRef_1"/>
+  </bpmn:process>
+  <bpmndi:BPMNDiagram id="Diagram_1">
+    <bpmndi:BPMNPlane id="Plane_1" bpmnElement="Process_1">
+      <bpmndi:BPMNShape id="Shape_1" bpmnElement="Start_1">
+        <dc:Bounds x="100" y="100" width="36" height="36"/>
+      </bpmndi:BPMNShape>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>

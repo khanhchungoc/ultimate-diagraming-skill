@@ -30,6 +30,7 @@ from typing import Any, Dict, List, Optional, Set, Tuple
 
 sys.dont_write_bytecode = True  # leave no __pycache__ in the installed skill
 
+from audit_bpmn import BpmnAudit
 from audit_c4 import C4Audit
 from audit_erd import ErdAudit
 from audit_gantt import GanttAudit
@@ -41,7 +42,7 @@ from disk_format import (DISK_CODECS, SUPPORTED_TYPES, authoring_json, color_kin
 from holidays import resolve_holidays
 import subprocess_flow as sub
 from build_icon_pack import installed_packs, load_all_logos, load_logos, logo_refs
-from engine_runner import DEFAULT_TIMEOUT, EngineUnavailable, layout_session, run_layout, run_mermaid
+from engine_runner import BPMN_MAX_BYTES, DEFAULT_TIMEOUT, BpmnError, EngineUnavailable, layout_session, run_bpmn_io, run_layout, run_mermaid
 from save_helper import (extract_save_id, generate_save_id, handle_extract_html,
                          handle_layout_output, is_feature_enabled, stamp_save_id)
 from tokens import expand_icons, load_icons, load_tokens, merge_theme, tokens_css, tokens_js
@@ -96,7 +97,7 @@ class FlowchartAudit:
         self.lane_map = {lane["id"]: idx for idx, lane in enumerate(self.lanes)}
         self.node_map = {node["id"]: node for node in self.nodes}
         # Node x/y are in flow terms (x along the flow, y across the lane) in both directions; a top-to-bottom
-        # diagram ("direction": "TB") has its own sizes in those terms (engine.js LE_PROFILES.TB)
+        # diagram ("direction": "TB") has its own sizes in those terms (lane-layout.js LE_PROFILES.TB)
         if data.get("direction") == "TB":
             self.node_w, self.base_h, self.dec_h = 104, 144, 144
             self.lane_min, self.bottom_pad, self.col_w = 240, 32, 176
@@ -1273,8 +1274,33 @@ def extract_data_from_html(html_content: str) -> Dict[str, Any]:
     return from_disk(data.get("diagramType") or DEFAULT_TYPE, data)
 
 
+def read_bpmn_input(path: Path) -> Dict[str, Any]:
+    """The model of a .bpmn file; its reader's [INFO] / [WARN] lines are printed, any error stops the run."""
+    try:
+        with path.open("rb") as handle:
+            raw = handle.read(BPMN_MAX_BYTES + 1)
+    except OSError as exc:
+        sys.exit("\n".join(f"[ERROR] {line}" for line in f"{path.name}: {exc}".splitlines()))
+    if len(raw) > BPMN_MAX_BYTES:
+        sys.exit(f"[ERROR] {path.name}: The file is over {BPMN_MAX_BYTES // (1024 * 1024)} MB.")
+    try:
+        result = run_bpmn_io(raw)
+    except (BpmnError, EngineUnavailable, RuntimeError) as exc:
+        sys.exit("\n".join(f"[ERROR] {line}" for line in f"{path.name}: {exc}".splitlines()))
+    for tag, lines in (("[INFO]", result["infos"]), ("[WARN]", result["warnings"])):
+        for line in lines:
+            print(f"{tag} {line}", file=sys.stderr)
+    return result["data"]
+
+
+def is_bpmn_input(path: Path) -> bool:
+    return path.suffix.lower() == ".bpmn"
+
+
 def _load_input(path: Path, force_from_disk: bool = False) -> Tuple[Dict[str, Any], Optional[str], bool, bool]:
-    """Load (in_memory_data, html_text_for_theme, is_split_html, needs_engine_for_verify) from an HTML or JSON file."""
+    """Load (in_memory_data, html_text_for_theme, is_split_html, needs_engine_for_verify) from an HTML, JSON or BPMN file."""
+    if is_bpmn_input(path):
+        return read_bpmn_input(path), None, False, True
     if path.suffix.lower() == ".html":
         html_text = path.read_text(encoding="utf-8")
         is_split = not _DATA_BLOCK_RE.search(html_text) and path.with_name("diagram.json").is_file()
@@ -1296,13 +1322,15 @@ def _load_input(path: Path, force_from_disk: bool = False) -> Tuple[Dict[str, An
         ))
     )
     data = from_disk(kind, raw) if is_disk else raw
-    needs_engine = "_readme" in raw or ("layout" in raw and kind in ("erd", "usecase", "c4", "state"))
+    needs_engine = "_readme" in raw or ("layout" in raw and kind in ("erd", "usecase", "c4", "state")) or kind == "bpmn"
     return data, html_text, False, needs_engine
 
 
 # --- Mermaid input and output ---------------------------------------------------------------------------------------------
 def is_mermaid_input(path: Path) -> bool:
-    """A `.mmd` file, or any file whose text does not start with `{` (JSON) or `<` (an HTML page)."""
+    """A `.mmd` file, or any file whose text does not start with `{` (JSON) or `<` (an HTML page or BPMN)."""
+    if is_bpmn_input(path):
+        return False
     if path.suffix.lower() == ".mmd":
         return True
     return not path.read_text(encoding="utf-8-sig").lstrip().startswith(("{", "<"))
@@ -1416,7 +1444,7 @@ def resolve_theme(theme_arg: Optional[str], page_html: Optional[str] = None) -> 
     return tokens, theme, note
 
 
-AUDITS = {"flowchart": FlowchartAudit, "sequence": SequenceAudit, "erd": ErdAudit, "usecase": UsecaseAudit, "c4": C4Audit, "gantt": GanttAudit, "state": StateAudit}
+AUDITS = {"bpmn": BpmnAudit, "flowchart": FlowchartAudit, "sequence": SequenceAudit, "erd": ErdAudit, "usecase": UsecaseAudit, "c4": C4Audit, "gantt": GanttAudit, "state": StateAudit}
 
 
 # Where local icon packs (icons/<pack>.json) are looked for: set by main() (--icons, else next to the input, else ./icons), plus bundled logos
@@ -1568,7 +1596,7 @@ def auto_lane_icons(data: Dict[str, Any]) -> Tuple[Dict[str, Any], str]:
 # Shared component styles (assets/components/<name>.css), in cascade order. The dock comes before the buttons because
 # its `.toolbar-center .btn` rules and `.btn:disabled` have equal weight and the disabled look must win; toggle comes
 # after both so a pressed toggle wins inside the dock.
-COMPONENTS = ("dock", "badge", "button", "toggle", "toast", "hint", "popover", "note", "swatch", "pill", "edge", "frame", "chevron", "port", "item-states", "actionbar", "colorkey", "search")
+COMPONENTS = ("dock", "badge", "button", "toggle", "toast", "hint", "popover", "note", "swatch", "pill", "lane", "edge", "frame", "chevron", "port", "item-states", "actionbar", "colorkey", "search")
 
 
 def components_css() -> str:
@@ -2189,7 +2217,7 @@ def main():
 
     if args.extract:
         ext_p = Path(args.extract)
-        raw = read_data_block_from_path(ext_p)
+        raw = read_bpmn_input(ext_p) if is_bpmn_input(ext_p) else read_data_block_from_path(ext_p)
         kind = raw.get("diagramType") or DEFAULT_TYPE
         # Authoring JSON: the block without its `layout` map (--layout recomputes positions anyway)
         model = from_disk(kind, raw)
@@ -2219,7 +2247,9 @@ def main():
                 else:
                     data.pop("specs", None)
         ext_html_text = ext_p.read_text(encoding="utf-8") if ext_p.is_file() and ext_p.suffix.lower() in (".html", ".htm") else None
-        if args.json:
+        if args.json or kind == "bpmn":
+            if not args.json:
+                print("[INFO] Mermaid has no BPMN diagram, so this is the JSON model.", file=sys.stderr)
             text, what = format_json(data), "Extracted data"
         else:
             # The palette of --theme, else of the theme the page stores, else the default
@@ -2271,7 +2301,7 @@ def main():
             print(note)
 
         data = normalize_diagram_type(data)
-        if (is_html or needs_engine) and data["diagramType"] in ("sequence", "erd", "usecase", "c4", "state"):
+        if (is_html or needs_engine or data["diagramType"] == "bpmn") and data["diagramType"] in ("sequence", "erd", "usecase", "c4", "state", "bpmn"):
             # A sequence page saves no positions and an ER or use case page no routes: run the engine, as the page does on load
             try:
                 data = run_layout(data["diagramType"], data, timeout=args.timeout, browser=args.browser, tokens=tokens)
@@ -2405,7 +2435,7 @@ def main():
             sys.exit(f"[ERROR] {exc}")
 
         # What is left of the long arrows is layout: report it, never a reason to edit the JSON
-        is_long = lambda w: "Long arrow" in w or "long, tangled arrow" in w
+        is_long = lambda w: "Long arrow" in w or "long, tangled arrow" in w or w.startswith("Label overlap")
         for w in [w for w in report["budget_warnings"] if is_long(w)]:
             print(f"[INFO] Layout: {w.split(': split')[0]} ({LAYOUT_NOTE})")
         report["budget_warnings"] = [w for w in report["budget_warnings"] if not is_long(w)]

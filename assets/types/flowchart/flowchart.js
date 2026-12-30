@@ -1,4 +1,4 @@
-      // Node sizes: one home, the engine's landscape profile (engine.js LE_PROFILES.LR; scripts/layout_engine.py mirrors it)
+      // Node sizes: one home, the engine's landscape profile (lane-layout.js LE_PROFILES.LR; scripts/layout_engine.py mirrors it)
       const NODE_WIDTH = LE_PROFILES.LR.NODE_W;
       const NODE_HEIGHT = LE_PROFILES.LR.NODE_H;
       const DECISION_WIDTH = LE_PROFILES.LR.NODE_W;
@@ -8,7 +8,7 @@
 
       // --- DIRECTION ---
       // "direction": "TB" draws the diagram top-to-bottom: lanes become columns and steps run downwards. Node data
-      // is always kept in flow terms (see engine.js LE_PROFILES): n.x runs along the flow from the start of the lane
+      // is always kept in flow terms (see lane-layout.js LE_PROFILES): n.x runs along the flow from the start of the lane
       // track and n.y across the lane from its edge. In a left-to-right diagram those are the screen's x and y; in a
       // top-to-bottom one, n.x is the screen y and n.y the screen x. Every node takes a 104px slot along the flow
       // (a decision's height), and a 96px step is centred in it so steps and decisions line up on one axis.
@@ -488,9 +488,7 @@
       // viewport's left edge, and the pill follows a lane taller than the screen. The pill scales with the diagram
       // exactly like a node, so the lane gutter (sizeLaneGutter) keeps it clear of every node at any zoom. Called
       // after every render and, via plugin.onViewChange, after every pan/zoom.
-      const PILL_INSET = 12;     // diagram px from the visible left edge / the lane's visible top
       let lanePinCache = null;
-      let lastPinScale = null;
       window.addEventListener('resize', () => { lanePinCache = null; });
       function pinLaneHeaders() {
         if (chartData.swimlanes === false) { swimlanesContainer.classList.remove('lanes-pinned'); return; }
@@ -513,60 +511,9 @@
               ph: pill.offsetHeight
             });
           });
-          if (tb) {
-            for (let i = 0; i < lanes.length; i++) {
-              const l = lanes[i];
-              l.laneEl.style.setProperty('--pill-cx', `${Math.max(PILL_INSET, (l.w - l.pw) / 2)}px`);   // centred at rest (exports)
-            }
-          }
           lanePinCache = { left, top, vpW, lanes };
         }
-        const { left, top, vpW, lanes } = lanePinCache;
-        const visLeft = -panX / scale - left;   // viewport's left edge in container coords
-        const visTop = -panY / scale - top;
-        const inset = PILL_INSET;
-        const topSafe = ui.chromeTop ? ui.chromeTop() / scale : 0;
-        const safeTop = visTop + topSafe;
-        const cs = swimlanesContainer.style;
-        if (scale !== lastPinScale) {
-          lastPinScale = scale;
-          cs.setProperty('--rail-b', `${3 / scale}px`);
-        }
-        if (tb) {
-          // Top-to-bottom: lanes are columns, so the stripe and the pills sit at the visible top edge instead,
-          // and each pill follows its column sideways when the column is wider than the screen
-          const y0 = Math.max(0, visTop);
-          const maxPillY = lanes.length ? Math.max(inset, Math.min(...lanes.map(l => l.h - l.ph - inset))) : inset;
-          const pillY = Math.min(Math.max(inset, safeTop + inset), maxPillY);
-          swimlanesContainer.classList.toggle('lanes-pinned', visTop > 0);
-          cs.removeProperty('--rail-x');
-          cs.removeProperty('--pill-x');
-          cs.setProperty('--rail-y', `${y0}px`);
-          cs.setProperty('--pill-y', `${pillY}px`);
-          // Each pill is centred on the visible part of its column (the whole column when it is on screen)
-          const visRight = visLeft + vpW / scale;
-          for (let i = 0; i < lanes.length; i++) {
-            const l = lanes[i];
-            const a = Math.max(0, visLeft - l.offsetLeft), b = Math.min(l.w, visRight - l.offsetLeft);
-            const maxX = Math.max(inset, l.w - l.pw - inset);
-            const x = Math.min(Math.max(b > a ? (a + b - l.pw) / 2 : (l.w - l.pw) / 2, inset), maxX);
-            l.laneEl.style.setProperty('--pill-x', `${x}px`);
-          }
-          placeLaneBar();
-          return;
-        }
-        const x0 = Math.max(0, visLeft);       // visible left edge of the lanes
-        swimlanesContainer.classList.toggle('lanes-pinned', visLeft > 0);
-        cs.removeProperty('--rail-y');
-        cs.removeProperty('--pill-y');
-        cs.setProperty('--rail-x', `${x0}px`);
-        cs.setProperty('--pill-x', `${x0 + inset}px`);
-        for (let i = 0; i < lanes.length; i++) {
-          const l = lanes[i];
-          const maxY = Math.max(inset, l.h - l.ph - inset);
-          const y = Math.min(Math.max(safeTop - l.offsetTop + inset, inset), maxY);
-          l.laneEl.style.setProperty('--pill-y', `${y}px`);
-        }
+        pinLanes(swimlanesContainer, lanePinCache, tb);
         placeLaneBar();
       }
 
@@ -627,7 +574,6 @@
 
       function renderLanes(trackWidth) {
         lanePinCache = null;
-        lastPinScale = null;
         const hoverIdx = hoverLaneEl ? [...lanesRoot.children].indexOf(hoverLaneEl) : -1;
         hoverLaneEl = null;
         lanesRoot.innerHTML = '';
@@ -777,35 +723,7 @@
         return g;
       }
 
-      // Lane icons: lane.icon names an entry of the icon registry (ICONS, assets/icons/default.json). A lane without one
-      // (older files, hand-edited JSON) gets a guess from its name, so every lane pill still carries an icon.
-      const LANE_ICON_GUESS = [
-        [/risk|compliance|security|legal|audit|fraud|admin/, 'shield'],
-        [/customer|client|applicant|requester|end.?user|\buser\b/, 'user'],
-        [/support|help.?desk|service.?desk|call.?cent/, 'headset'],
-        [/finance|billing|treasury|account(?:s|ing)\b/, 'banknote'],
-        [/payment|card/, 'credit-card'],
-        [/warehouse|logistic|shipping|delivery|fulfil/, 'truck'],
-        [/inventory|package|parcel/, 'package'],
-        [/mail|notif|message/, 'mail'],
-        [/external|third.?party|partner|vendor|integration/, 'globe'],
-        [/devops|\bops\b|operat|platform|infra|sre|release/, 'cog'],
-        [/test|\bqa\b|quality|verif/, 'check'],
-        [/\bba\b|analyst|product|requirement|\bpo\b/, 'clipboard'],
-        [/front.?end|\bui\b|\bux\b|web|portal|browser|mobile/, 'monitor'],
-        [/develop|engineer|back.?end|software|\bapi\b|\bcode/, 'code'],
-        [/data|storage/, 'database'],
-        [/engine|system|automat|service|bot|workflow|underwrit/, 'cpu'],
-        [/cloud/, 'cloud'],
-        [/sales|account manager|officer|manager|broker/, 'briefcase'],
-        [/core|lead|exec|board|committee|steer|management/, 'flag']
-      ];
-      function laneIconName(lane) {
-        if (lane.icon && ICONS[lane.icon]) return lane.icon;
-        const name = String(lane.name || '').toLowerCase();
-        const hit = LANE_ICON_GUESS.find(([re]) => re.test(name));
-        return hit ? hit[1] : 'users';
-      }
+      // Lane icons: laneIconName (shell.js)
       function laneIconEl(lane, size = 20) {
         const chip = document.createElement('span');
         chip.className = 'lane-icon';
@@ -954,33 +872,10 @@
 
       // Every node fits its text by width in pixels, not characters ("Dispatch Replacement Laptop" is too wide for a task's
       // two lines at full size, "Dispatch Replacement" + "Laptop" fits once stepped down; narrow shapes need it most): "Specification?" fits a diamond
-      // line, "Standard Spec?" (same length, wider letters) does not. A label that needs a third line steps its
-      // font down 1px at a time, to FIT_MIN_PX (TOKENS.type.fitMin), until it fits the 2-line clamp. data-base-px keeps the
-      // designed size for the legibility report (shell.js), so a fitted label does not count as small text.
-      const FIT_MIN_PX = parseFloat(TOKENS.type.fitMin);
+      // line, "Standard Spec?" (same length, wider letters) does not. The stepping down is fitNodeLabels (shell.js).
       function fitNodeLabel(label, type) {
         if (type !== 'connector') fitNodeLabels([label]);
       }
-      // The same for many labels at once, reading before writing so a render forces one layout, not one per label:
-      // every size is reset, then all are measured together, and only the few that overflow step down (each step
-      // needs a fresh measure of that label alone)
-      function fitNodeLabels(labels) {
-        for (let i = 0; i < labels.length; i++) { labels[i].style.fontSize = ''; delete labels[i].dataset.basePx; }
-        const over = (label) => label.scrollHeight > label.clientHeight + 2 || label.scrollWidth > label.clientWidth + 2;
-        const tooBig = [];
-        for (let i = 0; i < labels.length; i++) {
-          const label = labels[i];
-          if (label.isConnected && over(label)) tooBig.push({ label, base: parseFloat(getComputedStyle(label).fontSize) });
-        }
-        for (const { label, base } of tooBig) {
-          label.dataset.basePx = base;
-          for (let px = Math.ceil(base) - 1; px >= FIT_MIN_PX; px--) {
-            label.style.fontSize = `${px}px`;
-            if (!over(label)) break;
-          }
-        }
-      }
-
       // --- ON-PAGE CONNECTORS ---
       // A pair of lettered circles standing for one long arrow (engine.js ON-PAGE CONNECTORS has the data rules and
       // the layout). A pair is made by splitting a selected arrow (the Split chip), never by wiring circles by hand:

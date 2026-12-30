@@ -1,0 +1,13 @@
+{
+  "diagramType": "bpmn",
+  "schemaVersion": 1,
+  "title": "Business Process",
+  "direction": "LR",
+  "participants": [],
+  "lanes": [],
+  "nodes": [],
+  "events": [],
+  "edges": [],
+  "messages": [],
+  "notes": []
+}

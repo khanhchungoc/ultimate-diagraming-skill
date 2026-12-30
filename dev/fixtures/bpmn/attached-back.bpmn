@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" id="defs" targetNamespace="urn:example:attached">
+  <collaboration id="collab" name="Retry an earlier step">
+    <participant id="pool" processRef="process"/>
+  </collaboration>
+  <process id="process" isExecutable="false">
+    <laneSet id="lanes">
+      <lane id="lane-handler" name="Claim Handler">
+        <flowNodeRef>start</flowNodeRef>
+        <flowNodeRef>collect</flowNodeRef>
+        <flowNodeRef>validate</flowNodeRef>
+        <flowNodeRef>submit</flowNodeRef>
+        <flowNodeRef>done</flowNodeRef>
+      </lane>
+      <lane id="lane-lead" name="Team Lead">
+        <flowNodeRef>audit</flowNodeRef>
+      </lane>
+    </laneSet>
+    <startEvent id="start" name="Start"/>
+    <userTask id="collect" name="Collect Details"/>
+    <userTask id="validate" name="Validate Claim"/>
+    <userTask id="submit" name="Submit Claim"/>
+    <endEvent id="done" name="Done"/>
+    <userTask id="audit" name="Weekly Audit"/>
+    <boundaryEvent id="ev_err" name="Bounced" attachedToRef="submit">
+      <errorEventDefinition id="ev_err_def"/>
+    </boundaryEvent>
+    <sequenceFlow id="flow_start_collect" sourceRef="start" targetRef="collect"/>
+    <sequenceFlow id="flow_collect_validate" sourceRef="collect" targetRef="validate"/>
+    <sequenceFlow id="flow_validate_submit" sourceRef="validate" targetRef="submit"/>
+    <sequenceFlow id="flow_submit_done" sourceRef="submit" targetRef="done"/>
+    <sequenceFlow id="flow_submit_collect" sourceRef="ev_err" targetRef="collect"/>
+    <sequenceFlow id="flow_validate_audit" name="Sampled" sourceRef="validate" targetRef="audit"/>
+  </process>
+</definitions>

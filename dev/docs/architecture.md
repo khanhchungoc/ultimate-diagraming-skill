@@ -12,6 +12,7 @@ assets/
     ortho-router.js         the orthogonal arrow router (`routeEdgesOrthogonal`, `buildCurvedPathWithHops`, `pickClearLabelPosition`): pure JS, no DOM, plain script joined ahead of every `engine.js` (`ENGINE_JS`, `run_engine.mjs`, `engine_runner.py`); the flowchart calls it from `computeAllEdgeRoutes`
     diamond-ends.js         flowchart only: the router's passes for arrows on a decision (shared point and trunk, straighter ways), plain script joined ahead of ortho-router.js
     flow-align.js           flowchart only: the final pass over a swimlane layout (a main step beside its decision moves on with what follows, empty stretches close, steps move later into free columns where arrows get straighter), plain script joined after ortho-router.js; `finishDiagram` in engine.js runs it. `layout_engine.py` lays out trial charts with `stage="draft"` (no pass) and runs it once on the chosen one (`stage="finish"`)
+    lane-layout.js          flowchart and bpmn: the swimlane layout (`runLayoutEngine`, `LE_PROFILES`, `loopSides`), pure JS, plain script joined after ortho-router.js and before engine.js
     help.html               shared help-drawer entries
                             (the font is linked from Google Fonts by `font.href` of the tokens, the page's only network request;
                             offline, or with an empty `href`, the page falls back to `font.stack`)
@@ -22,7 +23,8 @@ assets/
     meta.json               {"title": ...}
     <type>.css, <type>.js   renderer, editing behaviour, plugin registration
     engine.js               layout engine: pure JS, no DOM; the ONE implementation of the type's layout
-    route.js                optional, c4 only: gutter routing `routeC4Edges(nodes, edges)`, a plain script loaded after ortho-router.js and before engine.js (`ENGINE_JS`, run_engine.mjs, engine_runner.py); `dev/check_c4_route.mjs`
+    route.js                optional. c4: gutter routing `routeC4Edges(nodes, edges)`, a plain script loaded after ortho-router.js and before engine.js (`ENGINE_JS`, run_engine.mjs, engine_runner.py); `dev/check_c4_route.mjs`
+                            bpmn: attached-event and message arrows, run after the shared router; engine.js writes the whole drawing to `data.geo` (never saved)
     toolbar.html, stage.html, chrome.html, help.html, default.json
 scripts/
   layout_engine.py          CLI: --layout (Mermaid .mmd or legacy JSON; assembles the HTML page or split artifact folder, prints [DONE]/[NEXT]; --keep-from keeps positions when ids match; --screenshot also renders, dev and theme preview only), --verify, --extract (prints Mermaid; --json for JSON); AUDITS registry
@@ -85,6 +87,7 @@ Every colour, size, font, radius, shadow, icon and text style on a page comes fr
 | `popover` | `.menu` (the Export dropdown) and `.confirm` (the delete bubble) | `ui.confirm(anchor, { message, title?, label, ok? }, onYes)`, `ui.closeConfirm()`, `ui.isConfirmOpen()` |
 | `note` | the note card, its text, leader line, delete and link chips, badge and "+" chip, ghost, the `.note-layer` for cards shown on demand | `ui.noteCard(note, { onDelete, onLink, linkTitle, onCommit, onInput })` |
 | `swatch` | the swatch roles for a colour that matches no palette slot, the colour row and dot | `swatchRow()`, `setSwatch()` |
+| `lane` | `.lane-pill`, `.lane-title` and `.lane-rail`: the floating name pill and colour stripe of a swimlane or outside party; a type adds placement and its own editing | `pinLanes(el, { left, top, vpW, lanes }, tb)` |
 | `edge` | `.edge-line`, `.edge-hit` and the `.edge-label` pill with its in/out/hover/selected states | |
 | `frame` | `.frame-tag`, `.frame-chev`, `.frame-summary`: the tag that names a framed group, its collapse chevron and the row a collapsed frame shrinks to | |
 | `dock` | the floating add and zoom docks and the dock popover | |
@@ -116,6 +119,7 @@ A type's `<type>.js` ends by calling `registerDiagramPlugin({...})`. The shell c
 | `contentEl` | Element whose size is fitted/panned |
 | `report` | CSS selectors the render report scans: `node`, `label`, `labelText`, `nodeText`. Elements must carry `data-node-id` / `data-edge-id`. |
 | `render()` | Draw `chartData` |
+| `readOnly` (optional) | `true` for a view-only type (BPMN). The shell adds `body.read-only` (shell.css hides Save, undo, redo, Tidy, Delete and every `[data-edit]` control or help row), locks the title, shows "View only" and makes save do nothing. Search, theme, Present, export, Fit and Display stay. A type without `fromMermaid` has no Mermaid import or paste. |
 | `tidy()` (optional) | The Tidy button: the plugin lays out, renders and records the undo step itself (it may run the engine in a Web Worker and finish later). Missing means the shell calls `layoutDiagram(chartData)`, `render()` and `updateStatus(true)`. The ERD uses it (see ERD layout and curves) |
 | `tidyResult()` | Publish positions as `<script id="tidy-result">` (used by `?tidy` and the parity check) |
 | `isBackground(el)` | True for blank canvas, so a drag pans instead of selecting |
@@ -191,7 +195,7 @@ The ER diagram lays out and draws its lines in `engine.js`, not in the renderer 
 ### Flowchart direction (`"direction": "TB"`)
 
 A top-to-bottom flowchart uses the same engine, router and audit as a left-to-right one. Node `x`/`y` are always in **flow terms**: `x` runs along the flow (from the start of the lane track) and `y` across the lane (from its edge). Only the sizes change:
-- `engine.js` `useDirection(data)` switches `LE` to `LE_PROFILES.TB`. Nodes are 96px along the flow (a decision's height; a step is centred in it) and 144px across it.
+- `engine.js` `useDirection(data)` switches `LE` to `LE_PROFILES.TB` (`setLaneDirection` in `assets/shell/lane-layout.js`). Nodes are 96px along the flow (a decision's height; a step is centred in it) and 144px across it.
 - `FlowchartAudit` picks the matching sizes.
 - The renderer turns flow terms into the screen: n.x becomes the screen y and n.y the screen x (`placeNodeEl`, `flowPoint`, `flowToContainer`).
 - `routeEdgesOrthogonal` (`assets/shell/ortho-router.js`, called by the flowchart's `computeAllEdgeRoutes`) transposes the node boxes before the route search and the polylines back afterwards (step 5e), so every routing rule is written once, for left to right.

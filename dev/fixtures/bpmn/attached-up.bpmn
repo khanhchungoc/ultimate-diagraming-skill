@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" id="defs" targetNamespace="urn:example:attached">
+  <collaboration id="collab" name="Escalation to the lane above">
+    <participant id="pool" processRef="process"/>
+  </collaboration>
+  <process id="process" isExecutable="false">
+    <laneSet id="lanes">
+      <lane id="lane-lead" name="Team Lead">
+        <flowNodeRef>review</flowNodeRef>
+      </lane>
+      <lane id="lane-handler" name="Claim Handler">
+        <flowNodeRef>start</flowNodeRef>
+        <flowNodeRef>check</flowNodeRef>
+        <flowNodeRef>approve</flowNodeRef>
+        <flowNodeRef>done</flowNodeRef>
+      </lane>
+    </laneSet>
+    <startEvent id="start" name="Start"/>
+    <userTask id="check" name="Check Documents"/>
+    <userTask id="approve" name="Approve Claim"/>
+    <endEvent id="done" name="Done"/>
+    <userTask id="review" name="Lead Review"/>
+    <boundaryEvent id="ev_msg" name="Missing docs" attachedToRef="check">
+      <messageEventDefinition id="ev_msg_def"/>
+    </boundaryEvent>
+    <sequenceFlow id="flow_start_check" sourceRef="start" targetRef="check"/>
+    <sequenceFlow id="flow_check_approve" sourceRef="check" targetRef="approve"/>
+    <sequenceFlow id="flow_approve_done" sourceRef="approve" targetRef="done"/>
+    <sequenceFlow id="flow_check_review" sourceRef="ev_msg" targetRef="review"/>
+    <sequenceFlow id="flow_review_done" sourceRef="review" targetRef="done"/>
+  </process>
+</definitions>

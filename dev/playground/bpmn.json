@@ -1,0 +1,70 @@
+{
+  "diagramType": "bpmn",
+  "schemaVersion": 1,
+  "title": "Insurance Claim Handling",
+  "direction": "LR",
+  "pool": { "id": "insurer", "name": "Insurer" },
+  "participants": [
+    { "id": "customer", "name": "Customer" }
+  ],
+  "lanes": [
+    { "id": "handler", "name": "Claim Handler" },
+    { "id": "assessor", "name": "Assessor" },
+    { "id": "finance", "name": "Finance" }
+  ],
+  "nodes": [
+    { "id": "received", "laneId": "handler", "type": "start", "label": "Claim received", "event": "message" },
+    { "id": "register", "laneId": "handler", "type": "userTask", "label": "Register claim" },
+    { "id": "complete", "laneId": "handler", "type": "exclusive", "label": "Complete?" },
+    { "id": "ask_docs", "laneId": "handler", "type": "userTask", "label": "Request documents" },
+    { "id": "split", "laneId": "assessor", "type": "parallel", "label": "" },
+    { "id": "assess", "laneId": "assessor", "type": "userTask", "label": "Assess damage" },
+    { "id": "fraud", "laneId": "finance", "type": "serviceTask", "label": "Check fraud score" },
+    { "id": "join", "laneId": "assessor", "type": "parallel", "label": "" },
+    { "id": "decide", "laneId": "assessor", "type": "exclusive", "label": "Approve?" },
+    { "id": "reject", "laneId": "assessor", "type": "manualTask", "label": "Write rejection reason" },
+    { "id": "pay", "laneId": "finance", "type": "subprocess", "label": "Pay claim" },
+    { "id": "notify", "laneId": "handler", "type": "userTask", "label": "Notify customer" },
+    { "id": "closed", "laneId": "handler", "type": "end", "label": "Claim closed" },
+    { "id": "cancelled", "laneId": "handler", "type": "end", "label": "Claim cancelled" },
+    { "id": "escalate", "laneId": "assessor", "type": "task", "label": "Escalate to senior assessor" },
+    { "id": "escalated", "laneId": "assessor", "type": "end", "label": "Escalated" },
+    { "id": "ask_docs_end", "laneId": "handler", "type": "end", "label": "Reminder sent" }
+  ],
+  "events": [
+    { "id": "overdue", "host": "assess", "event": "timer", "interrupting": true, "label": "3 days" },
+    { "id": "withdrawn", "host": "register", "event": "message", "interrupting": true, "label": "Withdrawn" },
+    { "id": "reminder", "host": "ask_docs", "event": "timer", "interrupting": false, "label": "7 days" }
+  ],
+  "edges": [
+    { "id": "f1", "from": "received", "to": "register", "label": "" },
+    { "id": "f2", "from": "register", "to": "complete", "label": "" },
+    { "id": "f_missing", "from": "complete", "to": "ask_docs", "label": "No", "default": true },
+    { "id": "f_complete", "from": "complete", "to": "split", "label": "Yes" },
+    { "id": "f3", "from": "ask_docs", "to": "register", "label": "" },
+    { "id": "f4", "from": "split", "to": "assess", "label": "" },
+    { "id": "f5", "from": "split", "to": "fraud", "label": "" },
+    { "id": "f6", "from": "assess", "to": "join", "label": "" },
+    { "id": "f7", "from": "fraud", "to": "join", "label": "" },
+    { "id": "f8", "from": "join", "to": "decide", "label": "" },
+    { "id": "f9", "from": "decide", "to": "pay", "label": "Yes" },
+    { "id": "f10", "from": "decide", "to": "reject", "label": "No" },
+    { "id": "f11", "from": "pay", "to": "notify", "label": "" },
+    { "id": "f12", "from": "reject", "to": "notify", "label": "" },
+    { "id": "f13", "from": "notify", "to": "closed", "label": "" },
+    { "id": "f14", "from": "overdue", "to": "escalate", "label": "" },
+    { "id": "f15", "from": "escalate", "to": "escalated", "label": "" },
+    { "id": "f16", "from": "withdrawn", "to": "cancelled", "label": "" },
+    { "id": "f17", "from": "reminder", "to": "ask_docs_end", "label": "" }
+  ],
+  "messages": [
+    { "id": "m_submit", "from": "customer", "to": "received", "label": "Claim form" },
+    { "id": "m_ask", "from": "ask_docs", "to": "customer", "label": "Request for documents" },
+    { "id": "m_withdraw", "from": "customer", "to": "withdrawn", "label": "Withdrawal" },
+    { "id": "m_result", "from": "notify", "to": "customer", "label": "Decision letter" }
+  ],
+  "notes": [
+    { "id": "sla", "text": "Target: decision within 10 working days.", "targets": ["decide"] }
+  ],
+  "unsupported": []
+}

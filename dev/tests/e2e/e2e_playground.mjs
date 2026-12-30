@@ -73,8 +73,8 @@ const TYPES = {
 };
 const ids = Object.keys(TYPES);
 const flowchartStarterNodes = JSON.parse(readFileSync(join(root, 'dev', 'playground', 'flowchart.json'), 'utf8')).nodes.length;
-// c4, gantt, and state are in the menu alongside the four types checked in the loop below
-const menuIds = [...ids, 'c4', 'gantt', 'state'];
+// c4, gantt, state, and bpmn are in the menu alongside the four types checked in the loop below
+const menuIds = [...ids, 'c4', 'gantt', 'state', 'bpmn'];
 // The first Mermaid line that is not front matter or a %% comment
 const headLine = (text) => text.replace(/\r\n/g, '\n').replace(/^---[\s\S]*?\n---\n/, '').split('\n').find((l) => l.trim() && !l.startsWith('%%')) || '';
 
@@ -291,6 +291,12 @@ try {
   await open('c4');
   t.check('c4: opens on a starter landscape (tiles and arrows), not unsaved, title is the blank title',
     (await count('.c4-node')) >= 3 && (await count('.c4-edge')) >= 2 && !(await unsaved()) && (await titleText()) === 'C4 diagram');
+
+  // bpmn: read-only starter opens with pool, lanes, tasks, events, arrows, and notes
+  await open('bpmn');
+  t.check('bpmn: opens on a starter process (lanes, nodes, edges), not unsaved, title is set',
+    (await count('.bpmn-lane')) >= 2 && (await count('.bpmn-node')) >= 10 && (await count('.edge-line')) >= 10
+    && !(await unsaved()) && (await titleText()) === 'Insurance Claim Handling');
 
   // Quick paste Mermaid in playground: same-type confirm, cross-type auto-detect & switch, manual Import auto-switch, unsupported warning
   const pasteOnPlayground = async (payload) => {

@@ -71,6 +71,9 @@ const TESTS = [
   { id: 'audit_c4',        file: 'test_audit_c4.py',         types: ['c4'] },
   { id: 'audit_gantt',     file: 'test_audit_gantt.py',      types: ['gantt'] },
   { id: 'audit_state',     file: 'test_audit_state.py',      types: ['state'] },
+  { id: 'bpmn_io',         file: 'test_bpmn_io.mjs',         types: ['bpmn'] },
+  { id: 'bpmn_engine',     file: 'test_bpmn_engine.mjs',     types: ['bpmn', 'shell'] },
+  { id: 'bpmn_export',     file: 'test_bpmn_export.mjs',     types: ['bpmn', 'shell'] },
   { id: 'gantt_engine',    file: 'test_gantt_engine.mjs',    types: ['gantt'] },
   { id: 'gantt_mermaid',   file: 'test_gantt_mermaid.mjs',   types: ['gantt'] },
   { id: 'c4_codec',        file: 'test_c4_codec.py',         types: ['c4'] },
@@ -160,14 +163,15 @@ function selectByChangedFiles(paths) {
       wantedTypes.add('shell');
       continue;
     }
-    const typeMatch = /^assets\/types\/(flowchart|sequence|erd|usecase|c4)\//.exec(p)
+    const typeMatch = /^assets\/types\/(flowchart|sequence|erd|usecase|c4|bpmn)\//.exec(p)
       || /^scripts\/audit_(flowchart|sequence|erd|usecase|c4)\.py$/.exec(p)
-      || /^dev\/tests\/fixtures\/(flowchart|sequence|erd|usecase|c4)\//.exec(p)
+      || /^dev\/tests\/fixtures\/(flowchart|sequence|erd|usecase|c4|bpmn)\//.exec(p)
       || /^dev\/examples\/example-(flowchart|sequence|erd|usecase|c4)/.exec(p);
     if (typeMatch) {
       wantedTypes.add(typeMatch[1]);
       continue;
     }
+    if (/^scripts\/(?:bpmn_io\.mjs|(?:bpmn_io|audit_bpmn)\.py)$|^dev\/fixtures\/bpmn\/.*\.bpmn$|^dev\/examples\/example-bpmn.*\.bpmn$/.test(p)) { wantedIds.add('bpmn_io'); wantedIds.add('bpmn_engine'); wantedIds.add('bpmn_export'); continue; }
     if (/^scripts\/subprocess_flow\.py$|^dev\/tests\/fixtures\/subprocess\//.test(p)) { wantedIds.add('subprocess'); continue; }
     if (/^scripts\/build_icon_pack\.py$|^assets\/icons\//.test(p)) { wantedIds.add('icon_pack'); wantedIds.add('tokens'); continue; }
     if (/^scripts\/mermaid_io\.mjs$|^dev\/tests\/fixtures\/mermaid\//.test(p)) { wantedTypes.add('mermaid'); continue; }

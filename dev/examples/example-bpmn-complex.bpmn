@@ -1,0 +1,111 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" id="defs" targetNamespace="urn:example:order">
+  <collaboration id="collab" name="Order to Delivery">
+    <participant id="shop" name="Online Shop" processRef="order"/>
+    <participant id="buyer" name="Buyer"/>
+    <participant id="carrier" name="Parcel Carrier"/>
+    <messageFlow id="m0" name="Purchase order" sourceRef="buyer" targetRef="start"/>
+    <messageFlow id="m1" name="Rejection notice" sourceRef="reject" targetRef="buyer"/>
+    <messageFlow id="m2" name="Tracking link" sourceRef="shipped_msg" targetRef="buyer"/>
+    <messageFlow id="m3" name="Confirmation" sourceRef="buyer" targetRef="confirm"/>
+    <messageFlow id="m4" name="Parcel handover" sourceRef="pick" targetRef="carrier"/>
+    <messageFlow id="m5" name="Change request" sourceRef="buyer" targetRef="cancel"/>
+  </collaboration>
+  <process id="order" isExecutable="false">
+    <laneSet id="ls">
+      <lane id="lane0" name="Sales">
+        <flowNodeRef>start</flowNodeRef>
+        <flowNodeRef>review</flowNodeRef>
+        <flowNodeRef>valid</flowNodeRef>
+        <flowNodeRef>split</flowNodeRef>
+        <flowNodeRef>join</flowNodeRef>
+        <flowNodeRef>done</flowNodeRef>
+        <flowNodeRef>amend</flowNodeRef>
+        <flowNodeRef>amended</flowNodeRef>
+      </lane>
+      <lane id="lane1" name="Warehouse">
+        <flowNodeRef>stock</flowNodeRef>
+        <flowNodeRef>pack_q</flowNodeRef>
+        <flowNodeRef>pick</flowNodeRef>
+        <flowNodeRef>gift</flowNodeRef>
+        <flowNodeRef>pack_j</flowNodeRef>
+        <flowNodeRef>shipped_msg</flowNodeRef>
+        <flowNodeRef>escalate</flowNodeRef>
+        <flowNodeRef>esc_end</flowNodeRef>
+      </lane>
+      <lane id="lane2" name="Finance">
+        <flowNodeRef>charge</flowNodeRef>
+        <flowNodeRef>invoice</flowNodeRef>
+        <flowNodeRef>pay_failed</flowNodeRef>
+        <flowNodeRef>collect</flowNodeRef>
+      </lane>
+      <lane id="lane3" name="Customer Service">
+        <flowNodeRef>reject</flowNodeRef>
+        <flowNodeRef>rejected</flowNodeRef>
+        <flowNodeRef>await_</flowNodeRef>
+        <flowNodeRef>confirm</flowNodeRef>
+        <flowNodeRef>silence</flowNodeRef>
+        <flowNodeRef>chase</flowNodeRef>
+      </lane>
+    </laneSet>
+    <startEvent id="start" name="Order received"><messageEventDefinition/></startEvent>
+    <userTask id="review" name="Review order"/>
+    <exclusiveGateway default="f3" id="valid" name="Order valid?"/>
+    <userTask id="reject" name="Explain rejection"/>
+    <endEvent id="rejected" name="Order rejected"><messageEventDefinition/></endEvent>
+    <parallelGateway id="split" name=""/>
+    <serviceTask id="stock" name="Reserve stock"/>
+    <inclusiveGateway id="pack_q" name="What to pack?"/>
+    <manualTask id="pick" name="Pick and pack items"/>
+    <task id="gift" name="Add gift wrapping"/>
+    <inclusiveGateway id="pack_j" name=""/>
+    <serviceTask id="charge" name="Charge payment"/>
+    <subProcess id="invoice" name="Issue invoice"/>
+    <parallelGateway id="join" name=""/>
+    <intermediateThrowEvent id="shipped_msg" name="Shipping notice"><messageEventDefinition/></intermediateThrowEvent>
+    <eventBasedGateway id="await_" name="Wait for reply"/>
+    <intermediateCatchEvent id="confirm" name="Delivery confirmed"><messageEventDefinition/></intermediateCatchEvent>
+    <intermediateCatchEvent id="silence" name="After 5 days"><timerEventDefinition/></intermediateCatchEvent>
+    <userTask id="chase" name="Contact customer"/>
+    <endEvent id="done" name="Order closed"/>
+    <endEvent id="pay_failed" name="Payment failed"><errorEventDefinition/></endEvent>
+    <userTask id="collect" name="Collect payment manually"/>
+    <userTask id="escalate" name="Escalate stock shortage"/>
+    <userTask id="amend" name="Amend order"/>
+    <endEvent id="esc_end" name="Shortage reported"/>
+    <endEvent id="amended" name="Change logged"/>
+    <boundaryEvent id="late" name="After 48h" attachedToRef="stock" cancelActivity="true"><timerEventDefinition/></boundaryEvent>
+    <boundaryEvent id="cancel" name="Change request" attachedToRef="review" cancelActivity="false"><messageEventDefinition/></boundaryEvent>
+    <boundaryEvent id="declined" name="Card declined" attachedToRef="charge" cancelActivity="true"><errorEventDefinition/></boundaryEvent>
+    <sequenceFlow id="f0" sourceRef="start" targetRef="review"/>
+    <sequenceFlow id="f1" sourceRef="review" targetRef="valid"/>
+    <sequenceFlow id="f2" sourceRef="valid" targetRef="reject" name="No"/>
+    <sequenceFlow id="f3" sourceRef="valid" targetRef="split" name="Yes"/>
+    <sequenceFlow id="f4" sourceRef="reject" targetRef="rejected"/>
+    <sequenceFlow id="f5" sourceRef="split" targetRef="stock"/>
+    <sequenceFlow id="f6" sourceRef="split" targetRef="charge"/>
+    <sequenceFlow id="f7" sourceRef="stock" targetRef="pack_q"/>
+    <sequenceFlow id="f8" sourceRef="pack_q" targetRef="pick" name="Items"/>
+    <sequenceFlow id="f9" sourceRef="pack_q" targetRef="gift" name="Gift"/>
+    <sequenceFlow id="f10" sourceRef="pick" targetRef="pack_j"/>
+    <sequenceFlow id="f11" sourceRef="gift" targetRef="pack_j"/>
+    <sequenceFlow id="f12" sourceRef="charge" targetRef="invoice"/>
+    <sequenceFlow id="f13" sourceRef="invoice" targetRef="join"/>
+    <sequenceFlow id="f14" sourceRef="pack_j" targetRef="join"/>
+    <sequenceFlow id="f15" sourceRef="join" targetRef="shipped_msg"/>
+    <sequenceFlow id="f16" sourceRef="shipped_msg" targetRef="await_"/>
+    <sequenceFlow id="f17" sourceRef="await_" targetRef="confirm"/>
+    <sequenceFlow id="f18" sourceRef="await_" targetRef="silence"/>
+    <sequenceFlow id="f19" sourceRef="confirm" targetRef="done"/>
+    <sequenceFlow id="f20" sourceRef="silence" targetRef="chase"/>
+    <sequenceFlow id="f21" sourceRef="chase" targetRef="done"/>
+    <sequenceFlow id="f22" sourceRef="late" targetRef="escalate"/>
+    <sequenceFlow id="f23" sourceRef="escalate" targetRef="esc_end"/>
+    <sequenceFlow id="f24" sourceRef="cancel" targetRef="amend"/>
+    <sequenceFlow id="f25" sourceRef="amend" targetRef="amended"/>
+    <sequenceFlow id="f26" sourceRef="declined" targetRef="collect"/>
+    <sequenceFlow id="f27" sourceRef="collect" targetRef="pay_failed"/>
+    <textAnnotation id="note1"><text>Stock is held for 48 hours while payment clears.</text></textAnnotation>
+    <association id="a1" sourceRef="stock" targetRef="note1"/>
+  </process>
+</definitions>
