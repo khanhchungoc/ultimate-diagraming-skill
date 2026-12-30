@@ -41,7 +41,7 @@ Describe a process, and your AI agent hands back a single HTML file. Open it in 
 | **Use case** | Actors, goals and system boundaries | ✅ |
 | **C4** | System landscape: people, systems and containers (levels 1–2) | ✅ |
 | **Gantt** | High-level roadmap timeline: calendar dates, Day–Year zoom, nested subtasks, drag & multi-select, FS/SS dependencies, milestones, notes, Today line, local holidays | 🧪 Experimental |
-| **BPMN** | Pools, lanes, events and gateways | 🔜 |
+| **BPMN** | Pools, lanes, events and gateways | ✅ |
 | **State machine** | States and transitions | 🔜 |
 | **Mind map** | Ideas branching from a central topic | 🕐  |
 
@@ -56,6 +56,7 @@ Describe a process, and your AI agent hands back a single HTML file. Open it in 
 | ER diagram<br>[Try live](https://khanhchungoc.github.io/ultimate-diagraming-skill/examples/erd/) | <a href="https://khanhchungoc.github.io/ultimate-diagraming-skill/examples/erd/"><picture><source srcset="docs/img/demo-erd.webp" type="image/webp"><img src="docs/img/demo-erd.poster.jpg" alt="ER diagram demo: zoom out to overview with detail card, drag and drop a new table, zoom in, connect tables, and highlight related tables" width="100%" /></picture></a> |
 | Use case diagram<br>[Try live](https://khanhchungoc.github.io/ultimate-diagraming-skill/examples/usecase/) | <a href="https://khanhchungoc.github.io/ultimate-diagraming-skill/examples/usecase/"><picture><source srcset="docs/img/demo-usecase.webp" type="image/webp"><img src="docs/img/demo-usecase.poster.jpg" alt="Use case diagram demo: drag and drop an actor and use case, search by requirement ID, and collapse and expand the system subject" width="100%" /></picture></a> |
 | C4 diagram<br>[Try live](https://khanhchungoc.github.io/ultimate-diagraming-skill/examples/c4/) | <a href="https://khanhchungoc.github.io/ultimate-diagraming-skill/examples/c4/"><picture><source srcset="docs/img/demo-c4.webp" type="image/webp"><img src="docs/img/demo-c4.poster.jpg" alt="C4 diagram demo: collapse and expand a system boundary, change icon and colour, and add and move a new system" width="100%" /></picture></a> |
+| BPMN diagram<br>[Try live](https://khanhchungoc.github.io/ultimate-diagraming-skill/examples/bpmn-complex/) | [Interactive order-to-delivery process](https://khanhchungoc.github.io/ultimate-diagraming-skill/examples/bpmn-complex/) |
 
 ## Get started
 

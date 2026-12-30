@@ -35,16 +35,25 @@ os.environ["UD_NO_ESBUILD"] = "1"
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts"))
 from engine_runner import run_layout  # noqa: E402
-from layout_engine import assemble_page, choose_flowchart_direction, normalize_diagram_type  # noqa: E402
+from layout_engine import assemble_page, choose_flowchart_direction, is_bpmn_input, normalize_diagram_type, read_bpmn_input  # noqa: E402
 
 
-def build(source: Path) -> str:
-    data = normalize_diagram_type(json.loads(source.read_text(encoding="utf-8")))
+def load_source(source: Path) -> dict:
+    if is_bpmn_input(source):
+        return read_bpmn_input(source)
+    return normalize_diagram_type(json.loads(source.read_text(encoding="utf-8")))
+
+
+def build_from_data(data: dict) -> str:
     if data["diagramType"] == "flowchart" and "direction" not in data:  # as --layout does
         return assemble_page("flowchart", choose_flowchart_direction(data, 30, None)[0])
     if data["diagramType"] == "c4" and "layout" not in data:
         return assemble_page("c4", data)
     return assemble_page(data["diagramType"], run_layout(data["diagramType"], data))
+
+
+def build(source: Path) -> str:
+    return build_from_data(load_source(source))
 
 
 def reader_problems(page: str, title: str) -> list:
@@ -116,15 +125,20 @@ def main() -> int:
     stale = False
     total = 0
     ok_count = 0
-    for source in sorted((ROOT / "dev" / "examples").glob("example-*.json")):
+    examples_dir = ROOT / "dev" / "examples"
+    sources = sorted([*examples_dir.glob("example-*.json"), *examples_dir.glob("example-*.bpmn")])
+    for source in sources:
         target = ROOT / "dev" / "samples" / source.with_suffix(".html").name
-        page = build(source)
+        data = load_source(source)
+        page = build_from_data(data)
         # Compare as text so a CRLF checkout does not look stale.
         current = target.read_text(encoding="utf-8") if target.exists() else None
         if args.check:
             total += 1
             ok = current == page
-            problems = reader_problems(page, json.loads(source.read_text(encoding="utf-8")).get("title") or "")
+            meta_title = json.loads((ROOT / "assets" / "types" / data["diagramType"] / "meta.json").read_text(encoding="utf-8")).get("title", "")
+            title = str(data.get("title") or meta_title)
+            problems = reader_problems(page, title)
             clean = ok and not problems
             ok_count += clean
             stale |= not clean

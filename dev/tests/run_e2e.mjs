@@ -117,6 +117,7 @@ const FIXTURES = {
   c4_example:       { src: 'dev/examples/example-c4.json' },
   gantt_example:    { src: 'dev/examples/example-gantt.json' },
   state_example:    { src: 'dev/examples/example-state.json' },
+  bpmn_example:     { src: 'dev/examples/example-bpmn-complex.bpmn' },
 };
 
 function scrambleFlowchart(srcHtmlPath, outPath) {
@@ -151,6 +152,7 @@ const TESTS = [
   { id: 'c4',              file: 'e2e_c4.mjs',              types: ['c4'],                      weight: 95,  shards: 3, fixtures: [], args: () => [] },
   { id: 'gantt',           file: 'e2e_gantt.mjs',           types: ['gantt'],                   weight: 30,  fixtures: [], args: () => [] },
   { id: 'state',           file: 'e2e_state.mjs',           types: ['state'],                   weight: 30,  fixtures: [], args: () => [] },
+  { id: 'bpmn',            file: 'e2e_bpmn.mjs',            types: ['bpmn'],                    weight: 30,  fixtures: [], args: () => [] },
   { id: 'a11y',            file: 'e2e_a11y.mjs',            types: ['cross', 'shell'],          weight: 40,  fixtures: [], args: () => [] },
   { id: 'components',      file: 'e2e_components.mjs',      types: ['cross', 'shell'],          weight: 25,  fixtures: [], args: () => [] },
   { id: 'device',          file: 'e2e_device.mjs',          types: ['cross', 'shell'],          weight: 45,  fixtures: [], args: () => [], motion: true },
@@ -240,12 +242,13 @@ function selectByChangedFiles(paths) {
       break;
     }
     // Diagram type slices
-    const typeMatch = /^assets\/types\/(flowchart|sequence|erd|usecase|c4)\//.exec(p)
-      || /^scripts\/audit_(flowchart|sequence|erd|usecase|c4)\.py$/.exec(p)
-      || /^dev\/tests\/fixtures\/(flowchart|sequence|erd|usecase|c4)\//.exec(p)
-      || /^dev\/examples\/example-(flowchart|sequence|erd|usecase|c4)/.exec(p);
+    const typeMatch = /^assets\/types\/(flowchart|sequence|erd|usecase|c4|bpmn)\//.exec(p)
+      || /^scripts\/audit_(flowchart|sequence|erd|usecase|c4|bpmn)\.py$/.exec(p)
+      || /^dev\/tests\/fixtures\/(flowchart|sequence|erd|usecase|c4|bpmn)\//.exec(p)
+      || /^dev\/examples\/example-(flowchart|sequence|erd|usecase|c4|bpmn)/.exec(p);
     if (typeMatch) { wantedTypes.add(typeMatch[1]); continue; }
     // Feature-specific files
+    if (/^scripts\/(?:bpmn_io\.mjs|bpmn_io\.py)$|^dev\/fixtures\/bpmn\//.test(p)) { wantedTypes.add('bpmn'); continue; }
     if (/^scripts\/subprocess_flow\.py$|^dev\/tests\/fixtures\/subprocess\//.test(p)) { wantedIds.add('subprocess'); wantedIds.add('motion'); continue; }
     if (/^scripts\/build_icon_pack\.py$|^assets\/icons\//.test(p)) { wantedTypes.add('c4'); continue; }
     if (/^scripts\/mermaid_io\.mjs$|^dev\/tests\/fixtures\/mermaid\//.test(p)) { wantedIds.add('mermaid'); wantedIds.add('erd_copy'); continue; }

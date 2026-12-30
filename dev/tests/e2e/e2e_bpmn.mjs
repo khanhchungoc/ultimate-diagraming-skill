@@ -1,0 +1,371 @@
+// Interaction test for the read-only BPMN diagram plugin:
+//   1. render: claim.bpmn & example-bpmn-complex.bpmn via layout_engine.py, zero errors, pools, closed pools, lanes, tasks, gateways, events, notes, arrows
+//   2. display: Display bubble options — Vertical (#btn-direction), Task icons (#btn-task-icons), Notes (#btn-notes), Lane colours (#btn-lane-colors)
+//   3. export: #more-menu [data-export="bpmn"] visible and downloads valid BPMN 2.0 XML (<definitions + <bpmndi:BPMNDiagram)
+//   4. theme: light <-> dark toggle via #more-menu [data-more="theme"] works cleanly without errors
+//   5. read-only: body.read-only hides edit controls / #btn-delete-selection, no edit handles, click/dblclick do not edit
+//
+// Usage:
+//   node dev/tests/e2e/e2e_bpmn.mjs [--browser <chrome>] [--page <claim.html>] [--complex <complex.html>] [--section <s1,s2>] [--noanim]
+// Exit codes: 0 all passed, 1 setup error, 2 a check failed.
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { tmpdir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { argOf, findBrowser, launch, sleep } from './cdp.mjs';
+
+const browser = findBrowser(argOf('browser'));
+if (!browser) {
+  console.error('[ERROR] Chrome/Chromium not found. Pass --browser <path> or set CHROME.');
+  process.exit(1);
+}
+
+const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
+const work = mkdtempSync(join(tmpdir(), 'e2e_bpmn_'));
+
+function buildPage(srcRel, outName) {
+  const outPath = join(work, outName);
+  const r = spawnSync(
+    'python3',
+    [join(root, 'scripts', 'layout_engine.py'), '--layout', join(root, srcRel), '-o', outPath],
+    { encoding: 'utf8' }
+  );
+  if (r.status !== 0) {
+    console.error(`[ERROR] layout_engine.py failed for ${srcRel}:`, r.stdout, r.stderr);
+    rmSync(work, { recursive: true, force: true });
+    process.exit(1);
+  }
+  return outPath;
+}
+
+const claimPage = argOf('page') ? resolve(argOf('page')) : buildPage('dev/fixtures/bpmn/claim.bpmn', 'bpmn-claim.html');
+const complexPage = argOf('complex') ? resolve(argOf('complex')) : buildPage('dev/examples/example-bpmn-complex.bpmn', 'bpmn-complex.html');
+
+const t = await launch(browser).catch((e) => {
+  console.error('[ERROR]', e.message);
+  rmSync(work, { recursive: true, force: true });
+  process.exit(1);
+});
+
+let code = 0;
+try {
+  const J = JSON.stringify;
+  const count = (sel) => t.ev(`document.querySelectorAll(${J(sel)}).length`);
+  const hasClass = (sel, cls) => t.ev(`!!document.querySelector(${J(sel)})?.classList.contains(${J(cls)})`);
+  const attr = (sel, name) => t.ev(`document.querySelector(${J(sel)})?.getAttribute(${J(name)}) ?? null`);
+  const checkNoErrors = (sec) => {
+    t.check(`${sec}: zero console/page errors`, t.errors.length === 0, t.errors.join(' | '));
+  };
+
+  const inspectRender = () => t.ev(`(() => {
+    const vis = (el) => {
+      const cs = getComputedStyle(el);
+      const r = el.getBoundingClientRect();
+      return cs.display !== 'none' && cs.visibility !== 'hidden' && r.width > 0 && r.height > 0;
+    };
+    const nodes = [...document.querySelectorAll('.bpmn-node[data-node-id]')];
+    const tasks = [...document.querySelectorAll('.bpmn-task')];
+    const attached = [...document.querySelectorAll('.bpmn-node.bpmn-attached[data-event-id]')];
+    const lanes = [...document.querySelectorAll('.bpmn-lane')];
+    const participants = [...document.querySelectorAll('.bpmn-participant[data-participant-id]')];
+    const notes = [...document.querySelectorAll('.note[data-note-id]')];
+    const lines = [...document.querySelectorAll('.edge-line[data-edge-id]')];
+    const messages = lines.filter((p) => p.classList.contains('is-message'));
+    return {
+      surface: document.querySelectorAll('.bpmn-surface').length,
+      poolHeader: document.querySelectorAll('.bpmn-pool-header').length,
+      participants: participants.length,
+      allParticipantsVis: participants.length > 0 && participants.every(vis),
+      lanes: lanes.length,
+      lanePills: document.querySelectorAll('.bpmn-pin .lane-pill').length,
+      nodes: nodes.length,
+      allNodesVis: nodes.length > 0 && nodes.every(vis),
+      tasks: tasks.length,
+      taskIcons: document.querySelectorAll('.bpmn-task-icon').length,
+      gateways: document.querySelectorAll('.bpmn-node:not(.bpmn-task) svg.is-gateway').length,
+      startEvents: document.querySelectorAll('.bpmn-node:not(.bpmn-task) svg.is-start').length,
+      endEvents: document.querySelectorAll('.bpmn-node:not(.bpmn-task) svg.is-end').length,
+      catchEvents: document.querySelectorAll('.bpmn-node:not(.bpmn-task) svg.is-catch').length,
+      throwEvents: document.querySelectorAll('.bpmn-node:not(.bpmn-task) svg.is-throw').length,
+      attached: attached.length,
+      allAttachedVis: attached.length > 0 && attached.every(vis),
+      notes: notes.length,
+      allNotesVis: notes.every(vis),
+      noteLeaders: document.querySelectorAll('.note-leader[data-note-id]').length,
+      lines: lines.length,
+      messages: messages.length,
+      allLinesVis: lines.length > 0 && lines.every((p) => {
+        const cs = getComputedStyle(p);
+        return cs.display !== 'none' && cs.visibility !== 'hidden' && p.getTotalLength() > 0;
+      }),
+    };
+  })()`);
+
+  // ---------------------------------------------------------------------------
+  // 1. render
+  // ---------------------------------------------------------------------------
+  await t.section('render', async () => {
+    await t.open(claimPage);
+    const s = await inspectRender();
+    t.check(
+      'render (claim.bpmn): pool, closed pool, 3 lanes, tasks, gateways, events, notes, and arrows render visibly',
+      s.surface === 1 && s.poolHeader === 1 && s.participants === 1 && s.allParticipantsVis
+        && s.lanes === 3 && s.lanePills === 3
+        && s.nodes === 17 && s.allNodesVis && s.tasks === 8 && s.taskIcons >= 5
+        && s.gateways === 4 && s.startEvents === 1 && s.endEvents === 4
+        && s.attached === 3 && s.allAttachedVis
+        && s.notes === 1 && s.allNotesVis && s.noteLeaders === 1
+        && s.lines === 23 && s.messages === 4 && s.allLinesVis,
+      J(s)
+    );
+    checkNoErrors('render-claim');
+
+    await t.open(complexPage);
+    const c = await inspectRender();
+    t.check(
+      'render (example-bpmn-complex.bpmn): pool, 2 closed pools, 4 lanes, tasks, gateways, catch/throw/attached events, notes, and arrows render visibly',
+      c.surface === 1 && c.poolHeader === 1 && c.participants === 2 && c.allParticipantsVis
+        && c.lanes === 4 && c.lanePills === 4
+        && c.nodes >= 20 && c.allNodesVis && c.tasks >= 10 && c.taskIcons >= 6
+        && c.gateways >= 5 && c.startEvents >= 1 && c.endEvents >= 3 && c.catchEvents >= 2 && c.throwEvents >= 1
+        && c.attached === 3 && c.allAttachedVis
+        && c.notes === 1 && c.allNotesVis && c.noteLeaders === 1
+        && c.lines >= 30 && c.messages === 6 && c.allLinesVis,
+      J(c)
+    );
+    checkNoErrors('render-complex');
+  });
+
+  // ---------------------------------------------------------------------------
+  // 2. display
+  // ---------------------------------------------------------------------------
+  await t.section('display', async () => {
+    await t.open(claimPage);
+
+    const lr0 = await t.ev(`({
+      lr: document.getElementById('bpmn-canvas')?.classList.contains('dir-lr'),
+      tb: document.getElementById('bpmn-canvas')?.classList.contains('dir-tb'),
+      pressed: document.getElementById('btn-direction')?.getAttribute('aria-pressed'),
+      w: document.getElementById('bpmn-canvas')?.offsetWidth,
+      h: document.getElementById('bpmn-canvas')?.offsetHeight,
+    })`);
+    await t.clickOn('#btn-direction');
+    await t.leaveDisplay();
+    await t.settle();
+    const tb1 = await t.ev(`({
+      lr: document.getElementById('bpmn-canvas')?.classList.contains('dir-lr'),
+      tb: document.getElementById('bpmn-canvas')?.classList.contains('dir-tb'),
+      pressed: document.getElementById('btn-direction')?.getAttribute('aria-pressed'),
+      w: document.getElementById('bpmn-canvas')?.offsetWidth,
+      h: document.getElementById('bpmn-canvas')?.offsetHeight,
+    })`);
+    t.check(
+      'display: Vertical (#btn-direction) switches dir-lr -> dir-tb and updates layout',
+      lr0.lr && !lr0.tb && lr0.pressed === 'false'
+        && !tb1.lr && tb1.tb && tb1.pressed === 'true'
+        && (tb1.w !== lr0.w || tb1.h !== lr0.h),
+      `${J(lr0)} -> ${J(tb1)}`
+    );
+
+    await t.clickOn('#btn-direction');
+    await t.leaveDisplay();
+    await t.settle();
+    t.check(
+      'display: clicking Vertical again restores dir-lr',
+      (await hasClass('#bpmn-canvas', 'dir-lr')) && !(await hasClass('#bpmn-canvas', 'dir-tb'))
+        && (await attr('#btn-direction', 'aria-pressed')) === 'false'
+    );
+
+    const icons0 = await count('.bpmn-task-icon');
+    await t.clickOn('#btn-task-icons');
+    await t.leaveDisplay();
+    await t.settle();
+    t.check(
+      'display: Task icons (#btn-task-icons) hides .bpmn-task-icon',
+      icons0 >= 5 && (await count('.bpmn-task-icon')) === 0 && (await attr('#btn-task-icons', 'aria-pressed')) === 'false',
+      `icons0=${icons0}`
+    );
+    await t.clickOn('#btn-task-icons');
+    await t.leaveDisplay();
+    await t.settle();
+    t.check(
+      'display: clicking Task icons again restores .bpmn-task-icon',
+      (await count('.bpmn-task-icon')) === icons0 && (await attr('#btn-task-icons', 'aria-pressed')) === 'true'
+    );
+
+    const notes0 = await count('.note');
+    await t.clickOn('#btn-notes');
+    await t.leaveDisplay();
+    await t.settle();
+    t.check(
+      'display: Notes (#btn-notes) hides .note cards and leaders',
+      notes0 === 1 && (await count('.note')) === 0 && (await count('.note-leader')) === 0
+        && (await attr('#btn-notes', 'aria-pressed')) === 'false'
+    );
+    await t.clickOn('#btn-notes');
+    await t.leaveDisplay();
+    await t.settle();
+    t.check(
+      'display: clicking Notes again restores .note cards and leaders',
+      (await count('.note')) === 1 && (await count('.note-leader')) === 1
+        && (await attr('#btn-notes', 'aria-pressed')) === 'true'
+    );
+
+    t.check(
+      'display: Lane colours (#btn-lane-colors) starts enabled',
+      !(await hasClass('#bpmn-canvas', 'no-colors')) && (await attr('#btn-lane-colors', 'aria-pressed')) === 'true'
+    );
+    await t.clickOn('#btn-lane-colors');
+    await t.leaveDisplay();
+    await t.settle();
+    t.check(
+      'display: Lane colours (#btn-lane-colors) toggles .no-colors on',
+      (await hasClass('#bpmn-canvas', 'no-colors')) && (await attr('#btn-lane-colors', 'aria-pressed')) === 'false'
+    );
+    await t.clickOn('#btn-lane-colors');
+    await t.leaveDisplay();
+    await t.settle();
+    t.check(
+      'display: clicking Lane colours again removes .no-colors',
+      !(await hasClass('#bpmn-canvas', 'no-colors')) && (await attr('#btn-lane-colors', 'aria-pressed')) === 'true'
+    );
+
+    checkNoErrors('display');
+  });
+
+  // ---------------------------------------------------------------------------
+  // 3. export
+  // ---------------------------------------------------------------------------
+  await t.section('export', async () => {
+    const dlDir = mkdtempSync(join(work, 'dl_'));
+    await t.send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: dlDir });
+    await t.open(claimPage);
+
+    await t.clickOn('#btn-more');
+    const menuItem = await t.ev(`(() => {
+      const btn = document.querySelector('#more-menu [data-export="bpmn"]');
+      if (!btn) return null;
+      const r = btn.getBoundingClientRect();
+      return { hidden: btn.hidden, w: r.width, h: r.height, text: (btn.textContent || '').trim() };
+    })()`);
+    t.check(
+      'export: #more-menu shows [data-export="bpmn"]',
+      !!menuItem && !menuItem.hidden && menuItem.w > 0 && menuItem.h > 0 && /bpmn/i.test(menuItem.text),
+      J(menuItem)
+    );
+
+    await t.clickOn('#more-menu [data-export="bpmn"]');
+    let exportedFile = null;
+    const deadline = Date.now() + 8000;
+    while (Date.now() < deadline && !exportedFile) {
+      const names = readdirSync(dlDir);
+      const inFlight = names.some((n) => n.endsWith('.crdownload') || n.endsWith('.tmp'));
+      const fresh = names.find((n) => n.endsWith('.bpmn'));
+      if (fresh && !inFlight) {
+        const full = join(dlDir, fresh);
+        const size = statSync(full).size;
+        if (size > 0) {
+          await sleep(80);
+          if (existsSync(full) && statSync(full).size === size) exportedFile = full;
+        }
+      }
+      if (!exportedFile) await sleep(50);
+    }
+    const xml = exportedFile ? readFileSync(exportedFile, 'utf8') : '';
+    t.check(
+      'export: clicking [data-export="bpmn"] downloads valid BPMN 2.0 XML with BPMNDI diagram',
+      !!exportedFile
+        && xml.includes('<definitions')
+        && xml.includes('http://www.omg.org/spec/BPMN/20100524/MODEL')
+        && xml.includes('<bpmndi:BPMNDiagram')
+        && xml.includes('<bpmndi:BPMNShape')
+        && xml.includes('<bpmndi:BPMNEdge'),
+      exportedFile ? `len=${xml.length}` : 'no .bpmn download'
+    );
+
+    checkNoErrors('export');
+  });
+
+  // ---------------------------------------------------------------------------
+  // 4. theme
+  // ---------------------------------------------------------------------------
+  await t.section('theme', async () => {
+    await t.open(claimPage);
+    const lightBg = await t.ev(`getComputedStyle(document.getElementById('viewport')).backgroundColor`);
+    t.check('theme: starts in light mode', (await t.ev(`document.documentElement.getAttribute('data-theme')`)) !== 'dark');
+
+    await t.clickOn('#btn-more');
+    await t.clickOn('#more-menu [data-more="theme"]');
+    await t.waitFor(`document.documentElement.getAttribute('data-theme') === 'dark'`);
+    await t.settle();
+    const darkState = await t.ev(`({
+      theme: document.documentElement.getAttribute('data-theme'),
+      bg: getComputedStyle(document.getElementById('viewport')).backgroundColor,
+      nodes: document.querySelectorAll('.bpmn-node[data-node-id]').length,
+      lines: document.querySelectorAll('.edge-line[data-edge-id]').length,
+    })`);
+    t.check(
+      'theme: toggling dark mode updates data-theme, viewport background, and keeps diagram rendered',
+      darkState.theme === 'dark' && darkState.bg !== lightBg && darkState.nodes === 17 && darkState.lines === 23,
+      `${lightBg} -> ${J(darkState)}`
+    );
+
+    await t.clickOn('#btn-more');
+    await t.clickOn('#more-menu [data-more="theme"]');
+    await t.waitFor(`document.documentElement.getAttribute('data-theme') === 'light'`);
+    await t.settle();
+    t.check(
+      'theme: toggling back restores light mode and background',
+      (await t.ev(`document.documentElement.getAttribute('data-theme')`)) === 'light'
+        && (await t.ev(`getComputedStyle(document.getElementById('viewport')).backgroundColor`)) === lightBg
+    );
+
+    checkNoErrors('theme');
+  });
+
+  // ---------------------------------------------------------------------------
+  // 5. read-only
+  // ---------------------------------------------------------------------------
+  await t.section('read-only', async () => {
+    await t.open(claimPage);
+
+    const ro = await t.ev(`({
+      bodyReadOnly: document.body.classList.contains('read-only'),
+      status: (document.getElementById('save-status')?.textContent || '').trim(),
+      hiddenControls: ['#btn-delete-selection', '#btn-save', '#btn-undo', '#btn-redo', '#btn-auto-tidy', '.dock-sep', '#btn-import-mermaid']
+        .every((sel) => [...document.querySelectorAll(sel)].every((el) => el.getClientRects().length === 0)),
+      editHandles: document.querySelectorAll('.port, .resize-handle, .edge-handle, .lane-resize').length,
+      titleEditable: document.getElementById('chart-title')?.getAttribute('contenteditable'),
+    })`);
+    t.check(
+      'read-only: body.read-only active, View only badge shown, edit controls and delete button hidden, zero edit handles',
+      ro.bodyReadOnly && ro.status === 'View only' && ro.hiddenControls && ro.editHandles === 0 && ro.titleEditable === 'false',
+      J(ro)
+    );
+
+    await t.clickOn('.bpmn-task');
+    await t.settle();
+    await t.clickOn('#chart-title', { count: 2 });
+    await t.settle();
+    const afterClick = await t.ev(`({
+      selected: document.querySelectorAll('.selected').length,
+      deleteVis: document.getElementById('btn-delete-selection')?.getClientRects().length || 0,
+      titleEditable: document.getElementById('chart-title')?.getAttribute('contenteditable'),
+    })`);
+    t.check(
+      'read-only: clicking a task and double-clicking title do not select, show Delete, or enable editing',
+      afterClick.selected === 0 && afterClick.deleteVis === 0 && afterClick.titleEditable === 'false',
+      J(afterClick)
+    );
+
+    checkNoErrors('read-only');
+  });
+} catch (e) {
+  console.error('[ERROR]', e.stack || e.message);
+  code = 1;
+} finally {
+  await t.close();
+  rmSync(work, { recursive: true, force: true });
+}
+process.exit(code || t.finish());

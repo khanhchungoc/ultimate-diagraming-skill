@@ -4963,6 +4963,7 @@ display: none;
           <button type="button" role="menuitem" data-export="svg">SVG image</button>
           <button type="button" role="menuitem" data-export="png">PNG image (1.5x)</button>
           <button type="button" role="menuitem" data-export="svg-all" hidden>SVG images, every tab</button>
+          <button type="button" role="menuitem" data-export="bpmn" hidden>BPMN (.bpmn)</button>
           <div class="menu-label" role="presentation" data-copy-label>Copy</div>
           <button type="button" role="menuitem" data-copy="mermaid">Mermaid</button>
           <button type="button" role="menuitem" data-copy="svg">SVG (text)</button>
@@ -8016,6 +8017,11 @@ if (format === 'svg') {
 downloadBlob(new Blob([svgDocument(buildExportSvg().svg)], { type: 'image/svg+xml;charset=utf-8' }), 'svg');
 return;
 }
+if (format === 'bpmn') {
+if (typeof plugin.toBpmn !== 'function') throw new Error('this diagram type has no BPMN export');
+downloadBlob(new Blob([plugin.toBpmn()], { type: 'application/xml;charset=utf-8' }), 'bpmn');
+return;
+}
 exportPngBlob().then(b => downloadBlob(b, 'png'), err => alert('PNG export failed: ' + err.message));
 } catch (err) {
 alert('Export failed: ' + err.message);
@@ -8062,6 +8068,7 @@ document.querySelectorAll('[data-copy="svg"]').forEach(el => { el.hidden = !(nav
 const btnImportMermaid = document.getElementById('btn-import-mermaid');
 btnImportMermaid.addEventListener('click', (e) => { e.stopPropagation(); setExportOpen(false); openMermaidImport(); });
 function syncCopyMenu() {
+document.querySelectorAll('[data-export="bpmn"]').forEach(el => { el.hidden = !(plugin && typeof plugin.toBpmn === 'function'); });
 document.querySelectorAll('[data-copy="mermaid"]').forEach(el => { el.hidden = !(plugin && typeof plugin.toMermaid === 'function' && navigator.clipboard && navigator.clipboard.writeText); });
 btnImportMermaid.hidden = !(plugin && typeof plugin.fromMermaid === 'function');
 document.querySelectorAll('[data-copy-label]').forEach(el => { el.hidden = !document.querySelector('[data-copy]:not([hidden])'); });
