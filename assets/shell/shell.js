@@ -3105,6 +3105,11 @@
             downloadBlob(new Blob([svgDocument(buildExportSvg().svg)], { type: 'image/svg+xml;charset=utf-8' }), 'svg');
             return;
           }
+          if (format === 'bpmn') {
+            if (typeof plugin.toBpmn !== 'function') throw new Error('this diagram type has no BPMN export');
+            downloadBlob(new Blob([plugin.toBpmn()], { type: 'application/xml;charset=utf-8' }), 'bpmn');
+            return;
+          }
           exportPngBlob().then(b => downloadBlob(b, 'png'), err => alert('PNG export failed: ' + err.message));
         } catch (err) {
           alert('Export failed: ' + err.message);
@@ -3161,6 +3166,7 @@
       const btnImportMermaid = document.getElementById('btn-import-mermaid');
       btnImportMermaid.addEventListener('click', (e) => { e.stopPropagation(); setExportOpen(false); openMermaidImport(); });
       function syncCopyMenu() {
+        document.querySelectorAll('[data-export="bpmn"]').forEach(el => { el.hidden = !(plugin && typeof plugin.toBpmn === 'function'); });
         document.querySelectorAll('[data-copy="mermaid"]').forEach(el => { el.hidden = !(plugin && typeof plugin.toMermaid === 'function' && navigator.clipboard && navigator.clipboard.writeText); });
         btnImportMermaid.hidden = !(plugin && typeof plugin.fromMermaid === 'function');
         // Drop the "Copy" heading when this browser has no copy items to offer

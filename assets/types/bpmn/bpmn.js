@@ -429,6 +429,7 @@
     contentEl: canvas,
     report: { node: '.bpmn-node', label: '.edge-label', labelText: '.bpmn-edge-text', nodeText: '.bpmn-node-title' },
     render() { render(); syncDir(); },
+    toBpmn: () => writeBpmn(viewData()),
     // The disk format keeps positions in "layout" (disk_format.py bpmn_to_disk / bpmn_from_disk); geo is never written
     fromDisk(disk) {
       const d = { ...disk }, layout = d.layout || {};

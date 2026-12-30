@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const IO_PATH = join(ROOT, 'assets/types/bpmn/io.js');
+const EXPORT_PATH = join(ROOT, 'assets/types/bpmn/export.js');
 
 export function loadBpmnIO() {
   if (!existsSync(IO_PATH)) throw new Error(`missing ${IO_PATH}`);
@@ -14,7 +15,14 @@ export function loadBpmnIO() {
   return new Function(`${src}\nreturn { readBpmn, BpmnError, BPMN_MAX_BYTES, BPMN_MODEL_NS };`)();
 }
 
+export function loadBpmnExport() {
+  if (!existsSync(EXPORT_PATH)) throw new Error(`missing ${EXPORT_PATH}`);
+  const src = readFileSync(EXPORT_PATH, 'utf8');
+  return new Function(`${src}\nreturn { writeBpmn };`)();
+}
+
 export const { readBpmn, BpmnError, BPMN_MAX_BYTES, BPMN_MODEL_NS } = loadBpmnIO();
+export const { writeBpmn } = loadBpmnExport();
 
 function readFilePrefix(filePath, maxBytes) {
   const fd = openSync(filePath, 'r');
