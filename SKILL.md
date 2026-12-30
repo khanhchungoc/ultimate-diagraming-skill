@@ -1,17 +1,17 @@
 ---
 name: ultimate-diagram
 version: 1.15.0
-description: "Create, edit, and read interactive HTML/Artifact diagrams (swimlane flowcharts, sequence, ERD, UML use case, C4, Gantt, state). To read/explain a diagram-data .html, run --extract; never open it whole."
+description: "Create, edit, and read interactive HTML/Artifact diagrams (swimlane flowcharts, BPMN 2.0 .bpmn, sequence, ERD, UML use case, C4, Gantt, state). To read/explain a diagram-data .html, run --extract; never open it whole."
 ---
 
 # Ultimate Diagram Skill
 
-Turn a process description into one self-contained, editable HTML diagram. You write only the logical diagram as Mermaid; the tooling does layout, styling and the audit.
+Turn a process description into one self-contained HTML diagram. You write only the logical model (Mermaid, JSON for `c4`, or XML for `bpmn`); the tooling does layout, styling and the audit.
 
 **Paths and files:**
 - `<skill-dir>` is the folder containing this `SKILL.md`. Run scripts by full path (`python "<skill-dir>/scripts/layout_engine.py" ...`; use `python3` where `python` is not on PATH).
-- **Workspace**: write only the final HTML there: the user's path, else `<title-slug>.html` in the workspace root. The HTML embeds its data; leave no `.mmd` or `.json` in the workspace unless the user asked for one.
-- **Scratch**: the authoring `.mmd` goes to the host's scratch directory (else the system temp directory). Pass `--rm-input` to `--layout` so it deletes the scratch `.mmd` automatically on `[DONE]`; do not run a separate remove command, check the deletion or probe the workspace afterwards.
+- **Workspace**: write only the final HTML there: the user's path, else `<title-slug>.html` in the workspace root. The HTML embeds its data; leave no `.mmd`, `.json`, or `.bpmn` in the workspace unless the user asked for one.
+- **Scratch**: the authoring input goes to the host's scratch directory (else the system temp directory). Pass `--rm-input` to `--layout` so it deletes a scratch `.mmd` automatically on `[DONE]`; do not run a separate remove command, check the deletion or probe the workspace afterwards.
 
 ---
 
@@ -23,11 +23,12 @@ Applies only if your tools include `Artifact`; otherwise write the HTML file as 
 
 ## Pick the diagram type
 
-The first line of the Mermaid decides the type.
+The first line (or file format) decides the type.
 
-| Mermaid | Use for | Type reference |
+| Format / Header | Use for | Type reference |
 |---|---|---|
 | `flowchart` | Swimlane process flows with decisions, loops, subprocess tabs, and Spec Mode | [references/types/flowchart.md](references/types/flowchart.md) |
+| `bpmn` (XML, `<scratch>.bpmn`) | Read-only BPMN 2.0 processes: typed tasks and events, boundary events, gateways, pools, message flows | [references/types/bpmn.md](references/types/bpmn.md) |
 | `sequenceDiagram` | Time-ordered messages between participants (API calls, system flows) | [references/types/sequence.md](references/types/sequence.md) |
 | `erDiagram` | Database schema: tables, columns, keys and crow's-foot relationships | [references/types/erd.md](references/types/erd.md) |
 | `flowchart` + `%% @type usecase` | UML use cases: actors, system boundaries, include/extend and generalization | [references/types/usecase.md](references/types/usecase.md) |
@@ -43,12 +44,12 @@ Make exactly these calls. The type reference and the command below are the compl
 
 1. **Read** the type reference. Decide the structure once from it.
    - **Trace the requirements** before writing. Follow the type reference structure. For processes, trace *clause → actor → step, decision, outcome, or detail*, and split clauses joined by "and" (such as `3 quotes AND budget approval`) into two steps. Map `flowchart` rules, thresholds, SLAs, and decision matrices to `%% @spec` blocks per [references/types/flowchart.md](references/types/flowchart.md), and map details for other types to notes per their type reference. When sources disagree on an actor, order, or figure, follow the more detailed source (step text over a summary table) and record the conflict for the report.
-2. **Write the diagram once** to `<scratch>.mmd` (or `<scratch>.json` for `c4`) with your file-write tool. Keep every label within the type reference word limit. Longer text truncates with `...` and shows on hover. Do not add pixel coordinates, `PYTHONIOENCODING`, `python -c`, or helper `.py` scripts. Include every step in the user scope.
-3. **Run one command** (3 tool calls total: Read type reference, Write `<scratch.mmd>` or `<scratch.json>`, Run this command), writing the HTML straight to the target path (needs Node.js, else Chrome, Chromium, or Edge, with `--browser <path>` to select a browser):
+2. **Write the diagram once** to `<scratch>.mmd` (`<scratch>.json` for `c4`, `<scratch>.bpmn` for `bpmn`) with your file-write tool. Keep every label within the type reference word limit. Longer text truncates with `...` and shows on hover. Do not add pixel coordinates, `PYTHONIOENCODING`, `python -c`, or helper `.py` scripts. Include every step in the user scope.
+3. **Run one command** (3 tool calls total: Read type reference, Write `<scratch.mmd>`, `<scratch.json>`, or `<scratch.bpmn>`, Run this command), writing the HTML straight to the target path (needs Node.js, else Chrome, Chromium, or Edge, with `--browser <path>` to select a browser):
    ```shell
    python "<skill-dir>/scripts/layout_engine.py" --layout <scratch.mmd> -o <target.html> --rm-input
    ```
-   (Pass `<scratch.json>` instead of `<scratch.mmd>` for `c4`.)
+   (Pass `<scratch.json>` for `c4`, or `<scratch.bpmn>` for `bpmn`.)
 4. **Read the last line of the output.** You fix data only: layout and rendering are the engine's job. Do not open or screenshot the HTML to check it.
 
    | Last line | Action |
@@ -71,7 +72,7 @@ Use to summarize, explain or answer questions about a diagram page: an `.html` f
    ```shell
    python "<skill-dir>/scripts/layout_engine.py" --extract <page.html or diagram.json>
    ```
-   For a `c4` page `--extract` prints Mermaid C4 for one level (no notes, no async, nothing inside a collapsed group): add `--json` for the whole model, or read only the lines the page's line 2 names (the `"diagram-data"` JSON block).
+   For a `c4` page `--extract` prints Mermaid C4 for one level (no notes, no async, nothing inside a collapsed group): add `--json` for the whole model, or read only the lines the page's line 2 names (the `"diagram-data"` JSON block). For a `bpmn` page `--extract` prints the JSON model.
    A flowchart with subprocess flows prints an outline, the parent, then the children; add `--sub <slug>` for one child or `--flat` for the whole flow expanded in place.
 2. Answer from that Mermaid alone. [references/reading.md](references/reading.md) lists the conventions that are not plain Mermaid.
 
@@ -83,7 +84,7 @@ Use when the user saved edits in the browser, or asks to change a diagram that a
    ```shell
    python "<skill-dir>/scripts/layout_engine.py" --extract <target.html> -o <scratch.mmd>
    ```
-   (For `c4`, pass `--json -o <scratch.json>`.)
+   (For `c4`, pass `--json -o <scratch.json>`. For `bpmn`, edit the `.bpmn` file and run `--layout`, or extract and edit `<scratch.json>`.)
    If the task is only to read the diagram, use *Procedure: Read an Existing Diagram* instead; do not re-layout.
 2. **Edit `<scratch>.mmd`** (or `<scratch>.json` for `c4`) with your file-edit tool. Never use shell text rewrites because they can corrupt UTF-8 characters such as `«»`. Then run:
    ```shell
@@ -106,8 +107,8 @@ Only when creating or updating a diagram linked with or alongside another HTML p
 - **HTML page or Artifact** (present mode by default): read [references/embedding.md](references/embedding.md).
 - **Host app (sandboxed iframe, Save through the parent)**: [references/host-contract.md](references/host-contract.md).
 - **Markdown (`.md`) file**: after creating or updating the diagram, ask once whether to embed it as a **static PNG image** or a **Mermaid block**:
-  - **Static PNG** (recommended for `usecase`, `c4`, or to preserve exact layout, swimlanes, icons, and styling): run `python "<skill-dir>/scripts/render_screenshot.py" --input <target.html> --output <target.png> --no-report` and insert `![<title>](<relative-path-to-png>)` into the `.md` file. Works in VS Code, Kiro, Cursor, Antigravity, and GitHub.
-  - **Mermaid block** (standard `flowchart`, `sequenceDiagram`, `erDiagram`, `gantt` only — not `usecase` or `c4`): run `python "<skill-dir>/scripts/layout_engine.py" --extract <target.html>` and insert a ` ```mermaid ` fenced block into the `.md` file.
+  - **Static PNG** (recommended for `usecase`, `c4`, `bpmn`, or to preserve exact layout, swimlanes, icons, and styling): run `python "<skill-dir>/scripts/render_screenshot.py" --input <target.html> --output <target.png> --no-report` and insert `![<title>](<relative-path-to-png>)` into the `.md` file. Works in VS Code, Kiro, Cursor, Antigravity, and GitHub.
+  - **Mermaid block** (standard `flowchart`, `sequenceDiagram`, `erDiagram`, `gantt` only — not `usecase`, `c4`, or `bpmn`): run `python "<skill-dir>/scripts/layout_engine.py" --extract <target.html>` and insert a ` ```mermaid ` fenced block into the `.md` file.
 
 ---
 
