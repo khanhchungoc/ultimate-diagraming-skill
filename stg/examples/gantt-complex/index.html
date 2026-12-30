@@ -18066,6 +18066,7 @@ const line = htmlEl('div', 'gantt-marker-line');
 line.dataset.markerId = m.id;
 const flag = htmlEl('div', 'gantt-marker-flag');
 flag.dataset.markerId = m.id;
+flag.setAttribute('role', 'img');
 rec = { line, flag };
 els.markers.set(m.id, rec);
 }
