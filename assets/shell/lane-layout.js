@@ -298,6 +298,16 @@
             (fwdOut[e.from] = fwdOut[e.from] || []).push(e.to);
             (fwdIn[e.to] = fwdIn[e.to] || []).push(e.from);
           });
+          const spanOf = (n) => {
+            const r = ranks[n.id] || 0;
+            const seen = new Set();
+            (fwdOut[n.id] || []).forEach(v => {
+              if (!nodeMap[v] || nodeMap[v].laneId !== n.laneId || (ranks[v] || 0) !== r + 1) return;
+              const sameLanePreds = (fwdIn[v] || []).filter(p => nodeMap[p] && nodeMap[p].laneId === n.laneId);
+              if (sameLanePreds.length && sameLanePreds.every(p => p === n.id)) seen.add(v);
+            });
+            return Math.max(1, seen.size);
+          };
           const maxSubInLane = {};
           groups.forEach(g => {
             maxSubInLane[g.laneId] = Math.max(maxSubInLane[g.laneId] || 0, g.list.length - 1);
@@ -337,26 +347,37 @@
               const ps = sub[p];
               return (ps !== undefined && ps <= maxSub) ? ps : null;
             };
+            const spans = new Map(g.list.map(n => [n.id, spanOf(n)]));
             const used = new Set();
             const prefs = new Map();
-            g.list.forEach(n => {
+            let minTrack = 0;
+            g.list.forEach((n, idx) => {
               const ps = prefOf(n);
               prefs.set(n.id, ps);
-              if (ps !== null && !used.has(ps)) {
+              const sp = (idx < g.list.length - 1) ? spans.get(n.id) : 1;
+              if (ps !== null && ps >= minTrack && !used.has(ps)) {
                 sub[n.id] = ps;
-                used.add(ps);
+                for (let k = 0; k < sp; k += 1) used.add(ps + k);
                 keptTrack.add(n.id);
+                minTrack = ps + sp;
+              } else {
+                minTrack += sp;
               }
             });
-            let prevSub = -1;
+            let prevEnd = 0;
             g.list.forEach((n, idx) => {
-              if (sub[n.id] !== undefined) { prevSub = sub[n.id]; return; }
+              const sp = (idx < g.list.length - 1) ? spans.get(n.id) : 1;
+              if (sub[n.id] !== undefined) {
+                prevEnd = sub[n.id] + sp;
+                maxSubInLane[g.laneId] = Math.max(maxSubInLane[g.laneId] || 0, sub[n.id]);
+                return;
+              }
               const ps = prefs.get(n.id);
-              let nextSub = maxSub + 1;
+              let nextSub = Infinity;
               for (let j = idx + 1; j < g.list.length; j++) {
                 if (sub[g.list[j].id] !== undefined) { nextSub = sub[g.list[j].id]; break; }
               }
-              const start = Math.max(ps !== null ? ps : 0, prevSub + 1);
+              const start = Math.max(ps !== null ? ps : 0, prevEnd);
               let s = start;
               while (s < nextSub && used.has(s)) s += 1;
               if (s >= nextSub) {
@@ -364,8 +385,9 @@
                 while (used.has(s)) s += 1;
               }
               sub[n.id] = s;
-              used.add(s);
-              prevSub = s;
+              for (let k = 0; k < sp; k += 1) used.add(s + k);
+              maxSubInLane[g.laneId] = Math.max(maxSubInLane[g.laneId] || 0, s);
+              prevEnd = s + sp;
             });
           });
           // Center single-node hubs that fan out to 3+ same-lane tracks (and their linear entry prefix)
@@ -398,9 +420,14 @@
           const slid = new Set();
           groups.forEach(g => {
             if (g.list.length < 2) return;
-            const usedAtRank = new Set(g.list.map(m => sub[m.id]));
-            g.list.slice(1).forEach(n => {
+            const usedAtRank = new Set();
+            g.list.forEach((m, mi) => {
+              const sp = (mi < g.list.length - 1) ? spanOf(m) : 1;
+              for (let k = 0; k < sp; k += 1) usedAtRank.add(sub[m.id] + k);
+            });
+            g.list.slice(1).forEach((n, sliceIdx) => {
               if (sub[n.id] === 0 || keptTrack.has(n.id)) return;
+              const spN = (sliceIdx + 1 < g.list.length - 1) ? spanOf(n) : 1;
               const myL = laneIdx[n.laneId] || 0;
               const nbrLanes = [
                 ...(revAdj[n.id] || []).filter(p => nodeMap[p]).map(p => laneIdx[nodeMap[p].laneId] || 0),
@@ -434,7 +461,7 @@
                 const slot = slots.find(x => x - X[n.id] <= maxSlide
                   && row0.every(m => clear(x, X[m.id])) && !blocked(x));
                 if (slot !== undefined) {
-                  usedAtRank.delete(sub[n.id]);
+                  for (let k = 0; k < spN; k += 1) usedAtRank.delete(sub[n.id] + k);
                   X[n.id] = slot;
                   sub[n.id] = 0;
                   slid.add(n.id);
@@ -442,12 +469,16 @@
                 }
               }
               if (sub[n.id] > 0) {
+                const freeSpan = (s) => {
+                  for (let k = 0; k < spN; k += 1) if (usedAtRank.has(s + k)) return false;
+                  return true;
+                };
                 let s = 1;
-                while (s < sub[n.id] && usedAtRank.has(s)) s += 1;
+                while (s < sub[n.id] && !freeSpan(s)) s += 1;
                 if (s < sub[n.id]) {
-                  usedAtRank.delete(sub[n.id]);
+                  for (let k = 0; k < spN; k += 1) usedAtRank.delete(sub[n.id] + k);
                   sub[n.id] = s;
-                  usedAtRank.add(s);
+                  for (let k = 0; k < spN; k += 1) usedAtRank.add(s + k);
                 }
               }
             });

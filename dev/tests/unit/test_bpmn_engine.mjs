@@ -165,6 +165,24 @@ for (const [name, model] of Object.entries(models)) {
   }
 }
 assert.deepEqual(faults, [], 'message arrows are clear');
+
+// nested same-lane branch ordering in example-bpmn-complex: gift sits between pick and escalate/esc_end, so f9 and f23 do not cross
+const orthoCross = (pa, pb) => segments(pa).some(([a, b]) => segments(pb).some(([c, d]) => {
+  const va = Math.abs(a[0] - b[0]) < 1, vb = Math.abs(c[0] - d[0]) < 1;
+  if (va === vb) return false;
+  const [[vx], [vy1, vy2]] = va ? [[a[0]], [a[1], b[1]].sort((u, v) => u - v)] : [[c[0]], [c[1], d[1]].sort((u, v) => u - v)];
+  const [[hy], [hx1, hx2]] = va ? [[c[1]], [c[0], d[0]].sort((u, v) => u - v)] : [[a[1]], [a[0], b[0]].sort((u, v) => u - v)];
+  return hx1 + 1 < vx && vx < hx2 - 1 && vy1 + 1 < hy && hy < vy2 - 1;
+}));
+for (const direction of ['LR', 'TB']) {
+  const data = run(models.complex, direction), { geo } = data;
+  const axis = direction === 'TB' ? 'x' : 'y';
+  assert.ok(geo.nodes.pick[axis] < geo.nodes.gift[axis], `complex ${direction}: pick before gift`);
+  assert.ok(geo.nodes.gift[axis] < geo.nodes.escalate[axis], `complex ${direction}: gift before escalate`);
+  assert.ok(geo.nodes.gift[axis] < geo.nodes.esc_end[axis], `complex ${direction}: gift before esc_end`);
+  assert.ok(!orthoCross(geo.edges.f9.points, geo.edges.f23.points), `complex ${direction}: f9 does not cross f23`);
+  assert.equal(geo.edges.f9.points.length - 2, 1, `complex ${direction}: f9 has 1 bend`);
+}
 delete models.complex;
 
 const odd = weird();
