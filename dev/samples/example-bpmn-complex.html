@@ -2778,7 +2778,9 @@ margin: var(--space-40);
 --text-main: var(--flow-text-main);
 --bg-panel: var(--flow-bg-panel);
 --lane-alt-bg: var(--flow-lane-alt-bg);
+--lane-hover-bg: var(--flow-lane-hover-bg);
 --end-bg: var(--flow-end-bg);
+--lane-r: calc(var(--radius-4xl) - 1px);
 --lane-title-size: var(--text-xl-plus);
 --lane-title-weight: var(--weight-medium);
 color: var(--text-main);
@@ -2797,13 +2799,23 @@ body.embed .bpmn-surface { box-shadow: none; }
 .bpmn-lane {
 position: absolute;
 box-sizing: border-box;
-background: var(--bg-panel);
+--lane-bg: var(--bg-panel);
+background: var(--lane-bg);
+border-bottom: 1px solid var(--border-dark);
+transition: background-color var(--dur-micro) var(--curve-inout);
 }
-.bpmn-lane.is-alt { background: var(--lane-alt-bg); }
-.dir-lr .bpmn-lane { border-bottom: 1px solid var(--border-dark); }
-.dir-tb .bpmn-lane { border-right: 1px solid var(--border-dark); }
-.dir-lr .bpmn-lane.is-last { border-bottom: none; }
-.dir-tb .bpmn-lane.is-last { border-right: none; }
+.bpmn-lane.is-last { border-bottom: none; }
+.bpmn-lane.lane-alt { --lane-bg: var(--lane-alt-bg); }
+.bpmn-lane:is(.lane-hover, .lane-selected) { --lane-bg: var(--lane-hover-bg); }
+.bpmn-lane.is-dim { opacity: var(--dim); filter: var(--dim-filter); }
+body.exporting .bpmn-lane.is-dim { opacity: 1 !important; filter: none !important; }
+.bpmn-pool-clip {
+position: absolute;
+overflow: hidden;
+border-radius: var(--lane-r);
+pointer-events: none;
+z-index: 41;
+}
 .bpmn-pool-header {
 position: absolute;
 display: flex;
@@ -2812,14 +2824,17 @@ justify-content: center;
 box-sizing: border-box;
 overflow: hidden;
 background: var(--bg-panel);
+border-left: 1px solid var(--border-dark);
+border-right: 1px solid var(--border-dark);
 font-size: var(--text-xl);
 font-weight: var(--weight-semibold);
+pointer-events: auto;
+transform: translateX(var(--pool-head-x, 0px));
 }
-.dir-lr .bpmn-pool-header { border-right: 1px solid var(--border-dark); }
-.dir-tb .bpmn-pool-header { border-bottom: 1px solid var(--border-dark); }
 .bpmn-pool-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; max-height: 100%; padding: var(--space-4); }
-.dir-lr .bpmn-pool-header .bpmn-pool-name,
-.dir-tb .bpmn-participant .bpmn-pool-name { writing-mode: vertical-rl; transform: rotate(180deg); }
+.bpmn-pool-header .bpmn-pool-name { writing-mode: vertical-rl; transform: rotate(180deg); translate: 0 var(--pool-name-y, 0px); }
+body.exporting .bpmn-pool-header { transform: translateX(0) !important; }
+body.exporting .bpmn-pool-header .bpmn-pool-name { translate: none !important; }
 .bpmn-participant {
 position: absolute;
 display: flex;
@@ -2833,19 +2848,49 @@ background: var(--bg-panel);
 box-shadow: var(--shadow-canvas);
 font-size: var(--lane-title-size);
 font-weight: var(--lane-title-weight);
+transition: background-color var(--dur-micro) var(--curve-inout);
 }
+.bpmn-participant:is(:hover, .lane-hover, .lane-selected) { background: var(--lane-hover-bg); }
+.bpmn-participant.is-dim { opacity: var(--dim); filter: var(--dim-filter); }
+body.exporting .bpmn-participant.is-dim { opacity: 1 !important; filter: none !important; }
+.bpmn-participant .bpmn-pool-name { transform: translateX(var(--part-name-x, 0px)); }
+body.exporting .bpmn-participant .bpmn-pool-name { transform: none !important; }
 body.embed .bpmn-participant { box-shadow: none; }
 .bpmn-layer { position: absolute; inset: 0; pointer-events: none; }
 .bpmn-layer > * { pointer-events: auto; }
 .bpmn-layer.is-labels { z-index: 25; }
 .bpmn-layer.is-pills { z-index: 40; }
-.bpmn-layer > .bpmn-pin { position: absolute; pointer-events: none; --lane-bg: var(--bg-panel); --lane-stripe: var(--sw-stripe, var(--text-soft)); }
-.bpmn-layer > .bpmn-pin.is-alt { --lane-bg: var(--lane-alt-bg); }
+.bpmn-layer > .bpmn-pin {
+position: absolute;
+pointer-events: none;
+--lane-bg: var(--bg-panel);
+--swatch-color: var(--lane-color);
+--lane-stripe: var(--sw-stripe, var(--text-soft));
+--lane-pill-solid: var(--sw-pill-solid);
+}
+.bpmn-layer > .bpmn-pin.lane-alt { --lane-bg: var(--lane-alt-bg); }
+.bpmn-layer > .bpmn-pin:is(.lane-hover, .lane-selected) { --lane-bg: var(--lane-hover-bg); }
+#bpmn-canvas:not(.no-colors) .bpmn-layer > .bpmn-pin:is(.lane-hover, .lane-selected) .lane-pill {
+background: var(--sw-pill-bg);
+color: var(--sw-pill-ink);
+}
+.bpmn-layer > .bpmn-pin.is-dim { opacity: var(--dim); filter: var(--dim-filter); }
+body.exporting .bpmn-layer > .bpmn-pin.is-dim { opacity: 1 !important; filter: none !important; }
 .no-colors .bpmn-layer > .bpmn-pin { --lane-stripe: var(--text-soft); }
 .bpmn-clip { position: absolute; inset: 0; overflow: hidden; }
-#bpmn-canvas .lane-pill { max-width: 260px; pointer-events: auto; }
-#bpmn-canvas.dir-lr .lane-pill { margin-left: var(--rail-b, 3px); }
-#bpmn-canvas.dir-tb .lane-pill { margin-top: var(--rail-b, 3px); }
+#bpmn-canvas:not(.has-pool-header) .bpmn-layer.is-pills:not(.lanes-pinned) .bpmn-pin:is(.is-first, .is-last) .lane-rail,
+body.exporting #bpmn-canvas:not(.has-pool-header) .bpmn-pin:is(.is-first, .is-last) .lane-rail {
+width: var(--lane-r);
+}
+#bpmn-canvas:not(.has-pool-header) .bpmn-layer.is-pills:not(.lanes-pinned) .bpmn-pin.is-first .lane-rail,
+body.exporting #bpmn-canvas:not(.has-pool-header) .bpmn-pin.is-first .lane-rail {
+border-top-left-radius: var(--lane-r);
+}
+#bpmn-canvas:not(.has-pool-header) .bpmn-layer.is-pills:not(.lanes-pinned) .bpmn-pin.is-last .lane-rail,
+body.exporting #bpmn-canvas:not(.has-pool-header) .bpmn-pin.is-last .lane-rail {
+border-bottom-left-radius: var(--lane-r);
+}
+#bpmn-canvas .lane-pill { max-width: 260px; pointer-events: auto; margin-left: var(--rail-b, 3px); }
 #bpmn-canvas .lane-pill:hover { box-shadow: var(--halo); }
 .bpmn-node { position: absolute; }
 .bpmn-layer > .bpmn-node { z-index: 20; }
@@ -2905,6 +2950,7 @@ line-clamp: 3;
 .edge-label {
 transform: translate(-50%, -50%);
 z-index: 30;
+transition: border-color var(--dur-micro) var(--curve-out), background-color var(--dur-micro) var(--curve-inout), clip-path var(--dur-micro) var(--curve-out), opacity var(--dur-micro) var(--curve-out);
 }
 .edge-label:not(:hover, .hl-in, .hl-out) { clip-path: inset(3.5px 4.5px round 3px); background: var(--label-lane-bg); }
 .bpmn-edge-text {
@@ -3013,9 +3059,6 @@ body.embed .bpmn-notice, body.capture .bpmn-notice { display: none; }
   <div class="dock-area">
   <div class="toolbar-center" role="toolbar" aria-label="Edit the diagram">
       <!-- Display options (gathered into one Display bubble): view only, never saved (bpmn.js) -->
-      <button id="btn-direction" data-display-option class="btn" title="Switch between a left-to-right and a top-to-bottom layout" aria-label="Vertical" aria-pressed="false">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5l0 14"/><path d="M18 13l-6 6"/><path d="M6 13l6 6"/></svg><span class="btn-label">Vertical</span>
-      </button>
       <button id="btn-task-icons" data-display-option class="btn" title="Show or hide the task icons" aria-label="Task icons" aria-pressed="true">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 7a4 4 0 1 0 8 0a4 4 0 0 0 -8 0"/><path d="M6 21v-2a4 4 0 0 1 4 -4h4a4 4 0 0 1 4 4v2"/></svg><span class="btn-label">Task icons</span>
       </button>
@@ -3107,7 +3150,7 @@ body.embed .bpmn-notice, body.capture .bpmn-notice { display: none; }
         <div class="help-group-title">BPMN (read-only)</div>
         <ul class="help-list">
           <li class="help-row"><span class="help-label">Trace a step's arrows</span><span class="help-keys"><kbd>Hover</kbd></span></li>
-          <li class="help-row"><span class="help-label">Direction, icons, notes, colours</span><span class="help-keys"><kbd>Display</kbd></span></li>
+          <li class="help-row"><span class="help-label">Icons, notes, colours</span><span class="help-keys"><kbd>Display</kbd></span></li>
           <li class="help-row"><span class="help-label">Present</span><span class="help-keys"><kbd>Esc</kbd> exits</span></li>
         </ul>
       </div>
@@ -11502,9 +11545,9 @@ const ATTACHED_SIZE = 40, ATTACHED_GAP = 8, ATTACHED_STUB = 20, ATTACHED_APPROAC
 const ATTACHED_BEND = 160, ATTACHED_CROSS = 200, ATTACHED_NEAR = 14;
 const ATTACHED_DIRS = [[1, 0], [0, 1], [-1, 0], [0, -1]];
 const ATTACHED_SIDES = { right: 0, bottom: 1, left: 2, top: 3 };
-function attachedSpots(host, tb) {
+function attachedSpots(host) {
 const out = [];
-(tb ? ['right', 'bottom', 'left', 'top'] : ['bottom', 'right', 'top', 'left']).forEach(side => {
+['bottom', 'right', 'top', 'left'].forEach(side => {
 const flat = side === 'top' || side === 'bottom', len = flat ? host.w : host.h;
 const back = ATTACHED_SIZE / 2 + (flat ? ATTACHED_GAP : 4);
 [len - back, len / 2, back].forEach(at => {
@@ -11527,18 +11570,18 @@ return n + segs.filter(s => (Math.abs(s.a[1] - s.b[1]) < 1) !== flat
 && s.a[run] > Math.min(a[run], b[run]) && s.a[run] < Math.max(a[run], b[run])
 && a[fix] > Math.min(s.a[fix], s.b[fix]) && a[fix] < Math.max(s.a[fix], s.b[fix])).length;
 }, 0);
-function placeAttachedEvents({ boxes, events, tb, edges = [], routes = new Map(), mainEdges = [], round, laneDividers, labelMaxW,
+function placeAttachedEvents({ boxes, events, edges = [], routes = new Map(), mainEdges = [], round, laneDividers, labelMaxW,
 keep = new Map(), labels = [], roomy = [] }) {
 const segs = mainEdges.flatMap(e => (routes.has(e.id) ? attachedSegments(routes.get(e.id).points, e.id, e.to) : []));
 const lineBoxes = segs.map(s => ({ x: Math.min(s.a[0], s.b[0]) - 2, y: Math.min(s.a[1], s.b[1]) - 2,
 w: Math.abs(s.a[0] - s.b[0]) + 4, h: Math.abs(s.a[1] - s.b[1]) + 4 }));
 const out = new Map(), centre = b => [b.x + b.w / 2, b.y + b.h / 2];
-const far = ev => { const to = boxes.get((ev.toIds || [])[0]); return to ? centre(to)[tb ? 1 : 0] : 0; };
+const far = ev => { const to = boxes.get((ev.toIds || [])[0]); return to ? centre(to)[0] : 0; };
 events.map((ev, i) => [ev, i]).sort((a, b) => far(b[0]) - far(a[0]) || a[1] - b[1]).forEach(([ev]) => {
 const host = boxes.get(ev.hostId);
 if (!host) return;
 const others = [...boxes.values()].filter(b => b !== host).concat(lineBoxes, labels, keep.get(ev.hostId) || []);
-const spots = attachedSpots(host, tb);
+const spots = attachedSpots(host);
 const apart = spots.filter(c => ![...out.values()].some(o => bpmnOverlaps(attachedGrow(c, 2), o)));
 const free = apart.filter(c => !others.some(o => bpmnOverlaps(c, o)));
 const targets = (ev.toIds || []).map(id => boxes.get(id)).filter(Boolean).map(centre);
@@ -11555,7 +11598,7 @@ guess: targets.reduce((n, p) => n + attachedBendGuess(c, c.side, p), 0) }))
 let best = null;
 guessed.slice(0, own.length ? 6 : 1).forEach(({ c, messages }) => {
 const trial = own.length ? [...routeAttachedEdges({ boxes, eventBoxes: new Map([...out, [ev.id, c]]), edges: own, routes,
-mainEdges, round, laneDividers, labelMaxW, tb }).out.values()] : [];
+mainEdges, round, laneDividers, labelMaxW }).out.values()] : [];
 const cramped = roomy.includes(c.side) ? 0 : trial.filter(r => r.lw && [...boxes.values(), ...labels, ...out.values(), c].some(b => bpmnOverlaps(b,
 { x: r.midX - r.lw / 2, y: r.midY - r.lh / 2, w: r.lw, h: r.lh }))).length;
 const score = [cramped, messages + trial.reduce((n, r) => n + r.points.length - 2, 0),
@@ -11678,7 +11721,7 @@ if (c < dist[ns]) { dist[ns] = c; prev[ns] = state; push(c, ns, null); }
 }
 return null;
 }
-function attachedGrid(boxes, segs, laneDividers, tb, wx, wy) {
+function attachedGrid(boxes, segs, laneDividers, wx, wy) {
 const ex = [], ey = [];
 const axis = (list, lo, size) => list.push(lo - 20, lo + size + 20, lo + size / 2);
 boxes.forEach(b => { axis(ex, b.x, b.w); axis(ey, b.y, b.h); });
@@ -11690,7 +11733,7 @@ reach = Math.max(reach, b[k] + b[s]);
 });
 list.push(Math.min(...boxes.map(b => b[k])) - 36, reach + 36);
 });
-laneDividers.forEach(v => (tb ? ex : ey).push(v - 16, v + 16));
+laneDividers.forEach(v => ey.push(v - 16, v + 16));
 segs.forEach(s => {
 if (Math.abs(s.a[0] - s.b[0]) < 1) ex.push(s.a[0] - 16, s.a[0] + 16);
 else ey.push(s.a[1] - 16, s.a[1] + 16);
@@ -11760,11 +11803,11 @@ labels.push({ x: r.midX - size.w / 2, y: r.midY - size.h / 2, ...size });
 });
 return { segs, labels, leaving, entering, note };
 }
-function routeAttachedEdges({ boxes, eventBoxes, edges, routes, labelMaxW, mainEdges = [], round = new Set(), reserved = [], laneDividers = [], tb = false }) {
+function routeAttachedEdges({ boxes, eventBoxes, edges, routes, labelMaxW, mainEdges = [], round = new Set(), reserved = [], laneDividers = [] }) {
 const ctx = attachedContext({ routes, mainEdges, labelMaxW });
 const { segs, labels } = ctx;
 const nodeBoxes = [...boxes.values()], icons = [...eventBoxes.values()];
-const laneLines = laneDividers.map(v => ({ a: tb ? [v, -1e6] : [-1e6, v], b: tb ? [v, 1e6] : [1e6, v], lane: true }));
+const laneLines = laneDividers.map(v => ({ a: [-1e6, v], b: [1e6, v], lane: true }));
 const exits = icons.map(b => {
 const [dx, dy] = ATTACHED_DIRS[ATTACHED_SIDES[b.side]], len = ATTACHED_STUB + 8;
 return { x: b.x + Math.min(0, dx) * len, y: b.y + Math.min(0, dy) * len, w: b.w + Math.abs(dx) * len, h: b.h + Math.abs(dy) * len };
@@ -11789,7 +11832,7 @@ const goals = attachedGoals(target, round.has(e.to), ctx.leaving.get(e.to) || []
 (end, p) => attachedStepCost(end, p, others, [], [], e.to) < Infinity,
 (p, end) => attachedStepCost(p, end, [], segs, labels, e.to));
 if (!goals.length) continue;
-const [xs, ys] = attachedGrid(nodeBoxes.concat(icons, reserved), segs, laneDividers, tb,
+const [xs, ys] = attachedGrid(nodeBoxes.concat(icons, reserved), segs, laneDividers,
 [stub[0], ...goals.map(g => g.p[0])], [stub[1], ...goals.map(g => g.p[1])]);
 found = attachedSearch([{ p: stub, dir: side, cost: 0 }], goals, xs, ys, stepCost);
 if (found) break;
@@ -11848,10 +11891,10 @@ add(side, [dx ? cx + dx * reach(b.w / 2) : cx + off, dy ? cy + dy * reach(b.h / 
 });
 return spots;
 }
-function routeMessageEdges({ messages, shapes, boxes, eventBoxes, ctx, labelMaxW, reserved = [], borders = [], laneDividers = [], tb = false }) {
+function routeMessageEdges({ messages, shapes, boxes, eventBoxes, ctx, labelMaxW, reserved = [], borders = [], laneDividers = [] }) {
 const { segs, labels } = ctx;
 const nodeBoxes = [...boxes.values()], icons = [...eventBoxes.values()];
-const laneLines = laneDividers.map(v => ({ a: tb ? [v, -1e6] : [-1e6, v], b: tb ? [v, 1e6] : [1e6, v], lane: true }));
+const laneLines = laneDividers.map(v => ({ a: [-1e6, v], b: [1e6, v], lane: true }));
 const used = new Map(), routed = [];
 messages.forEach(e => {
 const a = shapes.get(e.from), z = shapes.get(e.to);
@@ -11875,7 +11918,7 @@ if (!startSpots.length || !goals.length) continue;
 const lines = segs.concat(laneLines);
 const stepCost = (p, q) => attachedStepCost(p, q, obstacles, lines, labels, e.id);
 const all = nodeBoxes.concat(icons, reserved, [a.box, z.box]);
-const [xs, ys] = attachedGrid(all, segs, laneDividers, tb,
+const [xs, ys] = attachedGrid(all, segs, laneDividers,
 [...startSpots, ...goals].map(g => g.p[0]), [...startSpots, ...goals].map(g => g.p[1]));
 found = attachedSearch(startSpots.map(s => ({ ...s, dir: s.side })), goals, xs, ys, stepCost);
 if (found) break;
@@ -11901,7 +11944,7 @@ return attachedFinish(routed, segs, solid, labels.concat(borders), labelMaxW, ga
 const BPMN = {
 TASK_W: 144, TASK_H: 96, EVENT: 44, GATEWAY: 60,
 LANE_GUTTER: 12, LANE_PILL_PAD: 48, LANE_PILL_MAX: 260, LANE_PILL_H: 32, POOL_HEADER: 36, BAR: 56, BAR_GAP: 72, BAR_STACK: 16,
-LABEL_W: 140, LABEL_LINES: 3, LABEL_LINE_H: 18, ROOM_LR: 80, ROOM_TB: 128, NOTE_W: 160, NOTE_PAD: 8, TASK_ICON: 18, SUB_MARK: 16, MARGIN: 8, END_PAD: 48,
+LABEL_W: 140, LABEL_LINES: 3, LABEL_LINE_H: 18, ROOM_LR: 80, NOTE_W: 160, NOTE_PAD: 8, TASK_ICON: 18, SUB_MARK: 16, MARGIN: 8, END_PAD: 48,
 };
 const BPMN_EVENTS = new Set(['start', 'end', 'catch', 'throw']);
 const BPMN_GATEWAYS = new Set(['exclusive', 'parallel', 'inclusive', 'eventBased']);
@@ -11931,17 +11974,16 @@ else if (from) edges.push({ ...out, from });
 });
 return { lanes, nodes, events, edges, attached };
 }
-function bpmnFrame(lanes, tb, left, top) {
+function bpmnFrame(lanes, left, top) {
 const start = new Map();
 let across = 0;
 lanes.forEach(l => { start.set(l.id, across); across += l.height; });
-const rect = (x, y, w, h) => (tb ? { x: left + y, y: top + x, w: h, h: w } : { x: left + x, y: top + y, w, h });
+const rect = (x, y, w, h) => ({ x: left + x, y: top + y, w, h });
 return { start, across, rect };
 }
-function bpmnBoxes(model, frame, tb) {
-const slotW = tb ? LE.NODE_W : BPMN.TASK_W, slotH = tb ? BPMN.TASK_W : BPMN.TASK_H;
+function bpmnBoxes(model, frame) {
 return new Map(model.nodes.map(n => {
-const r = frame.rect(n.x, frame.start.get(n.laneId) + n.y, slotW, slotH);
+const r = frame.rect(n.x, frame.start.get(n.laneId) + n.y, BPMN.TASK_W, BPMN.TASK_H);
 const w = n.kind === 'task' ? BPMN.TASK_W : n.kind === 'event' ? BPMN.EVENT : BPMN.GATEWAY;
 const h = n.kind === 'task' ? BPMN.TASK_H : w;
 return [n.id, { x: r.x + (r.w - w) / 2, y: r.y + (r.h - h) / 2, w, h }];
@@ -11955,7 +11997,7 @@ if (n.src.type === 'subprocess') list.push({ x: b.x + (b.w - BPMN.SUB_MARK) / 2,
 return [n.id, list];
 }));
 }
-function bpmnAttachedEvents(data, model, boxes, tb, routes, laneDividers, roomy) {
+function bpmnAttachedEvents(data, model, boxes, routes, laneDividers, roomy) {
 const nodeAt = new Map(model.nodes.map(n => [n.src.id, boxes.get(n.id)]));
 const bars = new Map(bpmnBarSides(data, model).map(b => [b.p.id, b.after ? 1e5 : -1e5]));
 const aims = v => (data.messages || []).flatMap(m => {
@@ -11963,63 +12005,60 @@ const other = m && (m.from === v.src.id ? m.to : m.to === v.src.id ? m.from : nu
 const host = boxes.get(v.host);
 if (nodeAt.has(other)) { const b = nodeAt.get(other); return [[b.x + b.w / 2, b.y + b.h / 2]]; }
 if (!bars.has(other)) return [];
-return [tb ? [bars.get(other), host.y + host.h / 2] : [host.x + host.w / 2, bars.get(other)]];
+return [[host.x + host.w / 2, bars.get(other)]];
 });
 const main = model.edges.filter(e => e.label && routes.has(e.id)).map(e => {
 const r = routes.get(e.id), size = bpmnLabelSize(e.label, LE.LABEL_MAX_W);
 return { x: r.midX - size.w / 2, y: r.midY - size.h / 2, ...size };
 });
-return placeAttachedEvents({ boxes, tb, routes, mainEdges: model.edges, laneDividers, labelMaxW: LE.LABEL_MAX_W, labels: main, roomy,
+return placeAttachedEvents({ boxes, routes, mainEdges: model.edges, laneDividers, labelMaxW: LE.LABEL_MAX_W, labels: main, roomy,
 keep: bpmnKeep(model, boxes), round: new Set(model.nodes.filter(n => n.kind !== 'task').map(n => n.id)),
 edges: model.attached.map(e => ({ id: e.id, from: e.event, to: e.to, label: e.label })),
 events: model.events.map(v => ({ id: v.id, hostId: v.host, aims: aims(v), toIds: model.attached.filter(e => e.event === v.id).map(e => e.to) })) });
 }
-function bpmnMainRoutes(model, boxes, tb, laneDividers) {
+function bpmnMainRoutes(model, boxes, laneDividers) {
 const kindOf = new Map(model.nodes.map(n => [n.id, n.kind]));
 return new Map(Object.entries(routeEdgesOrthogonal({
 chartData: { nodes: model.nodes.map(n => ({ id: n.id, laneId: n.laneId, type: n.kind === 'task' ? 'task' : n.kind === 'gateway' ? 'decision' : 'event' })),
 edges: model.edges.map(e => ({ id: e.id, from: e.from, to: e.to, label: e.label })) },
-tb, boxes: Object.fromEntries(boxes), laneDividers,
+tb: false, boxes: Object.fromEntries(boxes), laneDividers,
 loopSide: loopSides(model.nodes, model.edges, model.lanes), labelMaxW: LE.LABEL_MAX_W,
 outlineInset: (node, r, side, pos) => bpmnInset(kindOf.get(node.id), r, side, pos),
 })));
 }
 const bpmnPillW = name => Math.min(BPMN.LANE_PILL_MAX, bpmnText(name).length * FONT_M.label * 1.2 + BPMN.LANE_PILL_PAD);
-function bpmnDirection(tb) {
-setLaneDirection(tb);
-if (!tb) LE.DEC_H = LE.NODE_H;
+function bpmnDirection() {
+setLaneDirection(false);
+LE.DEC_H = LE.NODE_H;
 }
 function layoutDiagram(data) {
-const tb = data.direction === 'TB';
 const model = bpmnModel(data);
-bpmnDirection(tb);
+bpmnDirection();
 const lanes = model.lanes.map(l => ({ id: l.id }));
 const nodes = model.nodes.map(n => ({ id: n.id, laneId: n.laneId, type: n.type, label: n.label }));
 const edges = [...model.edges, ...model.attached].map(e => ({ id: e.id, from: e.from, to: e.to, label: e.label }));
 runLayoutEngine(lanes, nodes, edges);
 model.nodes.forEach((n, i) => { n.x = nodes[i].x; n.y = nodes[i].y; });
 model.lanes.forEach((l, i) => { l.height = lanes[i].height || LE.LANE_MIN; });
-bpmnMakeRoom(data, model, tb);
+bpmnMakeRoom(data, model);
 model.nodes.forEach(n => { n.src.x = n.x; n.src.y = n.y; });
 model.lanes.forEach(l => { l.src.height = l.height; });
 routeDiagram(data);
 }
-function bpmnMakeRoom(data, model, tb) {
+function bpmnMakeRoom(data, model) {
 if (!model.events.length) return;
-const frame = bpmnFrame(model.lanes, tb, 0, 0), boxes = bpmnBoxes(model, frame, tb);
+const frame = bpmnFrame(model.lanes, 0, 0), boxes = bpmnBoxes(model, frame);
 const dividers = model.lanes.slice(0, -1).map(l => frame.start.get(l.id) + l.height);
-const icons = bpmnAttachedEvents(data, model, boxes, tb, bpmnMainRoutes(model, boxes, tb, dividers), dividers,
-tb ? ['left', 'right'] : ['top', 'bottom']);
-const room = tb ? BPMN.ROOM_TB : BPMN.ROOM_LR;
-const slot = tb ? BPMN.TASK_W : BPMN.TASK_H;
+const icons = bpmnAttachedEvents(data, model, boxes, bpmnMainRoutes(model, boxes, dividers), dividers, ['top', 'bottom']);
+const room = BPMN.ROOM_LR, slot = BPMN.TASK_H;
 model.lanes.forEach(l => {
 const inLane = model.nodes.filter(n => n.laneId === l.id);
 let before = 0, after = 0;
 model.events.forEach(v => {
 const host = inLane.find(n => n.id === v.host), icon = icons.get(v.id);
 if (!host || !icon) return;
-if (icon.side === (tb ? 'left' : 'top')) before = Math.max(before, room - host.y);
-else if (icon.side === (tb ? 'right' : 'bottom')) after = Math.max(after, room - (l.height - host.y - slot));
+if (icon.side === 'top') before = Math.max(before, room - host.y);
+else if (icon.side === 'bottom') after = Math.max(after, room - (l.height - host.y - slot));
 });
 inLane.forEach(n => { n.y += before; });
 l.height += before + after;
@@ -12074,34 +12113,30 @@ return { p, after: mean > (model.lanes.length - 1) / 2 };
 });
 }
 function routeDiagram(data) {
-const tb = data.direction === 'TB';
 const model = bpmnModel(data);
 if (model.nodes.some(n => !Number.isFinite(n.src.x) || !Number.isFinite(n.src.y))) return layoutDiagram(data);
-bpmnDirection(tb);
+bpmnDirection();
 model.nodes.forEach(n => { n.x = n.src.x; n.y = n.src.y; });
 model.lanes.forEach(l => {
-const need = Math.max(0, ...model.nodes.filter(n => n.laneId === l.id).map(n => n.y + (tb ? BPMN.TASK_W : BPMN.TASK_H) + 24));
+const need = Math.max(0, ...model.nodes.filter(n => n.laneId === l.id).map(n => n.y + BPMN.TASK_H + 24));
 l.height = Math.max(Number.isFinite(l.height) ? l.height : LE.LANE_MIN, need);
 });
-const pill = Math.max(...model.lanes.map(l => (tb ? BPMN.LANE_GUTTER * 3
-: bpmnPillW(l.src.name))));
+const pill = Math.max(...model.lanes.map(l => bpmnPillW(l.src.name)));
 const gutter = Math.max(0, Math.ceil(BPMN.LANE_GUTTER * 2 + pill - (LE.START_X - 24)));
 const header = data.pool && bpmnText(data.pool.name) ? BPMN.POOL_HEADER : 0;
-const slotAlong = tb ? LE.NODE_W : BPMN.TASK_W;
-let along = Math.max(tb ? 360 : 560, ...model.nodes.map(n => n.x + slotAlong + BPMN.END_PAD)) + gutter;
+let along = Math.max(560, ...model.nodes.map(n => n.x + BPMN.TASK_W + BPMN.END_PAD)) + gutter;
 const across = model.lanes.reduce((s, l) => s + l.height, 0);
 const bars = bpmnBarSides(data, model);
 const sizeOf = list => (list.length ? list.length * (BPMN.BAR + BPMN.BAR_STACK) - BPMN.BAR_STACK + BPMN.BAR_GAP : 0);
 const before = bars.filter(b => !b.after), after = bars.filter(b => b.after);
-const left = tb ? sizeOf(before) : header, top = tb ? header : sizeOf(before);
-const frame = bpmnFrame(model.lanes, tb, left + (tb ? 0 : gutter), top + (tb ? gutter : 0));
-const boxes = bpmnBoxes(model, frame, tb);
-const laneRect = (l, len) => (tb ? { x: left + frame.start.get(l.id), y: top, w: l.height, h: len }
-: { x: left, y: top + frame.start.get(l.id), w: len, h: l.height });
-const laneDividers = model.lanes.slice(0, -1).map(l => (tb ? left : top) + frame.start.get(l.id) + l.height);
+const left = header, top = sizeOf(before);
+const frame = bpmnFrame(model.lanes, left + gutter, top);
+const boxes = bpmnBoxes(model, frame);
+const laneRect = (l, len) => ({ x: left, y: top + frame.start.get(l.id), w: len, h: l.height });
+const laneDividers = model.lanes.slice(0, -1).map(l => top + frame.start.get(l.id) + l.height);
 const nodeByid = new Map(model.nodes.map(n => [n.id, n]));
-const routes = bpmnMainRoutes(model, boxes, tb, laneDividers);
-const icons = bpmnAttachedEvents(data, model, boxes, tb, routes, laneDividers);
+const routes = bpmnMainRoutes(model, boxes, laneDividers);
+const icons = bpmnAttachedEvents(data, model, boxes, routes, laneDividers);
 const mainLabels = model.edges.filter(e => e.label && routes.has(e.id)).map(e => {
 const r = routes.get(e.id), size = bpmnLabelSize(e.label, LE.LABEL_MAX_W);
 return { x: r.midX - size.w / 2, y: r.midY - size.h / 2, ...size };
@@ -12132,23 +12167,23 @@ place(v.src.id, icons.get(v.id), v.label, ['bottomRight', 'topRight', 'right', '
 });
 const reserved = [...labels.values()];
 const attached = routeAttachedEdges({
-boxes, eventBoxes: icons, routes, mainEdges: model.edges, labelMaxW: LE.LABEL_MAX_W, laneDividers, tb, reserved,
+boxes, eventBoxes: icons, routes, mainEdges: model.edges, labelMaxW: LE.LABEL_MAX_W, laneDividers, reserved,
 round: new Set(model.nodes.filter(n => n.kind !== 'task').map(n => n.id)),
 edges: model.attached.map(e => ({ id: e.id, from: e.event, to: e.to, label: e.label })),
 });
-const far = [...routes.values(), ...attached.out.values()].flatMap(r => r.points.map(p => p[tb ? 1 : 0]))
-.concat(reserved.map(b => (tb ? b.y + b.h : b.x + b.w)));
-along = Math.max(along, Math.max(0, ...far) + 24 - (tb ? top : left));
-const lanesEnd = (tb ? left : top) + across;
-const pool = data.pool ? (tb ? { x: left, y: 0, w: across, h: header + along } : { x: 0, y: top, w: header + along, h: across }) : null;
-if (pool) pool.header = tb ? { x: left, y: 0, w: across, h: header } : { x: 0, y: top, w: header, h: across };
-const barRect = (at) => (tb ? { x: at, y: 0, w: BPMN.BAR, h: header + along } : { x: 0, y: at, w: header + along, h: BPMN.BAR });
+const far = [...routes.values(), ...attached.out.values()].flatMap(r => r.points.map(p => p[0]))
+.concat(reserved.map(b => b.x + b.w));
+along = Math.max(along, Math.max(0, ...far) + 24 - left);
+const lanesEnd = top + across;
+const pool = data.pool ? { x: 0, y: top, w: header + along, h: across } : null;
+if (pool) pool.header = { x: 0, y: top, w: header, h: across };
+const barRect = (at) => ({ x: 0, y: at, w: header + along, h: BPMN.BAR });
 const participants = new Map(), shapes = new Map();
 [[before, false], [after, true]].forEach(([list, isAfter]) => list.forEach((b, i) => {
 const off = BPMN.BAR_GAP + i * (BPMN.BAR + BPMN.BAR_STACK);
-const rect = barRect(isAfter ? lanesEnd + off : (tb ? left : top) - off - BPMN.BAR);
+const rect = barRect(isAfter ? lanesEnd + off : top - off - BPMN.BAR);
 participants.set(b.p.id, rect);
-shapes.set(b.p.id, { box: rect, kind: 'bar', side: ATTACHED_SIDES[tb ? (isAfter ? 'left' : 'right') : (isAfter ? 'top' : 'bottom')] });
+shapes.set(b.p.id, { box: rect, kind: 'bar', side: ATTACHED_SIDES[isAfter ? 'top' : 'bottom'] });
 }));
 model.nodes.forEach(n => shapes.set(n.src.id, { box: boxes.get(n.id), key: n.id, kind: n.kind === 'task' ? 'task' : n.kind === 'gateway' ? 'diamond' : 'round' }));
 model.events.forEach(v => { if (icons.has(v.id)) shapes.set(v.src.id, { box: icons.get(v.id), key: v.id, kind: 'icon', host: boxes.get(v.host) }); });
@@ -12157,8 +12192,8 @@ const list = (data.messages || []).filter(m => m && (shapes.has(m.from) || (pool
 if (pool) {
 const facing = other => {
 const o = shapes.get(other);
-const first = o && (tb ? o.box.x < left : o.box.y < top);
-return { box: pool, kind: 'bar', pool: true, side: ATTACHED_SIDES[tb ? (first ? 'left' : 'right') : (first ? 'top' : 'bottom')] };
+const first = o && o.box.y < top;
+return { box: pool, kind: 'bar', pool: true, side: ATTACHED_SIDES[first ? 'top' : 'bottom'] };
 };
 list.forEach(m => {
 if (m.from === data.pool.id) shapes.set(m.from, facing(m.to));
@@ -12168,15 +12203,15 @@ else if (m.to === data.pool.id) shapes.set(m.to, facing(m.from));
 const headers = pool ? [pool.header] : [];
 const messages = routeMessageEdges({
 messages: list.map(m => ({ id: m.id, from: m.from, to: m.to, label: bpmnText(m.label) })),
-shapes, boxes, eventBoxes: icons, ctx: attached.ctx, borders: pool ? bpmnBorders(pool) : [], labelMaxW: LE.LABEL_MAX_W, reserved: reserved.concat(headers), laneDividers, tb,
+shapes, boxes, eventBoxes: icons, ctx: attached.ctx, borders: pool ? bpmnBorders(pool) : [], labelMaxW: LE.LABEL_MAX_W, reserved: reserved.concat(headers), laneDividers,
 });
 const pills = [];
 model.lanes.forEach(l => {
 if (!bpmnText(l.src.name)) return;
-const r = laneRect(l, along), w = tb ? Math.min(bpmnPillW(l.src.name), r.w - 16) : bpmnPillW(l.src.name);
-pills.push({ x: tb ? r.x + (r.w - w) / 2 : r.x + 12, y: r.y + 12, w, h: tb ? BPMN.LANE_PILL_H + 20 : BPMN.LANE_PILL_H });
+const r = laneRect(l, along);
+pills.push({ x: r.x + 12, y: r.y + 12, w: bpmnPillW(l.src.name), h: BPMN.LANE_PILL_H });
 });
-bpmnGeo(data, model, { nameplates: pills, tb, along, pool, laneRect, participants, boxes, icons, labels, routes, attached: attached.out, messages });
+bpmnGeo(data, model, { nameplates: pills, along, pool, laneRect, participants, boxes, icons, labels, routes, attached: attached.out, messages });
 }
 const bpmnBorders = r => [{ x: r.x, y: r.y - 2, w: r.w, h: 4 }, { x: r.x, y: r.y + r.h - 2, w: r.w, h: 4 },
 { x: r.x - 2, y: r.y, w: 4, h: r.h }, { x: r.x + r.w - 2, y: r.y, w: 4, h: r.h }];
@@ -12210,9 +12245,9 @@ return sum + lines;
 }, 0);
 return Math.ceil(rows * 18.2) + 2 * BPMN.NOTE_PAD + 2;
 }
-function bpmnNotes(data, shapes, taken, bounds, tb) {
+function bpmnNotes(data, shapes, taken, bounds) {
 const out = new Map();
-const strip = (tb ? bounds.x1 : bounds.y1) + 24;
+const strip = bounds.y1 + 24;
 const used = [];
 (data.notes || []).forEach(note => {
 if (!note) return;
@@ -12242,11 +12277,11 @@ return x > o.x && x < o.x + o.w && y > o.y && y < o.y + o.h;
 box = spots.sort((p, q) => far(p) - far(q)).find(clear) || null;
 }
 if (!box) {
-box = tb ? { x: strip, y: Math.max(0, target ? target.y : 0), w, h } : { x: Math.max(0, target ? target.x : 0), y: strip, w, h };
+box = { x: Math.max(0, target ? target.x : 0), y: strip, w, h };
 for (let moved = true; moved;) {
 moved = false;
 used.forEach(u => {
-if (bpmnOverlap(box, u)) { if (tb) box.y = u.y + u.h + 8; else box.x = u.x + u.w + 8; moved = true; }
+if (bpmnOverlap(box, u)) { box.x = u.x + u.w + 8; moved = true; }
 });
 }
 }
@@ -12267,7 +12302,7 @@ v[i + 1] = Math.round((v[i + 1] + dy) * 10) / 10;
 return `${cmd} ${v.join(' ')} `;
 }).trim();
 function bpmnGeo(data, model, g) {
-const { tb, pool, boxes, icons, labels } = g;
+const { pool, boxes, icons, labels } = g;
 const lanes = new Map(model.lanes.map(l => [l.src.id, g.laneRect(l, g.along)]));
 const nodes = new Map(model.nodes.map(n => [n.src.id, boxes.get(n.id)]));
 const events = new Map(model.events.filter(v => icons.has(v.id)).map(v => [v.src.id, icons.get(v.id)]));
@@ -12295,7 +12330,7 @@ const shapes = new Map([...[...nodes].map(([id, r]) => [id, { ...r, round: round
 const taken = [...nodes.values(), ...events.values(), ...labels.values(), ...g.participants.values(), ...g.nameplates,
 ...bpmnLegs(lines), ...pills];
 if (pool) taken.push(pool.header);
-const notes = bpmnNotes(data, shapes, taken, extent(solid), tb);
+const notes = bpmnNotes(data, shapes, taken, extent(solid));
 const all = extent(solid.concat([...notes.values()]));
 const dx = BPMN.MARGIN - Math.min(0, all.x0), dy = BPMN.MARGIN - Math.min(0, all.y0);
 const move = r => ({ ...r, x: r.x + dx, y: r.y + dy });
@@ -12315,7 +12350,7 @@ return out;
 const notesOut = moveAll(notes);
 Object.values(notesOut).forEach(n => { if (n.link) n.link = n.link.map(([x, y]) => [x + dx, y + dy]); });
 data.geo = {
-w: all.x1 + dx + BPMN.MARGIN, h: all.y1 + dy + BPMN.MARGIN, tb,
+w: all.x1 + dx + BPMN.MARGIN, h: all.y1 + dy + BPMN.MARGIN, tb: false,
 pool: pool ? { ...move(pool), header: move(pool.header) } : null,
 lanes: moveAll(lanes), participants: moveAll(g.participants), nodes: moveAll(nodes), events: moveAll(events),
 labels: moveAll(labels), notes: notesOut, edges: moveLines(edges), messages: moveLines(messages),
@@ -13000,7 +13035,7 @@ return bpmnExportOwn(geo.nodes, rawId)
 function bpmnExportBuildDiagram(data, ids, alloc, assocs) {
 const geo = data.geo;
 if (!geo || typeof geo !== 'object') return '';
-const horiz = geo.tb ? 'false' : 'true';
+const horiz = 'true';
 const planeItems = [];
 const pushShape = (xmlId, rect, extra, labelRect) => {
 const tag = bpmnExportShapeTag(alloc(`${xmlId}_di`, 'Shape'), xmlId, rect, extra, labelRect);
@@ -13089,7 +13124,7 @@ return `<?xml version="1.0" encoding="UTF-8"?>\n${root}\n`;
 'use strict';
 const canvas = document.getElementById('bpmn-canvas');
 const SVG_NS = 'http://www.w3.org/2000/svg';
-const view = { direction: null, icons: true, notes: true, colors: true };
+const view = { icons: true, notes: true, colors: true };
 const TASK_ICONS = { userTask: 'user', serviceTask: 'cog', manualTask: 'hand' };
 const KIND_NAMES = { task: 'Task', userTask: 'User task', serviceTask: 'Service task', manualTask: 'Manual task', subprocess: 'Subprocess',
 start: 'Start event', end: 'End event', catch: 'Intermediate catch event', throw: 'Intermediate throw event',
@@ -13194,14 +13229,44 @@ function viewData() {
 const d = JSON.parse(JSON.stringify(chartData));
 delete d.geo;
 if (!view.notes) d.notes = [];
-const dir = view.direction || chartData.direction || 'LR';
-if (dir !== (chartData.direction || 'LR')) { d.direction = dir; layoutDiagram(d); }
-else routeDiagram(d);
+routeDiagram(d);
 return d;
 }
 let items = [];
 let lines = [];
+let laneViews = [];
+let edgeLabels = [];
+let hoverLaneIdx = -1;
 const item = (id, text, node) => { if (str(text).trim()) items.push({ id, text: str(text), el: node }); };
+function syncEdgeLabelBgs() {
+edgeLabels.forEach(({ pill, laneIdx }) => {
+if (laneIdx < 0) return;
+const bg = laneIdx === hoverLaneIdx ? 'var(--lane-hover-bg)' : laneIdx % 2 ? 'var(--lane-alt-bg)' : 'var(--bg-panel)';
+pill.style.setProperty('--label-lane-bg', bg);
+});
+}
+function setHoverLane(idx) {
+if (idx === hoverLaneIdx) return;
+if (hoverLaneIdx >= 0 && laneViews[hoverLaneIdx]) {
+laneViews[hoverLaneIdx].laneEl.classList.remove('lane-hover');
+if (laneViews[hoverLaneIdx].pinEl) laneViews[hoverLaneIdx].pinEl.classList.remove('lane-hover');
+}
+hoverLaneIdx = idx;
+if (hoverLaneIdx >= 0 && laneViews[hoverLaneIdx]) {
+laneViews[hoverLaneIdx].laneEl.classList.add('lane-hover');
+if (laneViews[hoverLaneIdx].pinEl) laneViews[hoverLaneIdx].pinEl.classList.add('lane-hover');
+}
+syncEdgeLabelBgs();
+}
+canvas.addEventListener('pointermove', (e) => {
+if (!laneViews.length || e.target.closest('.bpmn-pool-header, .bpmn-participant')) { setHoverLane(-1); return; }
+const idx = laneViews.findIndex((lv) => {
+const r = lv.laneEl.getBoundingClientRect();
+return e.clientX >= r.left && e.clientX < r.right && e.clientY >= r.top && e.clientY < r.bottom;
+});
+setHoverLane(idx);
+});
+canvas.addEventListener('pointerleave', () => setHoverLane(-1));
 function highlight(ids) {
 lines.forEach((l) => {
 const isIn = !!ids && ids.has(l.to), isOut = !!ids && ids.has(l.from) && !isIn;
@@ -13233,7 +13298,7 @@ if (len <= 4) return d;
 const at = (i) => +(b[i] - ((b[i] - a[i]) / len) * inset).toFixed(1);
 return d.replace(/ L -?\d+(?:\.\d+)? -?\d+(?:\.\d+)?$/, ` L ${at(0)} ${at(1)}`);
 }
-function drawLine(layer, labels, geo, e, kind, from, to, aria, laneAt) {
+function drawLine(layer, labels, geo, e, kind, from, to, aria, laneIndexAt) {
 const message = kind === 'message';
 const path = svg('path', { d: message ? geo.path : trimEnd(geo.path, geo.points), class: `edge-line${message ? ' is-message' : ''}`,
 'data-edge-id': e.id, role: 'img', 'aria-label': aria }, layer);
@@ -13258,7 +13323,9 @@ pill.dataset.edgeId = e.id;
 pill.title = geo.label;
 Object.assign(pill.style, { left: `${geo.midX}px`, top: `${geo.midY}px` });
 pill.style.setProperty('--edge-label-max-w', `${geo.lw + 12}px`);
-pill.style.setProperty('--label-lane-bg', laneAt(geo.midX, geo.midY));
+const laneIdx = laneIndexAt(geo.midX, geo.midY);
+pill.style.setProperty('--label-lane-bg', laneIdx < 0 ? 'var(--bg-viewport)' : laneIdx % 2 ? 'var(--lane-alt-bg)' : 'var(--bg-panel)');
+edgeLabels.push({ pill, laneIdx });
 el('span', 'bpmn-edge-text', pill, geo.label);
 pill.addEventListener('pointerenter', enter);
 pill.addEventListener('pointerleave', leave);
@@ -13266,15 +13333,19 @@ rec.label = pill;
 item(`edge:${e.id}`, geo.label, pill);
 }
 let pinned = [];
-function namePlates(rows, tb, box) {
+let pinnedParts = [];
+function namePlates(rows, box, poolInfo) {
 const group = el('div', 'bpmn-layer is-pills', canvas);
 const left = Math.min(...rows.map((o) => o.r.x)), top = Math.min(...rows.map((o) => o.r.y));
 const lanes = rows.map((o) => {
 const x = Math.max(o.r.x, box.x + 1), y = Math.max(o.r.y, box.y + 1);
 const r = { x, y, w: Math.min(o.r.x + o.r.w, box.x + box.w - 1) - x, h: Math.min(o.r.y + o.r.h, box.y + box.h - 1) - y };
-const wrap = el('div', `bpmn-pin${o.alt ? ' is-alt' : ''}`, group);
+const wrap = el('div', `bpmn-pin swatch-scope${o.alt ? ' lane-alt' : ''}${o.first ? ' is-first' : ''}${o.last ? ' is-last' : ''}`, group);
+wrap.dataset.laneId = o.lane.id;
 place(wrap, r);
 if (o.sw) wrap.dataset.sw = o.sw;
+if (o.hex) wrap.style.setProperty('--lane-color', o.hex);
+if (o.laneView) o.laneView.pinEl = wrap;
 const clip = el('div', 'bpmn-clip', wrap);
 clip.style.borderRadius = o.corners.map((on) => (on ? 'calc(var(--radius-4xl) - 1px)' : '0')).join(' ');
 el('div', 'lane-rail', clip).setAttribute('aria-hidden', 'true');
@@ -13286,26 +13357,68 @@ chip.setAttribute('aria-hidden', 'true');
 chip.appendChild(ui.iconEl(laneIconName(o.lane), { size: 18 }));
 el('span', 'lane-title', pill, o.name);
 pill.title = o.name;
-if (tb) pill.style.maxWidth = `${r.w - 16}px`;
 item(o.id, o.name, pill);
 }
 return { laneEl: wrap, offsetLeft: x - left, offsetTop: y - top, w: r.w, h: r.h, pill };
 });
 lanes.forEach((l) => { l.pw = l.pill ? l.pill.offsetWidth : 0; l.ph = l.pill ? l.pill.offsetHeight : 0; });
-pinned.push({ el: group, left, top, lanes });
+pinned.push({ el: group, left, top, lanes, box, headerW: poolInfo ? poolInfo.headerW : 0,
+poolHead: poolInfo ? poolInfo.poolHead : null, poolName: poolInfo ? poolInfo.poolName : null,
+poolNameH: poolInfo ? poolInfo.poolNameH : 0 });
 }
 function pin() {
-const tb = canvas.classList.contains('dir-tb');
 const x = canvas.offsetLeft + canvas.clientLeft, y = canvas.offsetTop + canvas.clientTop;
-pinned.forEach((g) => pinLanes(g.el, { left: x + g.left, top: y + g.top, vpW: viewport.clientWidth, lanes: g.lanes }, tb));
+const vpW = viewport.clientWidth, vpH = viewport.clientHeight;
+const vpLeft = -panX / scale, vpRight = vpLeft + vpW / scale;
+const vpTop = -panY / scale, vpBot = vpTop + vpH / scale;
+const topSafe = ui.chromeTop ? ui.chromeTop() / scale : 0;
+pinned.forEach((g) => {
+pinLanes(g.el, { left: x + g.left - g.headerW, top: y + g.top, vpW, lanes: g.lanes }, false);
+if (g.poolHead) {
+const innerW = g.box.w - 2, innerH = g.box.h - 2;
+const headInnerW = g.headerW - 1;
+const visPool = vpLeft - (x + g.box.x);
+const maxHeadX = Math.max(0, innerW - headInnerW);
+const headX = Math.min(Math.max(0, visPool), maxHeadX);
+g.poolHead.style.setProperty('--pool-head-x', `${headX}px`);
+g.poolHead.classList.toggle('is-pinned', headX > 0);
+if (g.poolName) {
+const visTopInPool = Math.max(0, vpTop + topSafe - (y + g.box.y + 1));
+const visBotInPool = Math.min(innerH, vpBot - (y + g.box.y + 1));
+const pad = 12;
+const lo = Math.min(innerH / 2, g.poolNameH / 2 + pad);
+const hi = Math.max(innerH / 2, innerH - g.poolNameH / 2 - pad);
+const cy = visBotInPool > visTopInPool
+? Math.min(Math.max((visTopInPool + visBotInPool) / 2, lo), hi)
+: innerH / 2;
+g.poolName.style.setProperty('--pool-name-y', `${cy - innerH / 2}px`);
+}
+}
+});
+pinnedParts.forEach(({ bar, r, nw }) => {
+const a = Math.max(0, vpLeft - (x + r.x));
+const b = Math.min(r.w, vpRight - (x + r.x));
+const pad = 16;
+let shift = 0;
+if (b > a && r.w > nw + 2 * pad) {
+const cx = Math.min(Math.max((a + b) / 2, nw / 2 + pad), r.w - nw / 2 - pad);
+shift = cx - r.w / 2;
+}
+bar.style.setProperty('--part-name-x', `${shift}px`);
+});
 }
 function render() {
-const d = viewData(), geo = d.geo, tb = geo.tb;
+const d = viewData(), geo = d.geo;
 items = [];
 lines = [];
+laneViews = [];
+edgeLabels = [];
+hoverLaneIdx = -1;
 pinned = [];
+pinnedParts = [];
 canvas.replaceChildren();
-canvas.className = `${tb ? 'dir-tb' : 'dir-lr'}${view.colors ? '' : ' no-colors'}`;
+const header = geo.pool && geo.pool.header.w && geo.pool.header.h ? geo.pool.header : null;
+canvas.className = `dir-lr${header ? ' has-pool-header' : ''}${view.colors ? '' : ' no-colors'}`;
 canvas.setAttribute('aria-label', `BPMN process diagram: ${str(chartData.title)}`);
 Object.assign(canvas.style, { width: `${geo.w}px`, height: `${geo.h}px` });
 const lanes = list(d.lanes).length ? d.lanes : [{ id: 'lane', name: '' }];
@@ -13317,22 +13430,21 @@ return { x, y, w: Math.max(...rects.map((r) => r.x + r.w)) - x, h: Math.max(...r
 const surface = el('div', 'bpmn-surface', canvas);
 place(surface, box);
 const inside = (r) => ({ x: r.x - box.x - 1, y: r.y - box.y - 1, w: r.w, h: r.h });
-const header = geo.pool && geo.pool.header.w && geo.pool.header.h ? geo.pool.header : null;
-if (header) {
-const head = el('div', 'bpmn-pool-header', surface);
-place(head, inside(header));
-el('span', 'bpmn-pool-name', head, str(d.pool && d.pool.name)).title = str(d.pool && d.pool.name);
-}
 const laneRows = [];
 lanes.forEach((lane, i) => {
 const r = geo.lanes[lane.id];
 if (!r) return;
-const laneEl = el('div', `bpmn-lane${i % 2 ? ' is-alt' : ''}${i === lanes.length - 1 ? ' is-last' : ''}`, surface);
+const isFirst = i === 0, isLast = i === lanes.length - 1;
+const laneEl = el('div', `bpmn-lane${i % 2 ? ' lane-alt' : ''}${isLast ? ' is-last' : ''}`, surface);
+laneEl.dataset.laneId = lane.id;
 place(laneEl, inside(r));
+const lv = { laneEl, pinEl: null };
+laneViews.push(lv);
 const slot = colorSlot(lane.color || SWATCHES[i % SWATCHES.length].slot), sw = paletteOf(slot);
-const first = !header && !i, last = !header && i === lanes.length - 1;
-laneRows.push({ r, name: lane.name, lane, sw: sw ? sw.slot : '', alt: i % 2, id: `lane:${lane.id}`,
-corners: [first, tb && last, false, !tb && last] });
+const hex = !sw && slot ? slot : '';
+const first = !header && isFirst, last = !header && isLast;
+laneRows.push({ r, name: lane.name, lane, sw: sw ? sw.slot : '', hex, alt: i % 2, first: isFirst, last: isLast,
+id: `lane:${lane.id}`, corners: [first, false, false, last], laneView: lv });
 });
 list(d.participants).forEach((p) => {
 const r = geo.participants[p.id];
@@ -13340,22 +13452,33 @@ if (!r) return;
 const bar = el('div', 'bpmn-participant', canvas);
 bar.dataset.participantId = p.id;
 place(bar, r);
-el('span', 'bpmn-pool-name', bar, p.name);
+const nameEl = el('span', 'bpmn-pool-name', bar, p.name);
 bar.title = str(p.name);
 bar.setAttribute('role', 'img');
 bar.setAttribute('aria-label', `Closed pool: ${str(p.name)}`);
+hoverable(bar, new Set([p.id]));
 item(`participant:${p.id}`, p.name, bar);
+pinnedParts.push({ bar, nameEl, r, nw: nameEl.offsetWidth });
 });
 const root = svg('svg', { class: 'bpmn-lines', width: geo.w, height: geo.h }, canvas);
 markers(svg('defs', {}, root));
 const edgeLayer = svg('g', {}, root);
 const nodeLayer = el('div', 'bpmn-layer', canvas);
 const labelLayer = el('div', 'bpmn-layer is-labels', canvas);
-if (laneRows.length) namePlates(laneRows, tb, box);
-const along = (r) => (tb ? [r.y, r.x] : [r.x, r.y]);
+let poolInfo = null;
+if (header) {
+const poolClip = el('div', 'bpmn-pool-clip', canvas);
+place(poolClip, { x: box.x + 1, y: box.y + 1, w: box.w - 2, h: box.h - 2 });
+const head = el('div', 'bpmn-pool-header', poolClip);
+place(head, { x: -1, y: 0, w: header.w, h: box.h - 2 });
+const poolName = el('span', 'bpmn-pool-name', head, str(d.pool && d.pool.name));
+poolName.title = str(d.pool && d.pool.name);
+poolInfo = { headerW: header.w, poolHead: head, poolName, poolNameH: poolName.offsetHeight };
+}
+if (laneRows.length) namePlates(laneRows, box, poolInfo);
 const nodes = list(d.nodes).filter((n) => geo.nodes[n.id]).sort((a, b) => {
-const p = along(geo.nodes[a.id]), q = along(geo.nodes[b.id]);
-return p[0] - q[0] || p[1] - q[1];
+const p = geo.nodes[a.id], q = geo.nodes[b.id];
+return p.x - q.x || p.y - q.y;
 });
 const name = new Map(nodes.map((n) => [n.id, str(n.label) || KIND_NAMES[n.type] || 'Step']));
 const events = list(d.events).filter((v) => geo.events[v.id]);
@@ -13413,21 +13536,21 @@ hoverable(ev, new Set([v.id]));
 addLabel(v.id, v.id);
 });
 });
-const laneAt = (x, y) => {
-const i = lanes.findIndex((l) => { const r = geo.lanes[l.id]; return r && x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h; });
-return i < 0 ? 'var(--bg-viewport)' : i % 2 ? 'var(--lane-alt-bg)' : 'var(--bg-panel)';
-};
+const laneIndexAt = (x, y) => lanes.findIndex((l) => {
+const r = geo.lanes[l.id];
+return r && x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h;
+});
 list(d.edges).forEach((e) => {
 const g = geo.edges[e.id];
 if (!g) return;
 drawLine(edgeLayer, labelLayer, g, e, 'flow', e.from, e.to,
-`Flow from ${name.get(e.from)} to ${name.get(e.to)}${g.label ? `: ${g.label}` : ''}`, laneAt);
+`Flow from ${name.get(e.from)} to ${name.get(e.to)}${g.label ? `: ${g.label}` : ''}`, laneIndexAt);
 });
 list(d.messages).forEach((m) => {
 const g = geo.messages[m.id];
 if (!g) return;
 drawLine(edgeLayer, labelLayer, g, m, 'message', m.from, m.to,
-`Message from ${name.get(m.from)} to ${name.get(m.to)}${g.label ? `: ${g.label}` : ''}`, laneAt);
+`Message from ${name.get(m.from)} to ${name.get(m.to)}${g.label ? `: ${g.label}` : ''}`, laneIndexAt);
 });
 list(d.notes).forEach((note) => {
 const r = geo.notes[note.id];
@@ -13464,16 +13587,13 @@ btn.addEventListener('click', () => change(() => { view[key] = !view[key]; btn.s
 toggle('btn-task-icons', 'icons');
 toggle('btn-notes', 'notes');
 toggle('btn-lane-colors', 'colors');
-const dirBtn = document.getElementById('btn-direction');
-const syncDir = () => dirBtn.setAttribute('aria-pressed', String((view.direction || chartData.direction) === 'TB'));
-dirBtn.addEventListener('click', () => change(() => { view.direction = (view.direction || chartData.direction) === 'TB' ? 'LR' : 'TB'; syncDir(); }));
 registerDiagramPlugin({
 id: 'bpmn',
 readOnly: true,
 defaultTitle: 'BPMN Diagram',
 contentEl: canvas,
 report: { node: '.bpmn-node', label: '.edge-label', labelText: '.bpmn-edge-text', nodeText: '.bpmn-node-title' },
-render() { render(); syncDir(); },
+render() { render(); },
 toBpmn: () => writeBpmn(viewData()),
 fromDisk(disk) {
 const d = { ...disk }, layout = d.layout || {};

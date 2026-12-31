@@ -47,9 +47,9 @@ function stripLayout(data) {
   return copy;
 }
 
-function layoutCopy(sourceData, direction) {
+function layoutCopy(sourceData) {
   const d = structuredClone(sourceData);
-  d.direction = direction;
+  d.direction = 'LR';
   engine.layoutDiagram(d);
   return d;
 }
@@ -116,7 +116,7 @@ function validateBpmnDi(xml, data, label) {
     }
   }
 
-  const expectedHoriz = data.geo.tb ? 'false' : 'true';
+  const expectedHoriz = 'true';
   if (data.pool) {
     assert.ok(shapeByEl.has(data.pool.id), `${label}: main pool shape`);
     assert.equal(shapeByEl.get(data.pool.id).attrs.get('isHorizontal'), expectedHoriz, `${label}: pool isHorizontal`);
@@ -141,7 +141,7 @@ function validateBpmnDi(xml, data, label) {
   for (const a of assocEls) assert.ok(edgeByEl.has(a.attrs.get('id')), `${label}: association edge '${a.attrs.get('id')}'`);
 }
 
-// 1. Round-trip + BPMNDI checks on claim.bpmn and example-bpmn-complex.bpmn in LR and TB
+// 1. Round-trip + BPMNDI checks on claim.bpmn and example-bpmn-complex.bpmn (LR only)
 const mainFiles = [
   ['claim.bpmn', join(FIXTURES, 'claim.bpmn')],
   ['example-bpmn-complex.bpmn', join(EXAMPLES, 'example-bpmn-complex.bpmn')],
@@ -150,34 +150,28 @@ const mainFiles = [
 for (const [name, filePath] of mainFiles) {
   const base = readBpmn(readFileSync(filePath)).data;
   const expected = stripLayout(base);
-  for (const dir of ['LR', 'TB']) {
-    const label = `${name} ${dir}`;
-    const laid = layoutCopy(base, dir);
-    const xml = writeBpmn(laid);
-    assert.ok(xml.startsWith('<?xml version="1.0" encoding="UTF-8"?>\n'), `${label}: XML declaration`);
-    validateBpmnDi(xml, laid, label);
-    const back = readBpmn(xml);
-    assert.deepEqual(back.warnings, [], `${label}: round-trip zero warnings`);
-    assert.ok(back.infos.some((i) => i.includes('positions')), `${label}: round-trip sees BPMNDI`);
-    assert.deepEqual(back.data, expected, `${label}: round-trip model matches`);
-  }
+  const laid = layoutCopy(base);
+  const xml = writeBpmn(laid);
+  assert.ok(xml.startsWith('<?xml version="1.0" encoding="UTF-8"?>\n'), `${name}: XML declaration`);
+  validateBpmnDi(xml, laid, name);
+  const back = readBpmn(xml);
+  assert.deepEqual(back.warnings, [], `${name}: round-trip zero warnings`);
+  assert.ok(back.infos.some((i) => i.includes('positions')), `${name}: round-trip sees BPMNDI`);
+  assert.deepEqual(back.data, expected, `${name}: round-trip model matches`);
 }
 
 // 2. Single-process diagram without pool/collaboration (foreign.bpmn)
 {
   const base = readBpmn(readFileSync(join(FIXTURES, 'foreign.bpmn'))).data;
-  for (const dir of ['LR', 'TB']) {
-    const label = `foreign.bpmn ${dir}`;
-    const laid = layoutCopy(base, dir);
-    const xml = writeBpmn(laid);
-    validateBpmnDi(xml, laid, label);
-    const back = readBpmn(xml);
-    assert.equal(back.data.title, base.title, `${label}: title preserved`);
-    assert.deepEqual(back.data.lanes, base.lanes, `${label}: lanes preserved`);
-    assert.deepEqual(back.data.nodes, base.nodes, `${label}: nodes preserved`);
-    assert.deepEqual(back.data.edges, base.edges, `${label}: edges preserved`);
-    assert.deepEqual(back.data.notes, base.notes, `${label}: notes preserved`);
-  }
+  const laid = layoutCopy(base);
+  const xml = writeBpmn(laid);
+  validateBpmnDi(xml, laid, 'foreign.bpmn');
+  const back = readBpmn(xml);
+  assert.equal(back.data.title, base.title, 'foreign.bpmn: title preserved');
+  assert.deepEqual(back.data.lanes, base.lanes, 'foreign.bpmn: lanes preserved');
+  assert.deepEqual(back.data.nodes, base.nodes, 'foreign.bpmn: nodes preserved');
+  assert.deepEqual(back.data.edges, base.edges, 'foreign.bpmn: edges preserved');
+  assert.deepEqual(back.data.notes, base.notes, 'foreign.bpmn: notes preserved');
 }
 
 // 3. XML escaping and special / prototype-key / invalid NCName IDs
@@ -189,7 +183,7 @@ for (const [name, filePath] of mainFiles) {
   special.nodes[1].label = 'Check "A" & <B>';
   special.edges[2].label = 'X < Y & "Z"';
   special.notes[0].text = 'Keep <A & B> "quoted"';
-  const laidSpecial = layoutCopy(special, 'LR');
+  const laidSpecial = layoutCopy(special);
   const xmlSpecial = writeBpmn(laidSpecial);
   validateBpmnDi(xmlSpecial, laidSpecial, 'xml escaping');
   const backSpecial = readBpmn(xmlSpecial);
@@ -213,7 +207,7 @@ for (const [name, filePath] of mainFiles) {
     }
   }
   for (const n of weird.notes) n.targets = n.targets.map(mapId);
-  const laidWeird = layoutCopy(weird, 'LR');
+  const laidWeird = layoutCopy(weird);
   const xmlWeird = writeBpmn(laidWeird);
   validateBpmnDi(xmlWeird, laidWeird, 'prototype-key ids');
   const backWeird = readBpmn(xmlWeird);
@@ -223,7 +217,7 @@ for (const [name, filePath] of mainFiles) {
   dirty.nodes[0].id = '1 bad:id';
   dirty.edges[0].from = '1 bad:id';
   dirty.messages[0].to = '1 bad:id';
-  const laidDirty = layoutCopy(dirty, 'LR');
+  const laidDirty = layoutCopy(dirty);
   const xmlDirty = writeBpmn(laidDirty);
   const rootDirty = parseXml(xmlDirty);
   walkXml(rootDirty, (el) => {

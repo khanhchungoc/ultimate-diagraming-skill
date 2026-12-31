@@ -1,6 +1,6 @@
 // Interaction test for the read-only BPMN diagram plugin:
 //   1. render: claim.bpmn & example-bpmn-complex.bpmn via layout_engine.py, zero errors, pools, closed pools, lanes, tasks, gateways, events, notes, arrows
-//   2. display: Display bubble options — Vertical (#btn-direction), Task icons (#btn-task-icons), Notes (#btn-notes), Lane colours (#btn-lane-colors)
+//   2. display: Display bubble options — Task icons (#btn-task-icons), Notes (#btn-notes), Lane colours (#btn-lane-colors), lane hover, floating pool/lane headers
 //   3. export: #more-menu [data-export="bpmn"] visible and downloads valid BPMN 2.0 XML (<definitions + <bpmndi:BPMNDiagram)
 //   4. theme: light <-> dark toggle via #more-menu [data-more="theme"] works cleanly without errors
 //   5. read-only: body.read-only hides edit controls / #btn-delete-selection, no edit handles, click/dblclick do not edit
@@ -143,39 +143,62 @@ try {
   await t.section('display', async () => {
     await t.open(claimPage);
 
-    const lr0 = await t.ev(`({
-      lr: document.getElementById('bpmn-canvas')?.classList.contains('dir-lr'),
-      tb: document.getElementById('bpmn-canvas')?.classList.contains('dir-tb'),
-      pressed: document.getElementById('btn-direction')?.getAttribute('aria-pressed'),
-      w: document.getElementById('bpmn-canvas')?.offsetWidth,
-      h: document.getElementById('bpmn-canvas')?.offsetHeight,
-    })`);
-    await t.clickOn('#btn-direction');
-    await t.leaveDisplay();
-    await t.settle();
-    const tb1 = await t.ev(`({
-      lr: document.getElementById('bpmn-canvas')?.classList.contains('dir-lr'),
-      tb: document.getElementById('bpmn-canvas')?.classList.contains('dir-tb'),
-      pressed: document.getElementById('btn-direction')?.getAttribute('aria-pressed'),
-      w: document.getElementById('bpmn-canvas')?.offsetWidth,
-      h: document.getElementById('bpmn-canvas')?.offsetHeight,
-    })`);
     t.check(
-      'display: Vertical (#btn-direction) switches dir-lr -> dir-tb and updates layout',
-      lr0.lr && !lr0.tb && lr0.pressed === 'false'
-        && !tb1.lr && tb1.tb && tb1.pressed === 'true'
-        && (tb1.w !== lr0.w || tb1.h !== lr0.h),
-      `${J(lr0)} -> ${J(tb1)}`
+      'display: horizontal LR only (#btn-direction removed, dir-lr active)',
+      (await count('#btn-direction')) === 0
+        && (await hasClass('#bpmn-canvas', 'dir-lr'))
+        && !(await hasClass('#bpmn-canvas', 'dir-tb'))
     );
 
-    await t.clickOn('#btn-direction');
-    await t.leaveDisplay();
+    // Lane hover: moving pointer onto lane 2 lights up .lane-hover on both .bpmn-lane and .bpmn-pin
+    const laneCenter = await t.ev(`(() => {
+      const r = document.querySelectorAll('.bpmn-lane')[1].getBoundingClientRect();
+      return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+    })()`);
+    await t.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: laneCenter.x, y: laneCenter.y });
+    await sleep(80);
+    const hoverState = await t.ev(`({
+      laneHover: document.querySelectorAll('.bpmn-lane')[1]?.classList.contains('lane-hover'),
+      pinHover: document.querySelectorAll('.bpmn-pin')[1]?.classList.contains('lane-hover'),
+    })`);
+    t.check('display: hovering a lane activates .lane-hover on both .bpmn-lane and .bpmn-pin', hoverState.laneHover && hoverState.pinHover, J(hoverState));
+
+    // Floating headers when zoomed in and panned right on complexPage
+    await t.open(complexPage);
+    for (let i = 0; i < 9; i++) {
+      await t.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: 300, y: 450, deltaX: 0, deltaY: -120, modifiers: 2 });
+    }
+    await sleep(160);
+    await t.dragTo(900, 500, 350, 500);
     await t.settle();
+    const panned = await t.ev(`(() => {
+      const m = new DOMMatrix(getComputedStyle(document.getElementById('stage')).transform);
+      const head = document.querySelector('.bpmn-pool-header')?.getBoundingClientRect();
+      const pills = [...document.querySelectorAll('.bpmn-pin .lane-pill')].map((p) => p.getBoundingClientRect());
+      const parts = [...document.querySelectorAll('.bpmn-participant .bpmn-pool-name')].map((n) => ({
+        name: n.getBoundingClientRect(),
+        bar: n.closest('.bpmn-participant').getBoundingClientRect(),
+      }));
+      return {
+        scale: m.a,
+        panX: m.e,
+        headLeft: head?.left ?? -1,
+        headRight: head?.right ?? -1,
+        pillsLeft: pills.map((p) => Math.round(p.left)),
+        noOverlap: pills.every((p) => head && p.left >= head.right - 1 && p.left < 160),
+        partsVisible: parts.every(({ name, bar }) => {
+          const visL = Math.max(0, bar.left), visR = Math.min(window.innerWidth, bar.right);
+          return visR <= visL || (name.left >= visL - 1 && name.right <= visR + 1);
+        }),
+      };
+    })()`);
     t.check(
-      'display: clicking Vertical again restores dir-lr',
-      (await hasClass('#bpmn-canvas', 'dir-lr')) && !(await hasClass('#bpmn-canvas', 'dir-tb'))
-        && (await attr('#btn-direction', 'aria-pressed')) === 'false'
+      'display: zoomed + panned right keeps parent pool header pinned at viewport left without overlapping lane pills, and keeps closed-pool names in view',
+      panned.scale >= 1.2 && panned.headLeft >= -2 && panned.headLeft <= 2 && panned.noOverlap && panned.partsVisible,
+      J(panned)
     );
+
+    await t.open(claimPage);
 
     const icons0 = await count('.bpmn-task-icon');
     await t.clickOn('#btn-task-icons');

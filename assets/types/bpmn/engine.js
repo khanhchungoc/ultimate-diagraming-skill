@@ -13,7 +13,7 @@
       const BPMN = {
         TASK_W: 144, TASK_H: 96, EVENT: 44, GATEWAY: 60,
         LANE_GUTTER: 12, LANE_PILL_PAD: 48, LANE_PILL_MAX: 260, LANE_PILL_H: 32, POOL_HEADER: 36, BAR: 56, BAR_GAP: 72, BAR_STACK: 16,
-        LABEL_W: 140, LABEL_LINES: 3, LABEL_LINE_H: 18, ROOM_LR: 80, ROOM_TB: 128, NOTE_W: 160, NOTE_PAD: 8, TASK_ICON: 18, SUB_MARK: 16, MARGIN: 8, END_PAD: 48,
+        LABEL_W: 140, LABEL_LINES: 3, LABEL_LINE_H: 18, ROOM_LR: 80, NOTE_W: 160, NOTE_PAD: 8, TASK_ICON: 18, SUB_MARK: 16, MARGIN: 8, END_PAD: 48,
       };
       const BPMN_EVENTS = new Set(['start', 'end', 'catch', 'throw']);
       const BPMN_GATEWAYS = new Set(['exclusive', 'parallel', 'inclusive', 'eventBased']);
@@ -46,20 +46,19 @@
         return { lanes, nodes, events, edges, attached };
       }
 
-      // Flow terms -> screen: the one place the two are swapped. Lanes stack across the flow, after `left` / `top`.
-      function bpmnFrame(lanes, tb, left, top) {
+      // Lanes stack vertically after `left` / `top` in horizontal LR mode.
+      function bpmnFrame(lanes, left, top) {
         const start = new Map();
         let across = 0;
         lanes.forEach(l => { start.set(l.id, across); across += l.height; });
-        const rect = (x, y, w, h) => (tb ? { x: left + y, y: top + x, w: h, h: w } : { x: left + x, y: top + y, w, h });
+        const rect = (x, y, w, h) => ({ x: left + x, y: top + y, w, h });
         return { start, across, rect };
       }
 
       // Each node's shape, centred in its grid slot (a slot is one task, along x across in flow terms)
-      function bpmnBoxes(model, frame, tb) {
-        const slotW = tb ? LE.NODE_W : BPMN.TASK_W, slotH = tb ? BPMN.TASK_W : BPMN.TASK_H;
+      function bpmnBoxes(model, frame) {
         return new Map(model.nodes.map(n => {
-          const r = frame.rect(n.x, frame.start.get(n.laneId) + n.y, slotW, slotH);
+          const r = frame.rect(n.x, frame.start.get(n.laneId) + n.y, BPMN.TASK_W, BPMN.TASK_H);
           const w = n.kind === 'task' ? BPMN.TASK_W : n.kind === 'event' ? BPMN.EVENT : BPMN.GATEWAY;
           const h = n.kind === 'task' ? BPMN.TASK_H : w;
           return [n.id, { x: r.x + (r.w - w) / 2, y: r.y + (r.h - h) / 2, w, h }];
@@ -77,8 +76,8 @@
       }
 
       // The attached events' spots, given the main arrows. Message partners aim the icon too: a closed pool lies far
-      // before or after the lanes, a step where it is drawn.
-      function bpmnAttachedEvents(data, model, boxes, tb, routes, laneDividers, roomy) {
+      // above or below the lanes, a step where it is drawn.
+      function bpmnAttachedEvents(data, model, boxes, routes, laneDividers, roomy) {
         const nodeAt = new Map(model.nodes.map(n => [n.src.id, boxes.get(n.id)]));
         const bars = new Map(bpmnBarSides(data, model).map(b => [b.p.id, b.after ? 1e5 : -1e5]));
         const aims = v => (data.messages || []).flatMap(m => {
@@ -86,25 +85,25 @@
           const host = boxes.get(v.host);
           if (nodeAt.has(other)) { const b = nodeAt.get(other); return [[b.x + b.w / 2, b.y + b.h / 2]]; }
           if (!bars.has(other)) return [];
-          return [tb ? [bars.get(other), host.y + host.h / 2] : [host.x + host.w / 2, bars.get(other)]];
+          return [[host.x + host.w / 2, bars.get(other)]];
         });
         const main = model.edges.filter(e => e.label && routes.has(e.id)).map(e => {
           const r = routes.get(e.id), size = bpmnLabelSize(e.label, LE.LABEL_MAX_W);
           return { x: r.midX - size.w / 2, y: r.midY - size.h / 2, ...size };
         });
-        return placeAttachedEvents({ boxes, tb, routes, mainEdges: model.edges, laneDividers, labelMaxW: LE.LABEL_MAX_W, labels: main, roomy,
+        return placeAttachedEvents({ boxes, routes, mainEdges: model.edges, laneDividers, labelMaxW: LE.LABEL_MAX_W, labels: main, roomy,
           keep: bpmnKeep(model, boxes), round: new Set(model.nodes.filter(n => n.kind !== 'task').map(n => n.id)),
           edges: model.attached.map(e => ({ id: e.id, from: e.event, to: e.to, label: e.label })),
           events: model.events.map(v => ({ id: v.id, hostId: v.host, aims: aims(v), toIds: model.attached.filter(e => e.event === v.id).map(e => e.to) })) });
       }
 
       // Main arrows: the flowchart's router on the real shape boxes
-      function bpmnMainRoutes(model, boxes, tb, laneDividers) {
+      function bpmnMainRoutes(model, boxes, laneDividers) {
         const kindOf = new Map(model.nodes.map(n => [n.id, n.kind]));
         return new Map(Object.entries(routeEdgesOrthogonal({
           chartData: { nodes: model.nodes.map(n => ({ id: n.id, laneId: n.laneId, type: n.kind === 'task' ? 'task' : n.kind === 'gateway' ? 'decision' : 'event' })),
             edges: model.edges.map(e => ({ id: e.id, from: e.from, to: e.to, label: e.label })) },
-          tb, boxes: Object.fromEntries(boxes), laneDividers,
+          tb: false, boxes: Object.fromEntries(boxes), laneDividers,
           loopSide: loopSides(model.nodes, model.edges, model.lanes), labelMaxW: LE.LABEL_MAX_W,
           outlineInset: (node, r, side, pos) => bpmnInset(kindOf.get(node.id), r, side, pos),
         })));
@@ -113,16 +112,15 @@
       // The width of a floating name pill (icon and name), as the page draws it
       const bpmnPillW = name => Math.min(BPMN.LANE_PILL_MAX, bpmnText(name).length * FONT_M.label * 1.2 + BPMN.LANE_PILL_PAD);
 
-      function bpmnDirection(tb) {
-        setLaneDirection(tb);
-        if (!tb) LE.DEC_H = LE.NODE_H;   // a gateway shares the task's slot, so its centre sits on the row line
+      function bpmnDirection() {
+        setLaneDirection(false);
+        LE.DEC_H = LE.NODE_H;   // a gateway shares the task's slot, so its centre sits on the row line
       }
 
       // Sets node x / y and lane height, then data.geo
       function layoutDiagram(data) {
-        const tb = data.direction === 'TB';
         const model = bpmnModel(data);
-        bpmnDirection(tb);
+        bpmnDirection();
         const lanes = model.lanes.map(l => ({ id: l.id }));
         const nodes = model.nodes.map(n => ({ id: n.id, laneId: n.laneId, type: n.type, label: n.label }));
         // attached arrows go in as host -> target, listed last, so the main flow stays straight
@@ -130,21 +128,19 @@
         runLayoutEngine(lanes, nodes, edges);
         model.nodes.forEach((n, i) => { n.x = nodes[i].x; n.y = nodes[i].y; });
         model.lanes.forEach((l, i) => { l.height = lanes[i].height || LE.LANE_MIN; });
-        bpmnMakeRoom(data, model, tb);
+        bpmnMakeRoom(data, model);
         model.nodes.forEach(n => { n.src.x = n.x; n.src.y = n.y; });
         model.lanes.forEach(l => { l.src.height = l.height; });
         routeDiagram(data);
       }
 
       // An attached event's arrow and its label need space beside the task, on the side the icon sits
-      function bpmnMakeRoom(data, model, tb) {
+      function bpmnMakeRoom(data, model) {
         if (!model.events.length) return;
-        const frame = bpmnFrame(model.lanes, tb, 0, 0), boxes = bpmnBoxes(model, frame, tb);
+        const frame = bpmnFrame(model.lanes, 0, 0), boxes = bpmnBoxes(model, frame);
         const dividers = model.lanes.slice(0, -1).map(l => frame.start.get(l.id) + l.height);
-        const icons = bpmnAttachedEvents(data, model, boxes, tb, bpmnMainRoutes(model, boxes, tb, dividers), dividers,
-          tb ? ['left', 'right'] : ['top', 'bottom']);
-        const room = tb ? BPMN.ROOM_TB : BPMN.ROOM_LR;
-        const slot = tb ? BPMN.TASK_W : BPMN.TASK_H;
+        const icons = bpmnAttachedEvents(data, model, boxes, bpmnMainRoutes(model, boxes, dividers), dividers, ['top', 'bottom']);
+        const room = BPMN.ROOM_LR, slot = BPMN.TASK_H;
         model.lanes.forEach(l => {
           const inLane = model.nodes.filter(n => n.laneId === l.id);
           let before = 0, after = 0;
@@ -152,8 +148,8 @@
             const host = inLane.find(n => n.id === v.host), icon = icons.get(v.id);
             if (!host || !icon) return;
             // only an icon on a side that faces a neighbour lane needs room there
-            if (icon.side === (tb ? 'left' : 'top')) before = Math.max(before, room - host.y);
-            else if (icon.side === (tb ? 'right' : 'bottom')) after = Math.max(after, room - (l.height - host.y - slot));
+            if (icon.side === 'top') before = Math.max(before, room - host.y);
+            else if (icon.side === 'bottom') after = Math.max(after, room - (l.height - host.y - slot));
           });
           inLane.forEach(n => { n.y += before; });
           l.height += before + after;
@@ -218,41 +214,37 @@
 
       // Recompute data.geo from the saved positions; lays out first when a node has none
       function routeDiagram(data) {
-        const tb = data.direction === 'TB';
         const model = bpmnModel(data);
         if (model.nodes.some(n => !Number.isFinite(n.src.x) || !Number.isFinite(n.src.y))) return layoutDiagram(data);
-        bpmnDirection(tb);
+        bpmnDirection();
         model.nodes.forEach(n => { n.x = n.src.x; n.y = n.src.y; });
         model.lanes.forEach(l => {
-          const need = Math.max(0, ...model.nodes.filter(n => n.laneId === l.id).map(n => n.y + (tb ? BPMN.TASK_W : BPMN.TASK_H) + 24));
+          const need = Math.max(0, ...model.nodes.filter(n => n.laneId === l.id).map(n => n.y + BPMN.TASK_H + 24));
           l.height = Math.max(Number.isFinite(l.height) ? l.height : LE.LANE_MIN, need);
         });
 
         // The pool and its lanes. A lane's name sits at its start, in a gutter the steps keep clear of.
-        const pill = Math.max(...model.lanes.map(l => (tb ? BPMN.LANE_GUTTER * 3
-          : bpmnPillW(l.src.name))));
+        const pill = Math.max(...model.lanes.map(l => bpmnPillW(l.src.name)));
         const gutter = Math.max(0, Math.ceil(BPMN.LANE_GUTTER * 2 + pill - (LE.START_X - 24)));
         const header = data.pool && bpmnText(data.pool.name) ? BPMN.POOL_HEADER : 0;   // a nameless pool has none
-        const slotAlong = tb ? LE.NODE_W : BPMN.TASK_W;
-        let along = Math.max(tb ? 360 : 560, ...model.nodes.map(n => n.x + slotAlong + BPMN.END_PAD)) + gutter;
+        let along = Math.max(560, ...model.nodes.map(n => n.x + BPMN.TASK_W + BPMN.END_PAD)) + gutter;
         const across = model.lanes.reduce((s, l) => s + l.height, 0);
 
         // Closed pools, stacked outwards from the pool
         const bars = bpmnBarSides(data, model);
         const sizeOf = list => (list.length ? list.length * (BPMN.BAR + BPMN.BAR_STACK) - BPMN.BAR_STACK + BPMN.BAR_GAP : 0);
         const before = bars.filter(b => !b.after), after = bars.filter(b => b.after);
-        const left = tb ? sizeOf(before) : header, top = tb ? header : sizeOf(before);
-        const frame = bpmnFrame(model.lanes, tb, left + (tb ? 0 : gutter), top + (tb ? gutter : 0));
-        const boxes = bpmnBoxes(model, frame, tb);
-        const laneRect = (l, len) => (tb ? { x: left + frame.start.get(l.id), y: top, w: l.height, h: len }
-          : { x: left, y: top + frame.start.get(l.id), w: len, h: l.height });
-        const laneDividers = model.lanes.slice(0, -1).map(l => (tb ? left : top) + frame.start.get(l.id) + l.height);
+        const left = header, top = sizeOf(before);
+        const frame = bpmnFrame(model.lanes, left + gutter, top);
+        const boxes = bpmnBoxes(model, frame);
+        const laneRect = (l, len) => ({ x: left, y: top + frame.start.get(l.id), w: len, h: l.height });
+        const laneDividers = model.lanes.slice(0, -1).map(l => top + frame.start.get(l.id) + l.height);
         const nodeByid = new Map(model.nodes.map(n => [n.id, n]));
 
-        const routes = bpmnMainRoutes(model, boxes, tb, laneDividers);
+        const routes = bpmnMainRoutes(model, boxes, laneDividers);
 
         // Attached event icons, then the labels drawn outside shapes (they know the main arrows)
-        const icons = bpmnAttachedEvents(data, model, boxes, tb, routes, laneDividers);
+        const icons = bpmnAttachedEvents(data, model, boxes, routes, laneDividers);
         const mainLabels = model.edges.filter(e => e.label && routes.has(e.id)).map(e => {
           const r = routes.get(e.id), size = bpmnLabelSize(e.label, LE.LABEL_MAX_W);
           return { x: r.midX - size.w / 2, y: r.midY - size.h / 2, ...size };
@@ -286,25 +278,25 @@
         const reserved = [...labels.values()];
 
         const attached = routeAttachedEdges({
-          boxes, eventBoxes: icons, routes, mainEdges: model.edges, labelMaxW: LE.LABEL_MAX_W, laneDividers, tb, reserved,
+          boxes, eventBoxes: icons, routes, mainEdges: model.edges, labelMaxW: LE.LABEL_MAX_W, laneDividers, reserved,
           round: new Set(model.nodes.filter(n => n.kind !== 'task').map(n => n.id)),
           edges: model.attached.map(e => ({ id: e.id, from: e.event, to: e.to, label: e.label })),
         });
 
         // Closed pools and the pool: as long as the lanes, which reach past every arrow and label
-        const far = [...routes.values(), ...attached.out.values()].flatMap(r => r.points.map(p => p[tb ? 1 : 0]))
-          .concat(reserved.map(b => (tb ? b.y + b.h : b.x + b.w)));
-        along = Math.max(along, Math.max(0, ...far) + 24 - (tb ? top : left));
-        const lanesEnd = (tb ? left : top) + across;
-        const pool = data.pool ? (tb ? { x: left, y: 0, w: across, h: header + along } : { x: 0, y: top, w: header + along, h: across }) : null;
-        if (pool) pool.header = tb ? { x: left, y: 0, w: across, h: header } : { x: 0, y: top, w: header, h: across };
-        const barRect = (at) => (tb ? { x: at, y: 0, w: BPMN.BAR, h: header + along } : { x: 0, y: at, w: header + along, h: BPMN.BAR });
+        const far = [...routes.values(), ...attached.out.values()].flatMap(r => r.points.map(p => p[0]))
+          .concat(reserved.map(b => b.x + b.w));
+        along = Math.max(along, Math.max(0, ...far) + 24 - left);
+        const lanesEnd = top + across;
+        const pool = data.pool ? { x: 0, y: top, w: header + along, h: across } : null;
+        if (pool) pool.header = { x: 0, y: top, w: header, h: across };
+        const barRect = (at) => ({ x: 0, y: at, w: header + along, h: BPMN.BAR });
         const participants = new Map(), shapes = new Map();
         [[before, false], [after, true]].forEach(([list, isAfter]) => list.forEach((b, i) => {
           const off = BPMN.BAR_GAP + i * (BPMN.BAR + BPMN.BAR_STACK);
-          const rect = barRect(isAfter ? lanesEnd + off : (tb ? left : top) - off - BPMN.BAR);
+          const rect = barRect(isAfter ? lanesEnd + off : top - off - BPMN.BAR);
           participants.set(b.p.id, rect);
-          shapes.set(b.p.id, { box: rect, kind: 'bar', side: ATTACHED_SIDES[tb ? (isAfter ? 'left' : 'right') : (isAfter ? 'top' : 'bottom')] });
+          shapes.set(b.p.id, { box: rect, kind: 'bar', side: ATTACHED_SIDES[isAfter ? 'top' : 'bottom'] });
         }));
 
         // Message arrows: last, around everything drawn so far
@@ -316,8 +308,8 @@
           // the pool's border facing the other end
           const facing = other => {
             const o = shapes.get(other);
-            const first = o && (tb ? o.box.x < left : o.box.y < top);
-            return { box: pool, kind: 'bar', pool: true, side: ATTACHED_SIDES[tb ? (first ? 'left' : 'right') : (first ? 'top' : 'bottom')] };
+            const first = o && o.box.y < top;
+            return { box: pool, kind: 'bar', pool: true, side: ATTACHED_SIDES[first ? 'top' : 'bottom'] };
           };
           list.forEach(m => {
             if (m.from === data.pool.id) shapes.set(m.from, facing(m.to));
@@ -327,18 +319,18 @@
         const headers = pool ? [pool.header] : [];
         const messages = routeMessageEdges({
           messages: list.map(m => ({ id: m.id, from: m.from, to: m.to, label: bpmnText(m.label) })),
-          shapes, boxes, eventBoxes: icons, ctx: attached.ctx, borders: pool ? bpmnBorders(pool) : [], labelMaxW: LE.LABEL_MAX_W, reserved: reserved.concat(headers), laneDividers, tb,
+          shapes, boxes, eventBoxes: icons, ctx: attached.ctx, borders: pool ? bpmnBorders(pool) : [], labelMaxW: LE.LABEL_MAX_W, reserved: reserved.concat(headers), laneDividers,
         });
 
         // lane name pills at rest: notes keep off them
         const pills = [];
         model.lanes.forEach(l => {
           if (!bpmnText(l.src.name)) return;
-          const r = laneRect(l, along), w = tb ? Math.min(bpmnPillW(l.src.name), r.w - 16) : bpmnPillW(l.src.name);
-          pills.push({ x: tb ? r.x + (r.w - w) / 2 : r.x + 12, y: r.y + 12, w, h: tb ? BPMN.LANE_PILL_H + 20 : BPMN.LANE_PILL_H });
+          const r = laneRect(l, along);
+          pills.push({ x: r.x + 12, y: r.y + 12, w: bpmnPillW(l.src.name), h: BPMN.LANE_PILL_H });
         });
 
-        bpmnGeo(data, model, { nameplates: pills, tb, along, pool, laneRect, participants, boxes, icons, labels, routes, attached: attached.out, messages });
+        bpmnGeo(data, model, { nameplates: pills, along, pool, laneRect, participants, boxes, icons, labels, routes, attached: attached.out, messages });
       }
 
       // Thin boxes on the pool's outline: a message's label does not straddle it
@@ -384,9 +376,9 @@
       }
 
       // Text annotations: near their first target where there is room, else in a strip after the diagram
-      function bpmnNotes(data, shapes, taken, bounds, tb) {
+      function bpmnNotes(data, shapes, taken, bounds) {
         const out = new Map();
-        const strip = (tb ? bounds.x1 : bounds.y1) + 24;
+        const strip = bounds.y1 + 24;
         const used = [];
         (data.notes || []).forEach(note => {
           if (!note) return;
@@ -417,11 +409,11 @@
             box = spots.sort((p, q) => far(p) - far(q)).find(clear) || null;
           }
           if (!box) {
-            box = tb ? { x: strip, y: Math.max(0, target ? target.y : 0), w, h } : { x: Math.max(0, target ? target.x : 0), y: strip, w, h };
+            box = { x: Math.max(0, target ? target.x : 0), y: strip, w, h };
             for (let moved = true; moved;) {
               moved = false;
               used.forEach(u => {
-                if (bpmnOverlap(box, u)) { if (tb) box.y = u.y + u.h + 8; else box.x = u.x + u.w + 8; moved = true; }
+                if (bpmnOverlap(box, u)) { box.x = u.x + u.w + 8; moved = true; }
               });
             }
           }
@@ -446,7 +438,7 @@
 
       // Collect data.geo, moved so that nothing is left of or above the page's origin
       function bpmnGeo(data, model, g) {
-        const { tb, pool, boxes, icons, labels } = g;
+        const { pool, boxes, icons, labels } = g;
         const lanes = new Map(model.lanes.map(l => [l.src.id, g.laneRect(l, g.along)]));
         const nodes = new Map(model.nodes.map(n => [n.src.id, boxes.get(n.id)]));
         const events = new Map(model.events.filter(v => icons.has(v.id)).map(v => [v.src.id, icons.get(v.id)]));
@@ -474,7 +466,7 @@
         const taken = [...nodes.values(), ...events.values(), ...labels.values(), ...g.participants.values(), ...g.nameplates,
           ...bpmnLegs(lines), ...pills];
         if (pool) taken.push(pool.header);
-        const notes = bpmnNotes(data, shapes, taken, extent(solid), tb);
+        const notes = bpmnNotes(data, shapes, taken, extent(solid));
         const all = extent(solid.concat([...notes.values()]));
 
         const dx = BPMN.MARGIN - Math.min(0, all.x0), dy = BPMN.MARGIN - Math.min(0, all.y0);
@@ -495,7 +487,7 @@
         const notesOut = moveAll(notes);
         Object.values(notesOut).forEach(n => { if (n.link) n.link = n.link.map(([x, y]) => [x + dx, y + dy]); });
         data.geo = {
-          w: all.x1 + dx + BPMN.MARGIN, h: all.y1 + dy + BPMN.MARGIN, tb,
+          w: all.x1 + dx + BPMN.MARGIN, h: all.y1 + dy + BPMN.MARGIN, tb: false,
           pool: pool ? { ...move(pool), header: move(pool.header) } : null,
           lanes: moveAll(lanes), participants: moveAll(g.participants), nodes: moveAll(nodes), events: moveAll(events),
           labels: moveAll(labels), notes: notesOut, edges: moveLines(edges), messages: moveLines(messages),

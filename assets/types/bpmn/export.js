@@ -385,7 +385,7 @@ function bpmnExportRectOf(rawId, data, geo) {
 function bpmnExportBuildDiagram(data, ids, alloc, assocs) {
   const geo = data.geo;
   if (!geo || typeof geo !== 'object') return '';
-  const horiz = geo.tb ? 'false' : 'true';
+  const horiz = 'true';
   const planeItems = [];
   const pushShape = (xmlId, rect, extra, labelRect) => {
     const tag = bpmnExportShapeTag(alloc(`${xmlId}_di`, 'Shape'), xmlId, rect, extra, labelRect);

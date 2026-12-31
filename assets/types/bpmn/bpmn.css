@@ -11,7 +11,9 @@
       --text-main: var(--flow-text-main);
       --bg-panel: var(--flow-bg-panel);
       --lane-alt-bg: var(--flow-lane-alt-bg);
+      --lane-hover-bg: var(--flow-lane-hover-bg);
       --end-bg: var(--flow-end-bg);
+      --lane-r: calc(var(--radius-4xl) - 1px);
       --lane-title-size: var(--text-xl-plus);
       --lane-title-weight: var(--weight-medium);
       color: var(--text-main);
@@ -30,14 +32,24 @@
     .bpmn-lane {
       position: absolute;
       box-sizing: border-box;
-      background: var(--bg-panel);
+      --lane-bg: var(--bg-panel);
+      background: var(--lane-bg);
+      border-bottom: 1px solid var(--border-dark);
+      transition: background-color var(--dur-micro) var(--curve-inout);
     }
-    .bpmn-lane.is-alt { background: var(--lane-alt-bg); }
-    .dir-lr .bpmn-lane { border-bottom: 1px solid var(--border-dark); }
-    .dir-tb .bpmn-lane { border-right: 1px solid var(--border-dark); }
-    .dir-lr .bpmn-lane.is-last { border-bottom: none; }
-    .dir-tb .bpmn-lane.is-last { border-right: none; }
+    .bpmn-lane.is-last { border-bottom: none; }
+    .bpmn-lane.lane-alt { --lane-bg: var(--lane-alt-bg); }
+    .bpmn-lane:is(.lane-hover, .lane-selected) { --lane-bg: var(--lane-hover-bg); }
+    .bpmn-lane.is-dim { opacity: var(--dim); filter: var(--dim-filter); }
+    body.exporting .bpmn-lane.is-dim { opacity: 1 !important; filter: none !important; }
 
+    .bpmn-pool-clip {
+      position: absolute;
+      overflow: hidden;
+      border-radius: var(--lane-r);
+      pointer-events: none;
+      z-index: 41;
+    }
     .bpmn-pool-header {
       position: absolute;
       display: flex;
@@ -46,14 +58,17 @@
       box-sizing: border-box;
       overflow: hidden;
       background: var(--bg-panel);
+      border-left: 1px solid var(--border-dark);
+      border-right: 1px solid var(--border-dark);
       font-size: var(--text-xl);
       font-weight: var(--weight-semibold);
+      pointer-events: auto;
+      transform: translateX(var(--pool-head-x, 0px));
     }
-    .dir-lr .bpmn-pool-header { border-right: 1px solid var(--border-dark); }
-    .dir-tb .bpmn-pool-header { border-bottom: 1px solid var(--border-dark); }
     .bpmn-pool-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; max-height: 100%; padding: var(--space-4); }
-    .dir-lr .bpmn-pool-header .bpmn-pool-name,
-    .dir-tb .bpmn-participant .bpmn-pool-name { writing-mode: vertical-rl; transform: rotate(180deg); }   /* reads bottom to top */
+    .bpmn-pool-header .bpmn-pool-name { writing-mode: vertical-rl; transform: rotate(180deg); translate: 0 var(--pool-name-y, 0px); }   /* reads bottom to top */
+    body.exporting .bpmn-pool-header { transform: translateX(0) !important; }
+    body.exporting .bpmn-pool-header .bpmn-pool-name { translate: none !important; }
     .bpmn-participant {
       position: absolute;
       display: flex;
@@ -67,22 +82,51 @@
       box-shadow: var(--shadow-canvas);
       font-size: var(--lane-title-size);
       font-weight: var(--lane-title-weight);
+      transition: background-color var(--dur-micro) var(--curve-inout);
     }
+    .bpmn-participant:is(:hover, .lane-hover, .lane-selected) { background: var(--lane-hover-bg); }
+    .bpmn-participant.is-dim { opacity: var(--dim); filter: var(--dim-filter); }
+    body.exporting .bpmn-participant.is-dim { opacity: 1 !important; filter: none !important; }
+    .bpmn-participant .bpmn-pool-name { transform: translateX(var(--part-name-x, 0px)); }
+    body.exporting .bpmn-participant .bpmn-pool-name { transform: none !important; }
     body.embed .bpmn-participant { box-shadow: none; }
 
     .bpmn-layer { position: absolute; inset: 0; pointer-events: none; }
     .bpmn-layer > * { pointer-events: auto; }
     .bpmn-layer.is-labels { z-index: 25; }
     .bpmn-layer.is-pills { z-index: 40; }
-    /* A lane's (or outside party's) box for its stripe and name pill */
-    .bpmn-layer > .bpmn-pin { position: absolute; pointer-events: none; --lane-bg: var(--bg-panel); --lane-stripe: var(--sw-stripe, var(--text-soft)); }
-    .bpmn-layer > .bpmn-pin.is-alt { --lane-bg: var(--lane-alt-bg); }
+    /* A lane's box for its stripe and name pill */
+    .bpmn-layer > .bpmn-pin {
+      position: absolute;
+      pointer-events: none;
+      --lane-bg: var(--bg-panel);
+      --swatch-color: var(--lane-color);
+      --lane-stripe: var(--sw-stripe, var(--text-soft));
+      --lane-pill-solid: var(--sw-pill-solid);
+    }
+    .bpmn-layer > .bpmn-pin.lane-alt { --lane-bg: var(--lane-alt-bg); }
+    .bpmn-layer > .bpmn-pin:is(.lane-hover, .lane-selected) { --lane-bg: var(--lane-hover-bg); }
+    #bpmn-canvas:not(.no-colors) .bpmn-layer > .bpmn-pin:is(.lane-hover, .lane-selected) .lane-pill {
+      background: var(--sw-pill-bg);
+      color: var(--sw-pill-ink);
+    }
+    .bpmn-layer > .bpmn-pin.is-dim { opacity: var(--dim); filter: var(--dim-filter); }
+    body.exporting .bpmn-layer > .bpmn-pin.is-dim { opacity: 1 !important; filter: none !important; }
     .no-colors .bpmn-layer > .bpmn-pin { --lane-stripe: var(--text-soft); }
     .bpmn-clip { position: absolute; inset: 0; overflow: hidden; }
-    #bpmn-canvas .lane-pill { max-width: 260px; pointer-events: auto; }   /* the engine's gutter assumes this width (BPMN.LANE_PILL_MAX) */
-    /* the pill's halo keeps off the stripe, however thick it is drawn zoomed out */
-    #bpmn-canvas.dir-lr .lane-pill { margin-left: var(--rail-b, 3px); }
-    #bpmn-canvas.dir-tb .lane-pill { margin-top: var(--rail-b, 3px); }
+    #bpmn-canvas:not(.has-pool-header) .bpmn-layer.is-pills:not(.lanes-pinned) .bpmn-pin:is(.is-first, .is-last) .lane-rail,
+    body.exporting #bpmn-canvas:not(.has-pool-header) .bpmn-pin:is(.is-first, .is-last) .lane-rail {
+      width: var(--lane-r);
+    }
+    #bpmn-canvas:not(.has-pool-header) .bpmn-layer.is-pills:not(.lanes-pinned) .bpmn-pin.is-first .lane-rail,
+    body.exporting #bpmn-canvas:not(.has-pool-header) .bpmn-pin.is-first .lane-rail {
+      border-top-left-radius: var(--lane-r);
+    }
+    #bpmn-canvas:not(.has-pool-header) .bpmn-layer.is-pills:not(.lanes-pinned) .bpmn-pin.is-last .lane-rail,
+    body.exporting #bpmn-canvas:not(.has-pool-header) .bpmn-pin.is-last .lane-rail {
+      border-bottom-left-radius: var(--lane-r);
+    }
+    #bpmn-canvas .lane-pill { max-width: 260px; pointer-events: auto; margin-left: var(--rail-b, 3px); }   /* the engine's gutter assumes this width (BPMN.LANE_PILL_MAX) */
     #bpmn-canvas .lane-pill:hover { box-shadow: var(--halo); }   /* nothing to drag here */
 
     /* Steps: the flowchart's card */
@@ -149,6 +193,7 @@
     .edge-label {   /* components-ok: position only */
       transform: translate(-50%, -50%);
       z-index: 30;
+      transition: border-color var(--dur-micro) var(--curve-out), background-color var(--dur-micro) var(--curve-inout), clip-path var(--dur-micro) var(--curve-out), opacity var(--dur-micro) var(--curve-out);
     }
     /* As in the flowchart, a resting label is only its text on the line; the pill shows on hover and highlight */
     .edge-label:not(:hover, .hl-in, .hl-out) { clip-path: inset(3.5px 4.5px round 3px); background: var(--label-lane-bg); }   /* components-ok: the flowchart's text-only rest look */

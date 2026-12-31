@@ -1,5 +1,5 @@
 // BPMN layout engine (assets/types/bpmn/engine.js + route.js): geometry of the drawing on the fixtures and on generated
-// processes, in both directions. The geometry rules themselves live in scripts/audit_bpmn.py (check_geometry).
+// processes (horizontal left-to-right only). The geometry rules themselves live in scripts/audit_bpmn.py (check_geometry).
 // Usage: node dev/tests/unit/test_bpmn_engine.mjs
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -65,9 +65,9 @@ function weird() {
   return { data, names };
 }
 
-const run = (model, direction) => {
+const run = (model) => {
   const data = structuredClone(model);
-  data.direction = direction;
+  data.direction = 'LR';
   engine.layoutDiagram(data);
   return data;
 };
@@ -88,29 +88,27 @@ function inBounds(data, name) {
 const drawn = [];
 const cases = [...Object.entries(models), ['stress 20', stress(20)]];
 for (const [name, model] of cases) {
-  for (const direction of ['LR', 'TB']) {
-    const title = `${name} ${direction}`;
-    const data = run(model, direction);
-    drawn.push([title, data]);
-    inBounds(data, title);
-    assert.equal(Object.keys(data.geo.edges).length, model.edges.length, `${title}: every flow drawn`);
-    assert.equal(Object.keys(data.geo.messages).length, model.messages.length, `${title}: every message drawn`);
-    // an attached arrow starts on its icon's border
-    for (const event of model.events) {
-      const icon = data.geo.events[event.id];
-      for (const edge of model.edges.filter(e => e.from === event.id)) {
-        const [x, y] = data.geo.edges[edge.id].points[0];
-        const gap = Math.hypot(x - icon.x - icon.w / 2, y - icon.y - icon.h / 2);
-        assert.ok(Math.abs(gap - icon.w / 2) < 1, `${title}: arrow ${edge.id} starts at its icon`);
-      }
+  const data = run(model);
+  drawn.push([name, data]);
+  assert.equal(data.geo.tb, false, `${name}: geo.tb is false`);
+  inBounds(data, name);
+  assert.equal(Object.keys(data.geo.edges).length, model.edges.length, `${name}: every flow drawn`);
+  assert.equal(Object.keys(data.geo.messages).length, model.messages.length, `${name}: every message drawn`);
+  // an attached arrow starts on its icon's border
+  for (const event of model.events) {
+    const icon = data.geo.events[event.id];
+    for (const edge of model.edges.filter(e => e.from === event.id)) {
+      const [x, y] = data.geo.edges[edge.id].points[0];
+      const gap = Math.hypot(x - icon.x - icon.w / 2, y - icon.y - icon.h / 2);
+      assert.ok(Math.abs(gap - icon.w / 2) < 1, `${name}: arrow ${edge.id} starts at its icon`);
     }
-    assert.equal(JSON.stringify(run(model, direction)), JSON.stringify(data), `${title}: deterministic`);
-    // redrawing from the saved positions gives the same picture
-    const again = structuredClone(data);
-    delete again.geo;
-    engine.routeDiagram(again);
-    assert.deepEqual(again.geo, data.geo, `${title}: routeDiagram keeps the drawing`);
   }
+  assert.equal(JSON.stringify(run(model)), JSON.stringify(data), `${name}: deterministic`);
+  // redrawing from the saved positions gives the same picture
+  const again = structuredClone(data);
+  delete again.geo;
+  engine.routeDiagram(again);
+  assert.deepEqual(again.geo, data.geo, `${name}: routeDiagram keeps the drawing`);
 }
 
 // an event icon never sits on an arrow of the flow (its ports included)
@@ -126,12 +124,15 @@ for (const [title, data] of drawn) {
   }
 }
 
-// the icon takes the side with the fewest bends: towards a target above, and straight down to targets below
-const bends = (data, event) => data.edges.filter(e => e.from === event).map(e => data.geo.edges[e.id].points.length - 2);
-const up = run(models['attached-up.bpmn'], 'LR');
+// the icon takes the side with the fewest bends: towards a target above
+const up = run(models['attached-up.bpmn']);
 assert.deepEqual(Object.values(up.geo.events).map(e => e.side), ['top'], 'icon faces a target above');
-const claimTb = run(models['claim.bpmn'], 'TB');
-assert.deepEqual(claimTb.events.map(v => bends(claimTb, v.id)), [[0], [0], [0]], 'claim TB: straight attached arrows');
+// legacy direction: 'TB' in data is ignored (horizontal LR only)
+const forcedTb = structuredClone(models['claim.bpmn']);
+forcedTb.direction = 'TB';
+engine.layoutDiagram(forcedTb);
+assert.equal(forcedTb.geo.tb, false, 'legacy direction TB lays out LR');
+assert.deepEqual(forcedTb.geo, run(models['claim.bpmn']).geo, 'legacy direction TB matches LR geo');
 
 // message ends and legs: clear of the flow's arrows, and of the border of an attached icon's host
 models.complex = readBpmn(readFileSync(join(root, 'dev/examples/example-bpmn-complex.bpmn'))).data;
@@ -144,23 +145,21 @@ const beside = ([a, b], [c, d], gap) => [0, 1].some(run => {
 });
 const faults = [];
 for (const [name, model] of Object.entries(models)) {
-  for (const direction of ['LR', 'TB']) {
-    const data = run(model, direction), { geo } = data;
-    for (const m of data.messages || []) {
-      const points = geo.messages[m.id].points;
-      for (const edge of data.edges) {
-        const line = geo.edges[edge.id].points;
-        for (const [end, id] of [[points[0], m.from], [points.at(-1), m.to]]) {
-          const port = edge.from === id ? line[0] : edge.to === id ? line.at(-1) : null;
-          if (port && Math.hypot(end[0] - port[0], end[1] - port[1]) < 10) faults.push(`${name} ${direction}: ${m.id} ends on ${edge.id} at ${id}`);
-        }
-        if (segments(points).some(p => segments(line).some(q => beside(p, q, 2)))) faults.push(`${name} ${direction}: ${m.id} runs along ${edge.id}`);
+  const data = run(model), { geo } = data;
+  for (const m of data.messages || []) {
+    const points = geo.messages[m.id].points;
+    for (const edge of data.edges) {
+      const line = geo.edges[edge.id].points;
+      for (const [end, id] of [[points[0], m.from], [points.at(-1), m.to]]) {
+        const port = edge.from === id ? line[0] : edge.to === id ? line.at(-1) : null;
+        if (port && Math.hypot(end[0] - port[0], end[1] - port[1]) < 10) faults.push(`${name}: ${m.id} ends on ${edge.id} at ${id}`);
       }
-      for (const event of data.events.filter(v => v.id === m.from || v.id === m.to)) {
-        const b = geo.nodes[event.host];
-        const border = [[[b.x, b.y], [b.x + b.w, b.y]], [[b.x, b.y + b.h], [b.x + b.w, b.y + b.h]], [[b.x, b.y], [b.x, b.y + b.h]], [[b.x + b.w, b.y], [b.x + b.w, b.y + b.h]]];
-        if (segments(points).some(p => border.some(q => beside(p, q, 6)))) faults.push(`${name} ${direction}: ${m.id} runs along the border of ${event.host}`);
-      }
+      if (segments(points).some(p => segments(line).some(q => beside(p, q, 2)))) faults.push(`${name}: ${m.id} runs along ${edge.id}`);
+    }
+    for (const event of data.events.filter(v => v.id === m.from || v.id === m.to)) {
+      const b = geo.nodes[event.host];
+      const border = [[[b.x, b.y], [b.x + b.w, b.y]], [[b.x, b.y + b.h], [b.x + b.w, b.y + b.h]], [[b.x, b.y], [b.x, b.y + b.h]], [[b.x + b.w, b.y], [b.x + b.w, b.y + b.h]]];
+      if (segments(points).some(p => border.some(q => beside(p, q, 6)))) faults.push(`${name}: ${m.id} runs along the border of ${event.host}`);
     }
   }
 }
@@ -174,30 +173,29 @@ const orthoCross = (pa, pb) => segments(pa).some(([a, b]) => segments(pb).some((
   const [[hy], [hx1, hx2]] = va ? [[c[1]], [c[0], d[0]].sort((u, v) => u - v)] : [[a[1]], [a[0], b[0]].sort((u, v) => u - v)];
   return hx1 + 1 < vx && vx < hx2 - 1 && vy1 + 1 < hy && hy < vy2 - 1;
 }));
-for (const direction of ['LR', 'TB']) {
-  const data = run(models.complex, direction), { geo } = data;
-  const axis = direction === 'TB' ? 'x' : 'y';
-  assert.ok(geo.nodes.pick[axis] < geo.nodes.gift[axis], `complex ${direction}: pick before gift`);
-  assert.ok(geo.nodes.gift[axis] < geo.nodes.escalate[axis], `complex ${direction}: gift before escalate`);
-  assert.ok(geo.nodes.gift[axis] < geo.nodes.esc_end[axis], `complex ${direction}: gift before esc_end`);
-  assert.ok(!orthoCross(geo.edges.f9.points, geo.edges.f23.points), `complex ${direction}: f9 does not cross f23`);
-  assert.equal(geo.edges.f9.points.length - 2, 1, `complex ${direction}: f9 has 1 bend`);
+{
+  const data = run(models.complex), { geo } = data;
+  assert.ok(geo.nodes.pick.y < geo.nodes.gift.y, 'complex: pick before gift');
+  assert.ok(geo.nodes.gift.y < geo.nodes.escalate.y, 'complex: gift before escalate');
+  assert.ok(geo.nodes.gift.y < geo.nodes.esc_end.y, 'complex: gift before esc_end');
+  assert.ok(!orthoCross(geo.edges.f9.points, geo.edges.f23.points), 'complex: f9 does not cross f23');
+  assert.equal(geo.edges.f9.points.length - 2, 1, 'complex: f9 has 1 bend');
 }
 delete models.complex;
 
 const odd = weird();
-for (const direction of ['LR', 'TB']) {
-  const data = run(odd.data, direction);
-  drawn.push([`weird ids ${direction}`, data]);
+{
+  const data = run(odd.data);
+  drawn.push(['weird ids', data]);
   const keys = ['lanes', 'nodes', 'events', 'edges', 'messages'].flatMap(k => Object.keys(data.geo[k]));
-  assert.ok(odd.names.every(n => keys.includes(n)), `weird ids ${direction}: all drawn`);
+  assert.ok(odd.names.every(n => keys.includes(n)), 'weird ids: all drawn');
 }
 
 const t0 = Date.now();
-const big = run(stress(60), 'LR');
+const big = run(stress(60));
 const ms = Date.now() - t0;
 assert.ok(ms < 5000, `60 steps in under 5 s (took ${ms} ms)`);
-drawn.push(['stress 60 LR', big]);
+drawn.push(['stress 60', big]);
 
 // Geometry: no arrow through a box, no overlap, every step in its lane
 const audit = `from audit_bpmn import check_geometry
@@ -205,7 +203,7 @@ print(json.dumps([[name, *check_geometry(data)] for name, data in json.load(sys.
 const bad = py(audit, JSON.stringify(drawn)).filter(([name, errors, labels]) => errors.length || (labels.length && !name.startsWith('stress')));
 assert.deepEqual(bad, [], 'clean geometry');
 // and the check does catch a bad drawing
-const broken = structuredClone(drawn.find(([n]) => n === 'claim.bpmn LR')[1]);
+const broken = structuredClone(drawn.find(([n]) => n === 'claim.bpmn')[1]);
 broken.geo.nodes.register = { ...broken.geo.nodes.complete };
 assert.ok(py(audit, JSON.stringify([['broken', broken]]))[0][1].length > 0, 'overlap is reported');
 

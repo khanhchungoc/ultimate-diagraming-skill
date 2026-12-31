@@ -5,7 +5,7 @@ BPMN semantics include typed events, boundary events, inclusive or event-based g
 If the user needs a general swimlane flow, multi-tab subprocesses, an editable page, or `%% @spec` rules, use [references/types/flowchart.md](flowchart.md).
 
 Author only standard BPMN 2.0 XML without diagram coordinates.
-The tool checks the XML, computes the layout, and builds a read-only HTML page.
+The tool checks the XML, computes a horizontal left-to-right layout, and builds a read-only HTML page.
 
 ## Canonical BPMN 2.0 XML
 
