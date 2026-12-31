@@ -5,6 +5,7 @@
 // `stage` (flag or request field): "draft" lays out without the engine's final pass, "finish" runs only that pass.
 // Zero dependencies; needs Node >= 18.
 import { readFileSync, existsSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 
@@ -21,13 +22,20 @@ function getEngine(enginePath, tokens, tokensKey) {
     // a type's own gutter routing (route.js beside engine.js) loads before the engine
     const routePath = enginePath.replace(/engine\.js$/, 'route.js');
     const routeSrc = routePath !== enginePath && existsSync(routePath) ? `${readFileSync(routePath, 'utf8')}\n` : '';
-    // the shared lane layout only for a type whose meta.json lists it (its top-level names stay out of the others)
+    // the shared lane layout and type-specific engineHelpers from meta.json
     const metaPath = enginePath.replace(/engine\.js$/, 'meta.json');
-    const needsLanes = existsSync(metaPath) && JSON.parse(readFileSync(metaPath, 'utf8')).shellHelpers?.includes('lane-layout.js');
+    const meta = existsSync(metaPath) ? JSON.parse(readFileSync(metaPath, 'utf8')) : {};
+    const needsLanes = meta.shellHelpers?.includes('lane-layout.js');
     const laneSrc = needsLanes ? `${readFileSync(fileURLToPath(new URL('../assets/shell/lane-layout.js', import.meta.url)), 'utf8')}\n` : '';
+    const helperDir = dirname(enginePath);
+    const helperSrc = (meta.engineHelpers || [])
+      .map((name) => join(helperDir, name))
+      .filter((p) => existsSync(p))
+      .map((p) => `${readFileSync(p, 'utf8')}\n`)
+      .join('');
     factory = new Function(
       'TOKENS',
-      `${routerSrc}\n${laneSrc}${routeSrc}${readFileSync(enginePath, 'utf8')}\nreturn { layoutDiagram, routeDiagram: typeof routeDiagram === 'function' ? routeDiagram : null,\n`
+      `${routerSrc}\n${laneSrc}${helperSrc}${routeSrc}${readFileSync(enginePath, 'utf8')}\nreturn { layoutDiagram, routeDiagram: typeof routeDiagram === 'function' ? routeDiagram : null,\n`
       + `  finishDiagram: typeof finishDiagram === 'function' ? finishDiagram : null };`
     );
     factories.set(enginePath, factory);
@@ -45,7 +53,8 @@ function runDiagram(engine, diagram, keep, stage) {
   // --keep: redraw lines and labels from the positions already in the diagram instead of laying it out again
   // (routeDiagram lays out by itself when an item has no position; engines without routeDiagram keep saved x/y)
   const hasSavedPositions = diagram.diagramType !== 'sequence' && (diagram.nodes || []).length > 0
-    && (diagram.nodes || []).every(n => typeof n.x === 'number' && typeof n.y === 'number');
+    && (diagram.nodes || []).every(n => typeof n.x === 'number' && typeof n.y === 'number')
+    && (diagram.extraPools || []).every(p => (p.nodes || []).every(n => typeof n.x === 'number' && typeof n.y === 'number'));
   if (stage === 'finish') {
     if (engine.finishDiagram) engine.finishDiagram(diagram);
   } else if (keep && engine.routeDiagram) {

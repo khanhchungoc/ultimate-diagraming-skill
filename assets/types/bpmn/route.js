@@ -9,9 +9,9 @@
       const ATTACHED_SIDES = { right: 0, bottom: 1, left: 2, top: 3 };
 
       // Spots an icon may take on its host's border: each side's middle and ends (never on a corner), in order of preference
-      function attachedSpots(host, tb) {
+      function attachedSpots(host) {
         const out = [];
-        (tb ? ['right', 'bottom', 'left', 'top'] : ['bottom', 'right', 'top', 'left']).forEach(side => {
+        ['bottom', 'right', 'top', 'left'].forEach(side => {
           const flat = side === 'top' || side === 'bottom', len = flat ? host.w : host.h;
           const back = ATTACHED_SIZE / 2 + (flat ? ATTACHED_GAP : 4);   // a short side still takes two icons
           [len - back, len / 2, back].forEach(at => {
@@ -46,19 +46,19 @@
       // leaving events; keep: Map hostId -> boxes on the host to leave free; labels: the main arrows' label boxes.
       // roomy: sides the caller will widen for the icon, so a label that does not fit there yet does not count against them.
       // -> Map eventId -> { x, y, w, h, side }
-      function placeAttachedEvents({ boxes, events, tb, edges = [], routes = new Map(), mainEdges = [], round, laneDividers, labelMaxW,
+      function placeAttachedEvents({ boxes, events, edges = [], routes = new Map(), mainEdges = [], round, laneDividers, labelMaxW,
         keep = new Map(), labels = [], roomy = [] }) {
         const segs = mainEdges.flatMap(e => (routes.has(e.id) ? attachedSegments(routes.get(e.id).points, e.id, e.to) : []));
         const lineBoxes = segs.map(s => ({ x: Math.min(s.a[0], s.b[0]) - 2, y: Math.min(s.a[1], s.b[1]) - 2,
           w: Math.abs(s.a[0] - s.b[0]) + 4, h: Math.abs(s.a[1] - s.b[1]) + 4 }));
         const out = new Map(), centre = b => [b.x + b.w / 2, b.y + b.h / 2];
-        const far = ev => { const to = boxes.get((ev.toIds || [])[0]); return to ? centre(to)[tb ? 1 : 0] : 0; };
+        const far = ev => { const to = boxes.get((ev.toIds || [])[0]); return to ? centre(to)[0] : 0; };
         // the event with the farthest target picks first: its spot nearest downstream keeps the arrows from crossing
         events.map((ev, i) => [ev, i]).sort((a, b) => far(b[0]) - far(a[0]) || a[1] - b[1]).forEach(([ev]) => {
           const host = boxes.get(ev.hostId);
           if (!host) return;
           const others = [...boxes.values()].filter(b => b !== host).concat(lineBoxes, labels, keep.get(ev.hostId) || []);
-          const spots = attachedSpots(host, tb);
+          const spots = attachedSpots(host);
           const apart = spots.filter(c => ![...out.values()].some(o => bpmnOverlaps(attachedGrow(c, 2), o)));
           const free = apart.filter(c => !others.some(o => bpmnOverlaps(c, o)));
           const targets = (ev.toIds || []).map(id => boxes.get(id)).filter(Boolean).map(centre);
@@ -76,7 +76,7 @@
           let best = null;
           guessed.slice(0, own.length ? 6 : 1).forEach(({ c, messages }) => {
             const trial = own.length ? [...routeAttachedEdges({ boxes, eventBoxes: new Map([...out, [ev.id, c]]), edges: own, routes,
-              mainEdges, round, laneDividers, labelMaxW, tb }).out.values()] : [];
+              mainEdges, round, laneDividers, labelMaxW }).out.values()] : [];
             const cramped = roomy.includes(c.side) ? 0 : trial.filter(r => r.lw && [...boxes.values(), ...labels, ...out.values(), c].some(b => bpmnOverlaps(b,
               { x: r.midX - r.lw / 2, y: r.midY - r.lh / 2, w: r.lw, h: r.lh }))).length;
             const score = [cramped, messages + trial.reduce((n, r) => n + r.points.length - 2, 0),
@@ -213,7 +213,7 @@
       }
 
       // Grid lines around boxes, through the middles of the gaps between them, beside lines and lane borders
-      function attachedGrid(boxes, segs, laneDividers, tb, wx, wy) {
+      function attachedGrid(boxes, segs, laneDividers, wx, wy) {
         const ex = [], ey = [];
         const axis = (list, lo, size) => list.push(lo - 20, lo + size + 20, lo + size / 2);
         boxes.forEach(b => { axis(ex, b.x, b.w); axis(ey, b.y, b.h); });
@@ -225,7 +225,7 @@
           });
           list.push(Math.min(...boxes.map(b => b[k])) - 36, reach + 36);
         });
-        laneDividers.forEach(v => (tb ? ex : ey).push(v - 16, v + 16));
+        laneDividers.forEach(v => ey.push(v - 16, v + 16));
         segs.forEach(s => {
           if (Math.abs(s.a[0] - s.b[0]) < 1) ex.push(s.a[0] - 16, s.a[0] + 16);
           else ey.push(s.a[1] - 16, s.a[1] + 16);
@@ -311,12 +311,12 @@
       // result); mainEdges: the arrows of `routes`; `round`: ids of circle and diamond targets (vertex ends only);
       // reserved: label boxes no arrow may cross; laneDividers: screen offsets across the lanes.
       // Returns { out: Map edgeId -> route, ctx } (ctx carries on into routeMessageEdges).
-      function routeAttachedEdges({ boxes, eventBoxes, edges, routes, labelMaxW, mainEdges = [], round = new Set(), reserved = [], laneDividers = [], tb = false }) {
+      function routeAttachedEdges({ boxes, eventBoxes, edges, routes, labelMaxW, mainEdges = [], round = new Set(), reserved = [], laneDividers = [] }) {
         const ctx = attachedContext({ routes, mainEdges, labelMaxW });
         const { segs, labels } = ctx;
         const nodeBoxes = [...boxes.values()], icons = [...eventBoxes.values()];
         // Lane borders: an arrow may cross one but not run along it, where it would not show
-        const laneLines = laneDividers.map(v => ({ a: tb ? [v, -1e6] : [-1e6, v], b: tb ? [v, 1e6] : [1e6, v], lane: true }));
+        const laneLines = laneDividers.map(v => ({ a: [-1e6, v], b: [1e6, v], lane: true }));
         // The way out of each icon: other arrows keep off it
         const exits = icons.map(b => {
           const [dx, dy] = ATTACHED_DIRS[ATTACHED_SIDES[b.side]], len = ATTACHED_STUB + 8;
@@ -343,7 +343,7 @@
               (end, p) => attachedStepCost(end, p, others, [], [], e.to) < Infinity,
               (p, end) => attachedStepCost(p, end, [], segs, labels, e.to));
             if (!goals.length) continue;
-            const [xs, ys] = attachedGrid(nodeBoxes.concat(icons, reserved), segs, laneDividers, tb,
+            const [xs, ys] = attachedGrid(nodeBoxes.concat(icons, reserved), segs, laneDividers,
               [stub[0], ...goals.map(g => g.p[0])], [stub[1], ...goals.map(g => g.p[1])]);
             found = attachedSearch([{ p: stub, dir: side, cost: 0 }], goals, xs, ys, stepCost);
             if (found) break;
@@ -415,14 +415,20 @@
 
       // messages: [{ id, from, to, label }]; shapes: Map id -> { box, kind, side } (side: a bar's side facing the pool)
       // ctx: from routeAttachedEdges. Obstacles: every step, icon and reserved node label; edge labels use soft step cost; bars only when they are an end.
-      function routeMessageEdges({ messages, shapes, boxes, eventBoxes, ctx, labelMaxW, reserved = [], borders = [], laneDividers = [], tb = false }) {
+      function routeMessageEdges({ messages, shapes, boxes, eventBoxes, ctx, labelMaxW, reserved = [], borders = [], laneDividers = [] }) {
         const { segs, labels } = ctx;
         const nodeBoxes = [...boxes.values()], icons = [...eventBoxes.values()];
-        const laneLines = laneDividers.map(v => ({ a: tb ? [v, -1e6] : [-1e6, v], b: tb ? [v, 1e6] : [1e6, v], lane: true }));
+        const laneLines = laneDividers.map(v => ({ a: [-1e6, v], b: [1e6, v], lane: true }));
         const used = new Map(), routed = [];
+        const resolveEnd = (s, other) => {
+          if (!s || !s.pool || s.side !== undefined) return s;
+          const above = other.box.y + other.box.h / 2 < s.box.y + s.box.h / 2;
+          return { ...s, side: ATTACHED_SIDES[above ? 'top' : 'bottom'] };
+        };
         messages.forEach(e => {
-          const a = shapes.get(e.from), z = shapes.get(e.to);
-          if (!a || !z) return;
+          const rawA = shapes.get(e.from), rawZ = shapes.get(e.to);
+          if (!rawA || !rawZ) return;
+          const a = resolveEnd(rawA, rawZ), z = resolveEnd(rawZ, rawA);
           const centre = s => [s.box.x + s.box.w / 2, s.box.y + s.box.h / 2];
           // two bars or a bar and the pool: aim at the middle of the shorter one
           const aimA = centre(z), aimZ = centre(a);
@@ -444,7 +450,7 @@
             const lines = segs.concat(laneLines);
             const stepCost = (p, q) => attachedStepCost(p, q, obstacles, lines, labels, e.id);
             const all = nodeBoxes.concat(icons, reserved, [a.box, z.box]);
-            const [xs, ys] = attachedGrid(all, segs, laneDividers, tb,
+            const [xs, ys] = attachedGrid(all, segs, laneDividers,
               [...startSpots, ...goals].map(g => g.p[0]), [...startSpots, ...goals].map(g => g.p[1]));
             found = attachedSearch(startSpots.map(s => ({ ...s, dir: s.side })), goals, xs, ys, stepCost);
             if (found) break;
@@ -468,3 +474,72 @@
           });
         return attachedFinish(routed, segs, solid, labels.concat(borders), labelMaxW, gapSpots);
       }
+
+      // The router's path (M, L, Q: x y pairs; A: only its end is a position) moved by dx, dy
+      const bpmnMovePath = (path, dx, dy) => path.replace(/([MLQA])([^MLQA]*)/g, (m, cmd, args) => {
+        const v = args.trim().split(/\s+/).map(Number);
+        for (let i = cmd === 'A' ? 5 : 0; i < v.length; i += 2) {
+          v[i] = Math.round((v[i] + dx) * 10) / 10;
+          v[i + 1] = Math.round((v[i + 1] + dy) * 10) / 10;
+        }
+        return `${cmd} ${v.join(' ')} `;
+      }).trim();
+
+      function bpmnInnerBounds(geo) {
+        const rects = [];
+        for (const k of ['nodes', 'events', 'labels', 'dataItems', 'notes']) {
+          Object.values(geo[k] || {}).forEach(r => rects.push(r));
+        }
+        Object.values(geo.edges || {}).forEach(e => {
+          e.points.forEach(([x, y]) => rects.push({ x, y, w: 0, h: 0 }));
+          if (e.label) rects.push({ x: e.midX - e.lw / 2, y: e.midY - e.lh / 2, w: e.lw, h: e.lh });
+        });
+        Object.values(geo.dataLinks || {}).forEach(dl => {
+          dl.points.forEach(([x, y]) => rects.push({ x, y, w: 0, h: 0 }));
+        });
+        if (!rects.length) return { x0: 0, y0: 0, x1: 0, y1: 0 };
+        return {
+          x0: Math.min(...rects.map(r => r.x)),
+          y0: Math.min(...rects.map(r => r.y)),
+          x1: Math.max(...rects.map(r => r.x + r.w)),
+          y1: Math.max(...rects.map(r => r.y + r.h)),
+        };
+      }
+
+      function bpmnShiftGeo(geo, dx, dy) {
+        const mvBox = r => ({ ...r, x: r.x + dx, y: r.y + dy });
+        const mvMap = obj => {
+          const out = Object.create(null);
+          for (const k of Object.keys(obj || {})) out[k] = mvBox(obj[k]);
+          return out;
+        };
+        const edges = Object.create(null);
+        for (const k of Object.keys(geo.edges || {})) {
+          const e = geo.edges[k];
+          edges[k] = { ...e, path: bpmnMovePath(e.path, dx, dy), points: e.points.map(([x, y]) => [x + dx, y + dy]), midX: e.midX + dx, midY: e.midY + dy };
+        }
+        const dataLinks = Object.create(null);
+        for (const k of Object.keys(geo.dataLinks || {})) {
+          const dl = geo.dataLinks[k];
+          dataLinks[k] = { ...dl, path: bpmnMovePath(dl.path, dx, dy), points: dl.points.map(([x, y]) => [x + dx, y + dy]) };
+        }
+        const notes = mvMap(geo.notes);
+        for (const k of Object.keys(notes)) {
+          if (notes[k].link) notes[k].link = notes[k].link.map(([x, y]) => [x + dx, y + dy]);
+        }
+        const out = {
+          nodes: mvMap(geo.nodes),
+          events: mvMap(geo.events),
+          dataItems: mvMap(geo.dataItems),
+          labels: mvMap(geo.labels),
+          notes,
+          edges,
+          dataLinks,
+        };
+        if (geo.inners && Object.keys(geo.inners).length) {
+          out.inners = Object.create(null);
+          for (const k of Object.keys(geo.inners)) out.inners[k] = bpmnShiftGeo(geo.inners[k], dx, dy);
+        }
+        return out;
+      }
+

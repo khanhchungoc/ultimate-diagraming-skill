@@ -64,8 +64,8 @@ STATE_SCHEMA_VERSION = 1
 STATE_KINDS = ("state", "composite", "start", "end", "choice", "fork", "join")
 STATE_DERIVED = (("states", ("w", "h")), ("transitions", ("curve", "points", "labelBox", "selfLoop")))
 STATE_OBJECTS = ("states", "transitions", "notes")
-BPMN_KEYS = ("diagramType", "schemaVersion", "title", "direction", "pool", "participants", "lanes", "nodes", "events",
-             "edges", "messages", "notes", "unsupported", "layout")
+BPMN_KEYS = ("diagramType", "schemaVersion", "title", "direction", "pool", "participants", "lanes", "laneGroups", "nodes", "events",
+             "edges", "messages", "dataItems", "dataLinks", "groups", "notes", "extraPools", "unsupported", "layout")
 NODE_LAYOUT = ("x", "y", "bx", "by")
 LANE_LAYOUT = ("height", "color")
 GENERATED_ID = re.compile(r"^(n|c|e|lane|t|m)_\d{12,}(_\d+)?$")  # editor ids: <prefix>_<Date.now()>[_k]
@@ -1037,13 +1037,15 @@ def bpmn_to_disk(data: Dict[str, Any]) -> Dict[str, Any]:
     d = copy.deepcopy(data)
     for k in [k for k in d if k in ("layout", "geo") or (k.startswith("_") and k != README_KEY)]:
         del d[k]
-    _slot_colors(d, "lanes")
     layout: Dict[str, Any] = {}
-    for list_key, keys in (("lanes", ("height",)), ("nodes", ("x", "y"))):
-        for o in d.get(list_key) or []:
-            pos = {k: o.pop(k) for k in keys if k in o}
-            if pos:
-                layout[o["id"]] = pos
+    pools = [d] + [p for p in (d.get("extraPools") or []) if isinstance(p, dict)]
+    for pool in pools:
+        _slot_colors(pool, "lanes")
+        for list_key, keys in (("lanes", ("height",)), ("nodes", ("x", "y"))):
+            for o in pool.get(list_key) or []:
+                pos = {k: o.pop(k) for k in keys if k in o}
+                if pos:
+                    layout[o["id"]] = pos
     if layout:
         d["layout"] = layout
     return _ordered(d, BPMN_KEYS)
@@ -1052,12 +1054,14 @@ def bpmn_to_disk(data: Dict[str, Any]) -> Dict[str, Any]:
 def bpmn_from_disk(data: Dict[str, Any]) -> Dict[str, Any]:
     d = copy.deepcopy(data)
     layout = d.pop("layout", None)
-    if isinstance(layout, dict):
-        for o in (d.get("lanes") or []) + (d.get("nodes") or []):
-            pos = layout.get(o.get("id"))
-            if isinstance(pos, dict):
-                o.update({k: pos[k] for k in ("x", "y", "height") if _is_num(pos.get(k))})
-    _slot_colors(d, "lanes")
+    pools = [d] + [p for p in (d.get("extraPools") or []) if isinstance(p, dict)]
+    for pool in pools:
+        if isinstance(layout, dict):
+            for o in (pool.get("lanes") or []) + (pool.get("nodes") or []):
+                pos = layout.get(o.get("id"))
+                if isinstance(pos, dict):
+                    o.update({k: pos[k] for k in ("x", "y", "height") if _is_num(pos.get(k))})
+        _slot_colors(pool, "lanes")
     return d
 
 

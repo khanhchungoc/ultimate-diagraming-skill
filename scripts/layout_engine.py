@@ -1629,6 +1629,7 @@ def _build_parts(kind: str, data: Optional[Dict[str, Any]] = None,
     extra_css = [type_dir / name for name in meta.get("extraCss", ())]
     extra_js = [type_dir / name for name in meta.get("extraJs", ())]
     shell_helpers = [ASSETS_DIR / "shell" / name for name in meta.get("shellHelpers", ())]
+    engine_helpers = [type_dir / name for name in meta.get("engineHelpers", ())]
     parts = {
         "PAGE_TITLE": html.escape(str(data.get("title") or meta["title"]), quote=False),
         "REPO_NAME": html.escape(GITHUB_REPO, quote=True),
@@ -1648,7 +1649,7 @@ def _build_parts(kind: str, data: Optional[Dict[str, Any]] = None,
         "THEME": theme_script(theme),
         "SHELL_JS": "\n".join(_read_asset(ASSETS_DIR / "shell" / f).rstrip(chr(10)) for f in ("shell.js", "notes.js")),   # notes.js: the shared notes controller, after the shell it builds on
         "TOKENS_JS": tokens_js(tokens, embedded_logos),
-        "ENGINE_JS": "\n".join(_read_asset(f).rstrip(chr(10)) for f in (*shell_helpers, type_dir / "route.js", type_dir / "engine.js") if f.is_file()),
+        "ENGINE_JS": "\n".join(_read_asset(f).rstrip(chr(10)) for f in (*shell_helpers, *engine_helpers, type_dir / "route.js", type_dir / "engine.js") if f.is_file()),
         # The Mermaid reader and writer: the shared tokenizer, then the type's own (plain scripts, globals only)
         "MERMAID_JS": "\n".join(_read_asset(f).rstrip(chr(10)) for f in (ASSETS_DIR / "shell" / "mermaid-flow.js", type_dir / "mermaid.js") if f.is_file()),   # a type with no Mermaid reader yet has no mermaid.js
         "TYPE_JS": "\n".join(_read_asset(f).rstrip(chr(10)) for f in (*extra_js, type_dir / f"{kind}.js")),

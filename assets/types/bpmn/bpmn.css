@@ -11,7 +11,9 @@
       --text-main: var(--flow-text-main);
       --bg-panel: var(--flow-bg-panel);
       --lane-alt-bg: var(--flow-lane-alt-bg);
+      --lane-hover-bg: var(--flow-lane-hover-bg);
       --end-bg: var(--flow-end-bg);
+      --lane-r: calc(var(--radius-4xl) - 1px);
       --lane-title-size: var(--text-xl-plus);
       --lane-title-weight: var(--weight-medium);
       color: var(--text-main);
@@ -30,14 +32,24 @@
     .bpmn-lane {
       position: absolute;
       box-sizing: border-box;
-      background: var(--bg-panel);
+      --lane-bg: var(--bg-panel);
+      background: var(--lane-bg);
+      border-bottom: 1px solid var(--border-dark);
+      transition: background-color var(--dur-micro) var(--curve-inout);
     }
-    .bpmn-lane.is-alt { background: var(--lane-alt-bg); }
-    .dir-lr .bpmn-lane { border-bottom: 1px solid var(--border-dark); }
-    .dir-tb .bpmn-lane { border-right: 1px solid var(--border-dark); }
-    .dir-lr .bpmn-lane.is-last { border-bottom: none; }
-    .dir-tb .bpmn-lane.is-last { border-right: none; }
+    .bpmn-lane.is-last { border-bottom: none; }
+    .bpmn-lane.lane-alt { --lane-bg: var(--lane-alt-bg); }
+    .bpmn-lane:is(.lane-hover, .lane-selected) { --lane-bg: var(--lane-hover-bg); }
+    .bpmn-lane.is-dim { opacity: var(--dim); filter: var(--dim-filter); }
+    body.exporting .bpmn-lane.is-dim { opacity: 1 !important; filter: none !important; }
 
+    .bpmn-pool-clip {
+      position: absolute;
+      overflow: hidden;
+      border-radius: var(--lane-r);
+      pointer-events: none;
+      z-index: 41;
+    }
     .bpmn-pool-header {
       position: absolute;
       display: flex;
@@ -46,14 +58,20 @@
       box-sizing: border-box;
       overflow: hidden;
       background: var(--bg-panel);
+      border-left: 1px solid var(--border-dark);
+      border-right: 1px solid var(--border-dark);
       font-size: var(--text-xl);
       font-weight: var(--weight-semibold);
+      pointer-events: auto;
+      transform: translateX(var(--pool-head-x, 0px));
     }
-    .dir-lr .bpmn-pool-header { border-right: 1px solid var(--border-dark); }
-    .dir-tb .bpmn-pool-header { border-bottom: 1px solid var(--border-dark); }
+    .bpmn-pool-header.is-group { border-bottom: 1px solid var(--border-dark); transition: background-color var(--dur-micro) var(--curve-inout); }
+    .bpmn-pool-header.is-group.is-last { border-bottom: none; }
+    .bpmn-pool-header.is-group:is(:hover, .lane-hover) { background: var(--lane-hover-bg); }
     .bpmn-pool-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; max-height: 100%; padding: var(--space-4); }
-    .dir-lr .bpmn-pool-header .bpmn-pool-name,
-    .dir-tb .bpmn-participant .bpmn-pool-name { writing-mode: vertical-rl; transform: rotate(180deg); }   /* reads bottom to top */
+    .bpmn-pool-header .bpmn-pool-name { writing-mode: vertical-rl; transform: rotate(180deg); translate: 0 var(--pool-name-y, 0px); }   /* reads bottom to top */
+    body.exporting .bpmn-pool-header { transform: translateX(0) !important; }
+    body.exporting .bpmn-pool-header .bpmn-pool-name { translate: none !important; }
     .bpmn-participant {
       position: absolute;
       display: flex;
@@ -67,22 +85,53 @@
       box-shadow: var(--shadow-canvas);
       font-size: var(--lane-title-size);
       font-weight: var(--lane-title-weight);
+      transition: background-color var(--dur-micro) var(--curve-inout);
     }
+    .bpmn-participant:is(:hover, .lane-hover, .lane-selected) { background: var(--lane-hover-bg); }
+    .bpmn-participant.is-dim { opacity: var(--dim); filter: var(--dim-filter); }
+    body.exporting .bpmn-participant.is-dim { opacity: 1 !important; filter: none !important; }
+    .bpmn-participant .bpmn-pool-name { transform: translateX(var(--part-name-x, 0px)); }
+    body.exporting .bpmn-participant .bpmn-pool-name { transform: none !important; }
     body.embed .bpmn-participant { box-shadow: none; }
 
     .bpmn-layer { position: absolute; inset: 0; pointer-events: none; }
     .bpmn-layer > * { pointer-events: auto; }
+    .bpmn-layer.is-groups { z-index: 5; pointer-events: none; }
+    .bpmn-layer.is-groups > * { pointer-events: none; }
     .bpmn-layer.is-labels { z-index: 25; }
     .bpmn-layer.is-pills { z-index: 40; }
-    /* A lane's (or outside party's) box for its stripe and name pill */
-    .bpmn-layer > .bpmn-pin { position: absolute; pointer-events: none; --lane-bg: var(--bg-panel); --lane-stripe: var(--sw-stripe, var(--text-soft)); }
-    .bpmn-layer > .bpmn-pin.is-alt { --lane-bg: var(--lane-alt-bg); }
+    /* A lane's box for its stripe and name pill */
+    .bpmn-layer > .bpmn-pin {
+      position: absolute;
+      pointer-events: none;
+      --lane-bg: var(--bg-panel);
+      --swatch-color: var(--lane-color);
+      --lane-stripe: var(--sw-stripe, var(--text-soft));
+      --lane-pill-solid: var(--sw-pill-solid);
+    }
+    .bpmn-layer > .bpmn-pin.lane-alt { --lane-bg: var(--lane-alt-bg); }
+    .bpmn-layer > .bpmn-pin:is(.lane-hover, .lane-selected) { --lane-bg: var(--lane-hover-bg); }
+    #bpmn-canvas:not(.no-colors) .bpmn-layer > .bpmn-pin:is(.lane-hover, .lane-selected) .lane-pill {
+      background: var(--sw-pill-bg);
+      color: var(--sw-pill-ink);
+    }
+    .bpmn-layer > .bpmn-pin.is-dim { opacity: var(--dim); filter: var(--dim-filter); }
+    body.exporting .bpmn-layer > .bpmn-pin.is-dim { opacity: 1 !important; filter: none !important; }
     .no-colors .bpmn-layer > .bpmn-pin { --lane-stripe: var(--text-soft); }
     .bpmn-clip { position: absolute; inset: 0; overflow: hidden; }
-    #bpmn-canvas .lane-pill { max-width: 260px; pointer-events: auto; }   /* the engine's gutter assumes this width (BPMN.LANE_PILL_MAX) */
-    /* the pill's halo keeps off the stripe, however thick it is drawn zoomed out */
-    #bpmn-canvas.dir-lr .lane-pill { margin-left: var(--rail-b, 3px); }
-    #bpmn-canvas.dir-tb .lane-pill { margin-top: var(--rail-b, 3px); }
+    #bpmn-canvas .bpmn-layer.is-pills:not(.lanes-pinned) .bpmn-pin.no-left-header:is(.is-first, .is-last) .lane-rail,
+    body.exporting #bpmn-canvas .bpmn-pin.no-left-header:is(.is-first, .is-last) .lane-rail {
+      width: var(--lane-r);
+    }
+    #bpmn-canvas .bpmn-layer.is-pills:not(.lanes-pinned) .bpmn-pin.no-left-header.is-first .lane-rail,
+    body.exporting #bpmn-canvas .bpmn-pin.no-left-header.is-first .lane-rail {
+      border-top-left-radius: var(--lane-r);
+    }
+    #bpmn-canvas .bpmn-layer.is-pills:not(.lanes-pinned) .bpmn-pin.no-left-header.is-last .lane-rail,
+    body.exporting #bpmn-canvas .bpmn-pin.no-left-header.is-last .lane-rail {
+      border-bottom-left-radius: var(--lane-r);
+    }
+    #bpmn-canvas .lane-pill { max-width: 260px; pointer-events: auto; margin-left: var(--rail-b, 3px); }   /* the engine's gutter assumes this width (BPMN.LANE_PILL_MAX) */
     #bpmn-canvas .lane-pill:hover { box-shadow: var(--halo); }   /* nothing to drag here */
 
     /* Steps: the flowchart's card */
@@ -104,7 +153,84 @@
       line-height: var(--t-title-leading);
       text-align: center;
     }
+    .bpmn-task.type-callActivity { --ring-w: var(--ring-lg); }
     .bpmn-task.has-side-event { padding-left: var(--space-24); padding-right: var(--space-24); }   /* an event icon on a side border */
+    .bpmn-layer > .bpmn-node.is-expanded { z-index: 10; }
+    .bpmn-task.is-expanded {
+      display: block;
+      padding: 0;
+      text-align: left;
+      background: var(--bg-page);
+      border: var(--ring-thin) solid var(--node-border);
+      box-shadow: var(--shadow-sm);
+    }
+    .bpmn-task.is-expanded.is-event-subprocess { border-style: dashed; }
+    .bpmn-task.type-transaction { border: var(--ring-thin) solid var(--node-border); box-shadow: var(--shadow-sm); }
+    .bpmn-task.type-transaction::after {
+      content: '';
+      position: absolute;
+      inset: var(--space-4);
+      border: var(--ring-thin) solid var(--node-border);
+      border-radius: var(--radius-sm);
+      pointer-events: none;
+    }
+    .bpmn-sub-head {
+      position: absolute;
+      left: var(--space-8);
+      top: var(--space-4);
+      right: var(--space-8);
+      display: flex;
+      align-items: center;
+      gap: var(--space-2);
+      min-width: 0;
+    }
+    .bpmn-sub-title {
+      position: absolute;
+      left: var(--space-12);
+      top: var(--space-8);
+      max-width: calc(100% - var(--space-24));
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      font-size: var(--text-lg);
+      font-weight: var(--weight-semibold);
+      line-height: var(--leading-tight);
+      color: var(--text-main);
+    }
+    .bpmn-sub-head .chevron { margin: 0; }
+    .bpmn-sub-head > .bpmn-sub-title { position: static; flex: 1 1 auto; min-width: 0; max-width: none; }
+    .bpmn-task.type-transaction > .bpmn-sub-head { left: var(--space-12); top: var(--space-8); right: var(--space-12); }
+    .bpmn-task.type-transaction > .bpmn-sub-title { left: var(--space-16); top: var(--space-12); max-width: calc(100% - var(--space-32)); }
+    .bpmn-task.type-transaction > .bpmn-markers { bottom: var(--space-8); }
+    .bpmn-expand-btn {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: var(--space-2);
+      border: none;
+      border-radius: var(--radius-sm);
+      background: transparent;
+      color: var(--node-border);
+      cursor: pointer;
+      pointer-events: auto;
+      transition: background-color var(--dur-micro) var(--curve-out), color var(--dur-micro) var(--curve-out);
+    }
+    .bpmn-expand-btn::before {
+      content: '';
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      width: var(--hit-min);
+      height: var(--hit-min);
+      transform: translate(-50%, -50%);
+    }
+    .bpmn-expand-btn .bpmn-marker { stroke: currentColor; }
+    .bpmn-expand-btn:hover { background: var(--bg-hover); color: var(--primary); }
+    .bpmn-expand-btn:focus-visible { outline: var(--ring-md) solid var(--primary); outline-offset: 1px; color: var(--primary); }
+    @media (prefers-reduced-motion: reduce) {
+      .bpmn-expand-btn { transition: none; }
+    }
     .bpmn-task-icon { position: absolute; left: var(--space-8); top: var(--space-8); display: inline-flex; color: var(--text-soft); }
     .bpmn-node-title {
       width: 100%;
@@ -116,7 +242,8 @@
       -webkit-line-clamp: 3;
       line-clamp: 3;
     }
-    .bpmn-sub-mark { position: absolute; left: calc(50% - 8px); bottom: var(--space-4); fill: none; stroke: var(--node-border); stroke-width: 1.25; }
+    .bpmn-markers { position: absolute; left: 50%; bottom: var(--space-4); transform: translateX(-50%); display: inline-flex; align-items: center; gap: var(--space-4); pointer-events: none; }
+    .bpmn-marker { display: block; flex: none; fill: none; stroke: var(--node-border); stroke-width: 1.35px; stroke-linecap: round; stroke-linejoin: round; }
 
     /* Symbols */
     .bpmn-symbol { display: block; overflow: visible; fill: none; color: var(--text-main); }
@@ -133,6 +260,7 @@
     .bpmn-hand { stroke: currentColor; stroke-width: var(--ring-md); stroke-linecap: round; }
     .bpmn-diamond { fill: var(--flow-decision-fill); stroke: var(--flow-decision-stroke); stroke-width: var(--ring-thin); stroke-linejoin: miter; }
     .is-gateway .bpmn-mark { fill: none; stroke: currentColor; stroke-width: 3.5px; stroke-linecap: round; }
+    .is-gateway .bpmn-mark.is-complex { stroke-width: 2.75px; }
 
     /* Lines. The pill is components/edge.css */
     .bpmn-lines { position: absolute; left: 0; top: 0; z-index: 15; overflow: visible; pointer-events: none; }
@@ -145,10 +273,14 @@
     .bpmn-head { stroke-width: 0.75px; stroke-linejoin: round; }
     .bpmn-open-head { fill: var(--bg-panel); stroke-width: 1.25px; stroke-linejoin: round; }
     .bpmn-default-mark { fill: none; stroke: var(--connector); stroke-width: var(--ring-thin); stroke-linecap: round; }
+    .bpmn-cond-mark { fill: var(--bg-panel); stroke: var(--connector); stroke-width: var(--ring-thin); stroke-linejoin: miter; }
+    .edge-line.hl-in + :is(.bpmn-default-mark, .bpmn-cond-mark) { stroke: var(--edge-in); }
+    .edge-line.hl-out + :is(.bpmn-default-mark, .bpmn-cond-mark) { stroke: var(--edge-out); }
 
     .edge-label {   /* components-ok: position only */
       transform: translate(-50%, -50%);
       z-index: 30;
+      transition: border-color var(--dur-micro) var(--curve-out), background-color var(--dur-micro) var(--curve-inout), clip-path var(--dur-micro) var(--curve-out), opacity var(--dur-micro) var(--curve-out);
     }
     /* As in the flowchart, a resting label is only its text on the line; the pill shows on hover and highlight */
     .edge-label:not(:hover, .hl-in, .hl-out) { clip-path: inset(3.5px 4.5px round 3px); background: var(--label-lane-bg); }   /* components-ok: the flowchart's text-only rest look */
@@ -175,6 +307,32 @@
     /* Notes are the shared card (components/note.css), always open and read-only; the engine reserves this padding (BPMN.NOTE_PAD) */
     #bpmn-canvas .note { padding: var(--space-8); cursor: default; }   /* components-ok: size and cursor of a view-only card */
     .bpmn-lines .note-leader.show { display: inline; }
+
+    /* Data objects, inputs, outputs, stores, dotted associations, and dash-dot groups */
+    .bpmn-data { position: absolute; z-index: 20; }
+    .bpmn-data-shape { fill: var(--node-bg); stroke: var(--node-border); stroke-width: var(--ring-thin); stroke-linejoin: round; }
+    .bpmn-data-detail { fill: none; stroke: var(--node-border); stroke-width: var(--ring-thin); stroke-linejoin: round; }
+    .bpmn-data-coll { fill: none; stroke: currentColor; stroke-width: 1.5px; stroke-linecap: round; }
+    .bpmn-lines .bpmn-data-link { fill: none; stroke: var(--connector); stroke-width: var(--ring-thin); stroke-dasharray: 2 4; stroke-linecap: round; }
+    .bpmn-lines .bpmn-data-link.hl-in { stroke: var(--edge-in); stroke-width: 2.25px; marker-end: url(#bpmn-data-end-in); }
+    .bpmn-lines .bpmn-data-link.hl-out { stroke: var(--edge-out); stroke-width: 2.25px; marker-end: url(#bpmn-data-end-out); }
+    .bpmn-data-head { fill: none; stroke-width: 1.35px; stroke-linecap: round; stroke-linejoin: round; }
+    .bpmn-group { position: absolute; pointer-events: none; }
+    .bpmn-group-svg { display: block; width: 100%; height: 100%; overflow: visible; }
+    .bpmn-group-rect { fill: none; stroke: var(--node-border); stroke-width: var(--ring-thin); stroke-dasharray: 10 4 2 4; stroke-linecap: round; opacity: 0.72; }
+    .bpmn-group-label {
+      position: absolute;
+      left: var(--space-12);
+      top: var(--space-4);
+      max-width: calc(100% - var(--space-24));
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      font-size: var(--text-md);
+      font-weight: var(--weight-semibold);
+      line-height: var(--leading-tight);
+      color: var(--text-soft);
+    }
 
     /* The notice about simplified symbols */
     .bpmn-notice { position: fixed; right: var(--dock-inset); bottom: calc(var(--dock-inset) + env(safe-area-inset-bottom, 0px)); z-index: 160; }

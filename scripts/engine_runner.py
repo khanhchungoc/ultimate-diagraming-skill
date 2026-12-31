@@ -42,9 +42,12 @@ def _engine_path(kind: str) -> Path:
 
 
 def _helper_paths(kind: str) -> list:
-    """The shared scripts a type's page loads ahead of its engine (meta.json "shellHelpers")."""
+    """The shared scripts and type engineHelpers a type's page loads ahead of its engine (meta.json)."""
     meta = json.loads((ASSETS_DIR / "types" / kind / "meta.json").read_text(encoding="utf-8"))
-    return [ASSETS_DIR / "shell" / name for name in meta.get("shellHelpers", ())]
+    type_dir = ASSETS_DIR / "types" / kind
+    return [ASSETS_DIR / "shell" / name for name in meta.get("shellHelpers", ())] + [
+        type_dir / name for name in meta.get("engineHelpers", ())
+    ]
 
 
 def _utf8_env() -> Dict[str, str]:
@@ -318,11 +321,12 @@ def _bpmn_via_browser(raw: bytes, timeout: int, browser: Optional[str]) -> Any:
         chrome = Path(browser) if browser else find_browser()
     except Exception:
         return None
+    xml_src = (ASSETS_DIR / "types" / "bpmn" / "xml.js").read_text(encoding="utf-8")
     io_src = (ASSETS_DIR / "types" / "bpmn" / "io.js").read_text(encoding="utf-8")
     b64 = base64.b64encode(raw).decode("ascii")
     run_js = (
         "(() => {\n"
-        + io_src
+        + xml_src + "\n" + io_src
         + f"\nconst __bin = Uint8Array.from(atob({json.dumps(b64)}), (c) => c.charCodeAt(0));\n"
         + "try {\n"
         + "  return JSON.stringify({ ok: true, result: readBpmn(__bin) });\n"
