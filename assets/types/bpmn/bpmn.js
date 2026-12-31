@@ -5,10 +5,35 @@
   const canvas = document.getElementById('bpmn-canvas');
   const SVG_NS = 'http://www.w3.org/2000/svg';
   const view = { icons: true, notes: true, colors: true };   // session only, never saved
-  const TASK_ICONS = { userTask: 'user', serviceTask: 'cog', manualTask: 'hand' };
-  const KIND_NAMES = { task: 'Task', userTask: 'User task', serviceTask: 'Service task', manualTask: 'Manual task', subprocess: 'Subprocess',
-    start: 'Start event', end: 'End event', catch: 'Intermediate catch event', throw: 'Intermediate throw event',
-    exclusive: 'Exclusive gateway', parallel: 'Parallel gateway', inclusive: 'Inclusive gateway', eventBased: 'Event-based gateway' };
+  const TASK_ICONS = {
+    userTask: 'user',
+    serviceTask: 'cog',
+    manualTask: 'hand',
+    sendTask: 'mail-filled',
+    receiveTask: 'mail',
+    scriptTask: 'script',
+    businessRuleTask: 'table',
+  };
+  const KIND_NAMES = {
+    task: 'Task',
+    userTask: 'User task',
+    serviceTask: 'Service task',
+    manualTask: 'Manual task',
+    sendTask: 'Send task',
+    receiveTask: 'Receive task',
+    scriptTask: 'Script task',
+    businessRuleTask: 'Business rule task',
+    subprocess: 'Subprocess',
+    callActivity: 'Call activity',
+    start: 'Start event',
+    end: 'End event',
+    catch: 'Intermediate catch event',
+    throw: 'Intermediate throw event',
+    exclusive: 'Exclusive gateway',
+    parallel: 'Parallel gateway',
+    inclusive: 'Inclusive gateway',
+    eventBased: 'Event-based gateway',
+  };
   const EVENT_NAMES = { timer: 'Timer', message: 'Message', error: 'Error' };
   const list = (v) => (Array.isArray(v) ? v : []);
   const str = (v) => String(v == null ? '' : v);
@@ -425,7 +450,7 @@
         const icon = view.icons && TASK_ICONS[n.type];
         if (icon) { el('span', 'bpmn-task-icon', wrap).appendChild(ui.iconEl(icon, { size: 'lg' })); }
         el('div', 'bpmn-node-title', wrap, str(n.label));
-        if (n.type === 'subprocess') {
+        if (n.type === 'subprocess' || n.type === 'callActivity') {
           const mark = svg('svg', { class: 'bpmn-sub-mark', width: 16, height: 16, viewBox: '0 0 16 16', 'aria-hidden': 'true' }, wrap);
           svg('path', { d: 'M 1 1 H 15 V 15 H 1 Z M 8 4 V 12 M 4 8 H 12', class: 'bpmn-glyph' }, mark);
         }

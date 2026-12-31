@@ -9,7 +9,7 @@ Extend the read-only BPMN diagram type in 9 sequential phases, implemented and v
 | Phase | Scope | Status |
 |---|---|---|
 | 1 | Swimlane alignment (reuse flowchart states), horizontal-only mode, floating parent pool title | Complete |
-| 2 | Remaining task types (`sendTask`, `receiveTask`, `scriptTask`, `businessRuleTask`) and `callActivity` thick border | Pending |
+| 2 | Remaining task types (`sendTask`, `receiveTask`, `scriptTask`, `businessRuleTask`) and `callActivity` thick border | Complete |
 | 3 | Remaining event triggers (`terminate`, `signal`, `escalation`, `conditional`, `link`, `compensation`, `cancel`, `multiple`, `parallelMultiple`) | Pending |
 | 4 | Gateways (`complexGateway`, parallel event-based), conditional sequence flow diamond, and activity markers (loop, multi-instance, compensation) | Pending |
 | 5 | Data stores, data objects/inputs/outputs (with collection marker), dotted data associations, and dashed groups | Pending |

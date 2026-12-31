@@ -69,8 +69,8 @@
       function bpmnKeep(model, boxes) {
         return new Map(model.nodes.filter(n => n.kind === 'task').map(n => {
           const b = boxes.get(n.id), list = [];
-          if (/^(user|service|manual)Task$/.test(n.src.type)) list.push({ x: b.x + 8, y: b.y + 8, w: BPMN.TASK_ICON, h: BPMN.TASK_ICON });
-          if (n.src.type === 'subprocess') list.push({ x: b.x + (b.w - BPMN.SUB_MARK) / 2, y: b.y + b.h - BPMN.SUB_MARK - 4, w: BPMN.SUB_MARK, h: BPMN.SUB_MARK });
+          if (/^(user|service|manual|send|receive|script|businessRule)Task$/.test(n.src.type)) list.push({ x: b.x + 8, y: b.y + 8, w: BPMN.TASK_ICON, h: BPMN.TASK_ICON });
+          if (n.src.type === 'subprocess' || n.src.type === 'callActivity') list.push({ x: b.x + (b.w - BPMN.SUB_MARK) / 2, y: b.y + b.h - BPMN.SUB_MARK - 4, w: BPMN.SUB_MARK, h: BPMN.SUB_MARK });
           return [n.id, list];
         }));
       }

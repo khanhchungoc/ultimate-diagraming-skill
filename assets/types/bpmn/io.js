@@ -6,8 +6,16 @@ const BPMN_MODEL_NS = 'http://www.omg.org/spec/BPMN/20100524/MODEL';
 const BPMN_DI_NS = 'http://www.omg.org/spec/BPMN/20100524/DI';
 const BPMN_MAX_BYTES = 5 * 1024 * 1024;
 
-const BPMN_TASKS = new Map([['task', 'task'], ['userTask', 'userTask'], ['serviceTask', 'serviceTask'], ['manualTask', 'manualTask']]);
-const BPMN_PLAIN_TASKS = new Set(['sendTask', 'receiveTask', 'scriptTask', 'businessRuleTask']);
+const BPMN_TASKS = new Map([
+  ['task', 'task'],
+  ['userTask', 'userTask'],
+  ['serviceTask', 'serviceTask'],
+  ['manualTask', 'manualTask'],
+  ['sendTask', 'sendTask'],
+  ['receiveTask', 'receiveTask'],
+  ['scriptTask', 'scriptTask'],
+  ['businessRuleTask', 'businessRuleTask'],
+]);
 const BPMN_SUBPROCESSES = new Set(['subProcess', 'transaction', 'adHocSubProcess']);
 const BPMN_EVENTS = new Map([['startEvent', 'start'], ['endEvent', 'end'], ['intermediateCatchEvent', 'catch'], ['intermediateThrowEvent', 'throw']]);
 const BPMN_GATEWAYS = new Map([
@@ -18,7 +26,7 @@ const BPMN_GATEWAYS = new Map([
   ['complexGateway', 'exclusive'],
 ]);
 const BPMN_FLOW_NODES = new Set([
-  ...BPMN_TASKS.keys(), ...BPMN_PLAIN_TASKS, ...BPMN_SUBPROCESSES,
+  ...BPMN_TASKS.keys(), ...BPMN_SUBPROCESSES,
   ...BPMN_EVENTS.keys(), ...BPMN_GATEWAYS.keys(), 'callActivity', 'boundaryEvent',
 ]);
 const BPMN_EVENT_KINDS = new Map([['timerEventDefinition', 'timer'], ['messageEventDefinition', 'message'], ['errorEventDefinition', 'error']]);
@@ -452,7 +460,7 @@ function bpmnLeafLanes(main) {
 
 function bpmnAttached(boundary, nodeMap, eventKind, errors) {
   const events = [];
-  const hostTypes = new Set([...BPMN_TASKS.values(), 'subprocess']);
+  const hostTypes = new Set([...BPMN_TASKS.values(), 'subprocess', 'callActivity']);
   for (const elem of boundary) {
     const eid = elem.attrs.get('id');
     const host = elem.attrs.get('attachedToRef');
@@ -681,9 +689,6 @@ function bpmnReadMainSteps(main, redirect, unsupport, leftOut, eventKind) {
     } else if (BPMN_GATEWAYS.has(tag)) {
       node.type = BPMN_GATEWAYS.get(tag);
       if (tag === 'complexGateway') unsupport(elem, tag, 'exclusive', 'it is drawn as an exclusive gateway');
-    } else if (BPMN_PLAIN_TASKS.has(tag)) {
-      node.type = 'task';
-      unsupport(elem, tag, 'task', 'it is drawn as a plain task');
     } else if (BPMN_SUBPROCESSES.has(tag)) {
       node.type = 'subprocess';
       bpmnHideSubtree(elem, eid, redirect);
@@ -694,7 +699,7 @@ function bpmnReadMainSteps(main, redirect, unsupport, leftOut, eventKind) {
         unsupport(elem, tag, 'subprocess', 'it is drawn as a plain subprocess');
       }
     } else {
-      node.type = BPMN_TASKS.get(tag) || 'subprocess';
+      node.type = BPMN_TASKS.get(tag) || (tag === 'callActivity' ? 'callActivity' : 'subprocess');
     }
     const defFlow = elem.attrs.get('default');
     if (defFlow) defaults.set(eid, defFlow);

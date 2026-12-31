@@ -247,4 +247,36 @@ for (const [name, filePath] of mainFiles) {
   }
 }
 
+// 5. Phase 2 task types (sendTask, receiveTask, scriptTask, businessRuleTask, callActivity) round-trip cleanly
+{
+  const phase2Xml = `<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="${BPMN_MODEL_NS}" id="defs">
+  <process id="p" name="All Tasks" isExecutable="false">
+    <startEvent id="s"/>
+    <sendTask id="t_send" name="Send Notice"/>
+    <receiveTask id="t_recv" name="Receive Reply"/>
+    <scriptTask id="t_script" name="Run Script"/>
+    <businessRuleTask id="t_rule" name="Evaluate Rules"/>
+    <callActivity id="t_call" name="Invoke Billing"/>
+    <endEvent id="e"/>
+    <sequenceFlow id="f1" sourceRef="s" targetRef="t_send"/>
+    <sequenceFlow id="f2" sourceRef="t_send" targetRef="t_recv"/>
+    <sequenceFlow id="f3" sourceRef="t_recv" targetRef="t_script"/>
+    <sequenceFlow id="f4" sourceRef="t_script" targetRef="t_rule"/>
+    <sequenceFlow id="f5" sourceRef="t_rule" targetRef="t_call"/>
+    <sequenceFlow id="f6" sourceRef="t_call" targetRef="e"/>
+  </process>
+</definitions>`;
+  const base = readBpmn(phase2Xml).data;
+  const laid = layoutCopy(base);
+  const xml = writeBpmn(laid);
+  for (const tag of ['<sendTask', '<receiveTask', '<scriptTask', '<businessRuleTask', '<callActivity']) {
+    assert.ok(xml.includes(tag), `phase2 export includes ${tag}`);
+  }
+  validateBpmnDi(xml, laid, 'phase2 tasks');
+  const back = readBpmn(xml);
+  assert.deepEqual(back.warnings, [], 'phase2 export: round-trip zero warnings');
+  assert.deepEqual(back.data, stripLayout(base), 'phase2 export: round-trip model matches');
+}
+
 console.log('[PASS] bpmn export: all checks passed');

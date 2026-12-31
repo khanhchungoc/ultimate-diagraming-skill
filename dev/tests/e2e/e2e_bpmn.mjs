@@ -8,7 +8,7 @@
 // Usage:
 //   node dev/tests/e2e/e2e_bpmn.mjs [--browser <chrome>] [--page <claim.html>] [--complex <complex.html>] [--section <s1,s2>] [--noanim]
 // Exit codes: 0 all passed, 1 setup error, 2 a check failed.
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -24,23 +24,55 @@ if (!browser) {
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 const work = mkdtempSync(join(tmpdir(), 'e2e_bpmn_'));
 
-function buildPage(srcRel, outName) {
+function buildPageFromPath(srcPath, outName) {
   const outPath = join(work, outName);
   const r = spawnSync(
     'python3',
-    [join(root, 'scripts', 'layout_engine.py'), '--layout', join(root, srcRel), '-o', outPath],
+    [join(root, 'scripts', 'layout_engine.py'), '--layout', srcPath, '-o', outPath],
     { encoding: 'utf8' }
   );
   if (r.status !== 0) {
-    console.error(`[ERROR] layout_engine.py failed for ${srcRel}:`, r.stdout, r.stderr);
+    console.error(`[ERROR] layout_engine.py failed for ${srcPath}:`, r.stdout, r.stderr);
     rmSync(work, { recursive: true, force: true });
     process.exit(1);
   }
   return outPath;
 }
+const buildPage = (srcRel, outName) => buildPageFromPath(join(root, srcRel), outName);
+
+const allTasksSrc = join(work, 'all-tasks.bpmn');
+writeFileSync(allTasksSrc, `<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" id="defs">
+  <process id="p" name="All Task Types" isExecutable="false">
+    <startEvent id="s"/>
+    <task id="t_plain" name="Plain Task"/>
+    <userTask id="t_user" name="User Task"/>
+    <serviceTask id="t_service" name="Service Task"/>
+    <manualTask id="t_manual" name="Manual Task"/>
+    <sendTask id="t_send" name="Send Task"/>
+    <receiveTask id="t_recv" name="Receive Task"/>
+    <scriptTask id="t_script" name="Script Task"/>
+    <businessRuleTask id="t_rule" name="Rule Task"/>
+    <subProcess id="t_sub" name="Sub Process"/>
+    <callActivity id="t_call" name="Call Activity"/>
+    <endEvent id="e"/>
+    <sequenceFlow id="f1" sourceRef="s" targetRef="t_plain"/>
+    <sequenceFlow id="f2" sourceRef="t_plain" targetRef="t_user"/>
+    <sequenceFlow id="f3" sourceRef="t_user" targetRef="t_service"/>
+    <sequenceFlow id="f4" sourceRef="t_service" targetRef="t_manual"/>
+    <sequenceFlow id="f5" sourceRef="t_manual" targetRef="t_send"/>
+    <sequenceFlow id="f6" sourceRef="t_send" targetRef="t_recv"/>
+    <sequenceFlow id="f7" sourceRef="t_recv" targetRef="t_script"/>
+    <sequenceFlow id="f8" sourceRef="t_script" targetRef="t_rule"/>
+    <sequenceFlow id="f9" sourceRef="t_rule" targetRef="t_sub"/>
+    <sequenceFlow id="f10" sourceRef="t_sub" targetRef="t_call"/>
+    <sequenceFlow id="f11" sourceRef="t_call" targetRef="e"/>
+  </process>
+</definitions>`);
 
 const claimPage = argOf('page') ? resolve(argOf('page')) : buildPage('dev/fixtures/bpmn/claim.bpmn', 'bpmn-claim.html');
 const complexPage = argOf('complex') ? resolve(argOf('complex')) : buildPage('dev/examples/example-bpmn-complex.bpmn', 'bpmn-complex.html');
+const allTasksPage = buildPageFromPath(allTasksSrc, 'bpmn-all-tasks.html');
 
 const t = await launch(browser).catch((e) => {
   console.error('[ERROR]', e.message);
@@ -252,6 +284,40 @@ try {
     t.check(
       'display: clicking Lane colours again removes .no-colors',
       !(await hasClass('#bpmn-canvas', 'no-colors')) && (await attr('#btn-lane-colors', 'aria-pressed')) === 'true'
+    );
+
+    await t.open(allTasksPage);
+    const taskSpec = await t.ev(`(() => {
+      const types = ['userTask', 'serviceTask', 'manualTask', 'sendTask', 'receiveTask', 'scriptTask', 'businessRuleTask'];
+      const hasIcon = types.every((tp) => !!document.querySelector(\`.bpmn-task.type-\${tp} .bpmn-task-icon svg\`));
+      const sendFill = document.querySelector('.bpmn-task.type-sendTask .bpmn-task-icon svg')?.getAttribute('fill');
+      const recvFill = document.querySelector('.bpmn-task.type-receiveTask .bpmn-task-icon svg')?.getAttribute('fill');
+      const plainRing = getComputedStyle(document.querySelector('.bpmn-task.type-task')).getPropertyValue('--ring-w').trim();
+      const callRing = getComputedStyle(document.querySelector('.bpmn-task.type-callActivity')).getPropertyValue('--ring-w').trim();
+      const callSubMark = !!document.querySelector('.bpmn-task.type-callActivity .bpmn-sub-mark');
+      return { icons: document.querySelectorAll('.bpmn-task-icon').length, subMarks: document.querySelectorAll('.bpmn-sub-mark').length,
+        hasIcon, sendFill, recvFill, plainRing, callRing, callSubMark };
+    })()`);
+    t.check(
+      'display (all task types): 7 corner icons render (send filled vs receive outline), callActivity has thick ring and [+] mark',
+      taskSpec.icons === 7 && taskSpec.subMarks === 2 && taskSpec.hasIcon
+        && taskSpec.sendFill === 'currentColor' && taskSpec.recvFill === 'none'
+        && parseFloat(taskSpec.callRing) > parseFloat(taskSpec.plainRing) && taskSpec.callSubMark,
+      J(taskSpec)
+    );
+    await t.clickOn('#btn-task-icons');
+    await t.leaveDisplay();
+    await t.settle();
+    t.check(
+      'display (all task types): #btn-task-icons hides all 7 task icons while keeping [+] marks',
+      (await count('.bpmn-task-icon')) === 0 && (await count('.bpmn-sub-mark')) === 2
+    );
+    await t.clickOn('#btn-task-icons');
+    await t.leaveDisplay();
+    await t.settle();
+    t.check(
+      'display (all task types): clicking #btn-task-icons again restores all 7 task icons',
+      (await count('.bpmn-task-icon')) === 7
     );
 
     checkNoErrors('display');

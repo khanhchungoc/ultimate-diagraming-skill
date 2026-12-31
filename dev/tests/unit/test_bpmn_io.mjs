@@ -154,9 +154,9 @@ WARNINGS.forEach(([name, , expect], i) => {
 {
   const { data, infos, warnings } = foreignRes;
   const rep = reports[foreignRes._auditIdx];
-  check('foreign: no errors, only mapping warnings', !rep.issues.length && !rep.budget_warnings.length && warnings.length === 4, { rep, warnings });
+  check('foreign: no errors, only mapping warnings', !rep.issues.length && !rep.budget_warnings.length && warnings.length === 3, { rep, warnings });
   check('foreign: unsupported list', eq(data.unsupported.map((u) => [u.element, u.drawnAs]),
-    [['signalEventDefinition', 'start'], ['scriptTask', 'task'], ['dataObjectReference', ''], ['subProcess', 'subprocess']]), data.unsupported);
+    [['signalEventDefinition', 'start'], ['dataObjectReference', ''], ['subProcess', 'subprocess']]), data.unsupported);
   check('foreign: title, label, single lane', data.title === 'Order fulfilment' && !('pool' in data)
     && eq(data.lanes, [{ id: 'Process_1', name: 'Order fulfilment' }])
     && data.nodes[1].label === 'Compute totals' && !('event' in data.nodes[0]), data);
@@ -186,7 +186,22 @@ WARNINGS.forEach(([name, , expect], i) => {
   check('nested lanes', eq(nested.data.lanes, [{ id: 'a1', name: 'Ops / Night' }]) && nested.infos.some((i) => i.includes('Nested')), nested.data.lanes);
 
   const cg = readBpmn(doc(OK + '<complexGateway id="g"/><callActivity id="k"/><task id="u"/>'));
-  check('complex gateway and call activity', eq(cg.data.nodes.slice(-3).map((n) => n.type), ['exclusive', 'subprocess', 'task']) && cg.warnings.length === 1, cg.warnings);
+  check('complex gateway and call activity', eq(cg.data.nodes.slice(-3).map((n) => n.type), ['exclusive', 'callActivity', 'task']) && cg.warnings.length === 1, cg.warnings);
+
+  const phase2 = readBpmn(doc(
+    '<startEvent id="s"/>'
+    + '<sendTask id="t1" name="Send"/><receiveTask id="t2" name="Receive"/>'
+    + '<scriptTask id="t3" name="Script"/><businessRuleTask id="t4" name="Rule"/>'
+    + '<callActivity id="t5" name="Call"/>'
+    + '<boundaryEvent id="b1" attachedToRef="t5"><timerEventDefinition id="td1"/></boundaryEvent>'
+    + '<endEvent id="e"/><endEvent id="e2"/>'
+    + flow('f1', 's', 't1') + flow('f2', 't1', 't2') + flow('f3', 't2', 't3')
+    + flow('f4', 't3', 't4') + flow('f5', 't4', 't5') + flow('f6', 't5', 'e')
+    + flow('f7', 'b1', 'e2'),
+  ));
+  check('phase 2 task types & callActivity', eq(phase2.data.nodes.slice(1, 6).map((n) => n.type),
+    ['sendTask', 'receiveTask', 'scriptTask', 'businessRuleTask', 'callActivity'])
+    && eq(phase2.data.unsupported, []) && phase2.warnings.length === 0 && phase2.data.events.length === 1, phase2);
 }
 
 // Unsafe XML & parser edge checks

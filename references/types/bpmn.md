@@ -133,7 +133,12 @@ The tool reads the diagram title from the first non-empty `name` on `<collaborat
 | User task | `<userTask id="..." name="..."/>` | User icon in top-left corner |
 | Service task | `<serviceTask id="..." name="..."/>` | Cog icon in top-left corner |
 | Manual task | `<manualTask id="..." name="..."/>` | Hand icon in top-left corner |
-| Subprocess | `<subProcess id="..." name="..."/>` | Collapsed box with `[+]` mark. `<callActivity>` draws the same way |
+| Send task | `<sendTask id="..." name="..."/>` | Filled envelope icon in top-left corner |
+| Receive task | `<receiveTask id="..." name="..."/>` | Outline envelope icon in top-left corner |
+| Script task | `<scriptTask id="..." name="..."/>` | Script scroll icon in top-left corner |
+| Business rule task | `<businessRuleTask id="..." name="..."/>` | Table icon in top-left corner |
+| Subprocess | `<subProcess id="..." name="..."/>` | Collapsed box with `[+]` mark |
+| Call activity | `<callActivity id="..." name="..."/>` | Thick-bordered collapsed box with `[+]` mark |
 | Exclusive gateway | `<exclusiveGateway id="..." name="..." default="..."/>` | Diamond with `X`. Optional `default` marks the fallback flow |
 | Parallel gateway | `<parallelGateway id="..." name="..."/>` | Diamond with `+` for concurrent split or join |
 | Inclusive gateway | `<inclusiveGateway id="..." name="..." default="..."/>` | Diamond with `O`. Optional `default` marks the fallback flow |
@@ -147,7 +152,7 @@ The tool reads the diagram title from the first non-empty `name` on `<collaborat
 | End | `<endEvent id="..." name="..."/>` | Thick ring. No outgoing sequence flow |
 | Catch | `<intermediateCatchEvent id="..." name="..."/>` | Double ring with outline glyph |
 | Throw | `<intermediateThrowEvent id="..." name="..."/>` | Double ring with filled glyph |
-| Boundary | `<boundaryEvent id="..." name="..." attachedToRef="taskId" cancelActivity="true|false"/>` | Sits on a task or subprocess border |
+| Boundary | `<boundaryEvent id="..." name="..." attachedToRef="taskId" cancelActivity="true|false"/>` | Sits on a task, subprocess, or call activity border |
 
 Add at most one child event definition inside any event: `<timerEventDefinition/>`, `<messageEventDefinition/>`, or `<errorEventDefinition/>`.
 If you omit `cancelActivity` or set `cancelActivity="true"`, the boundary event draws a solid ring and interrupts the task.
@@ -163,7 +168,6 @@ If you set `cancelActivity="false"`, the boundary event draws a dashed ring and 
 | Multiple open pools or processes | Opens only the largest process and draws others as closed pools | `[WARN]` |
 | Expanded `<subProcess>` with inner steps | Draws a collapsed box and omits inner steps | `[WARN]` |
 | `<transaction>` or `<adHocSubProcess>` | Draws a collapsed `<subProcess>` | `[WARN]` |
-| `<sendTask>`, `<receiveTask>`, `<scriptTask>`, `<businessRuleTask>` | Draws a plain `<task>` | `[WARN]` |
 | `<complexGateway>` | Draws an `<exclusiveGateway>` | `[WARN]` |
 | Other `*EventDefinition` or multiple definitions | Draws a plain event without a glyph | `[WARN]` |
 | `<dataObjectReference>`, `<dataStoreReference>`, `<group>` | Omitted from the diagram | `[WARN]` |
@@ -175,10 +179,10 @@ The parser and audit enforce these exact rules:
 - **File size and XML safety:** Keep the file at or under `5 MB`. Use UTF-8, UTF-16, US-ASCII, or ISO-8859-1 encoding. Never use `<!DOCTYPE>` or `<!ENTITY>`.
 - **Unique IDs:** Give every flow node, `process`, `participant`, `lane`, `sequenceFlow`, `messageFlow`, and `textAnnotation` a unique non-empty `id`.
 - **Complexity budget:** Use at most **30** non-start and non-end steps and **6** lanes. If you exceed these limits, the tool emits `[WARN]`.
-- **Label length:** Give each activity (`task`, `userTask`, `serviceTask`, `manualTask`, `subProcess`, `callActivity`) a `name` of **1 to 7 words**. If an activity name is empty or exceeds 7 words, the tool emits `[WARN]`. Target **3 to 5 words** for tasks and **at most 4 words** (32 characters) for lanes. Keep event, gateway, and arrow labels short.
+- **Label length:** Give each activity (`task`, `userTask`, `serviceTask`, `manualTask`, `sendTask`, `receiveTask`, `scriptTask`, `businessRuleTask`, `subProcess`, `callActivity`) a `name` of **1 to 7 words**. If an activity name is empty or exceeds 7 words, the tool emits `[WARN]`. Target **3 to 5 words** for tasks and **at most 4 words** (32 characters) for lanes. Keep event, gateway, and arrow labels short.
 - **Start and end reachability:** Include at least one `<startEvent>` and one `<endEvent>`. Connect every node from a start event so none are unreachable (`[WARN]`).
 - **Flow endpoints:** Give every non-end step and every `<boundaryEvent>` an outgoing `<sequenceFlow>` (`[WARN]` if missing). Never route a `<sequenceFlow>` into a `<startEvent>` or `<boundaryEvent>`, or out of an `<endEvent>` (`[ERROR]`).
-- **Boundary attachments:** Set `attachedToRef` only to a task or `<subProcess>`, never to an event or gateway (`[ERROR]`). Omit `<boundaryEvent>` IDs from `<flowNodeRef>`.
+- **Boundary attachments:** Set `attachedToRef` only to a task, `<subProcess>`, or `<callActivity>`, never to an event or gateway (`[ERROR]`). Omit `<boundaryEvent>` IDs from `<flowNodeRef>`.
 - **Lane membership:** Assign each step to exactly one `<lane>`. If a step has zero or multiple lanes, the tool emits `[WARN]`.
 - **Gateway branches:** On a splitting `exclusiveGateway` or `inclusiveGateway`, name each outgoing `<sequenceFlow>` except one optional `default="flowId"`. If you set `default`, match an outgoing flow of that node (`[WARN]` otherwise).
 - **Gateway pairing:** Route every outgoing `<sequenceFlow>` of an `<eventBasedGateway>` only to an `<intermediateCatchEvent>` (`[WARN]` otherwise). Match `parallelGateway` and `inclusiveGateway` splits with joins.

@@ -148,6 +148,7 @@
       line-height: var(--t-title-leading);
       text-align: center;
     }
+    .bpmn-task.type-callActivity { --ring-w: var(--ring-lg); }
     .bpmn-task.has-side-event { padding-left: var(--space-24); padding-right: var(--space-24); }   /* an event icon on a side border */
     .bpmn-task-icon { position: absolute; left: var(--space-8); top: var(--space-8); display: inline-flex; color: var(--text-soft); }
     .bpmn-node-title {

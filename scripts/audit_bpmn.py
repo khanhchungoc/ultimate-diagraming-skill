@@ -12,7 +12,11 @@ from subprocess_flow import LANE_LIMIT, STEP_LIMIT
 ERROR_PENALTY = 12
 MAX_TASK_WORDS = 7
 
-ACTIVITIES = ("task", "userTask", "serviceTask", "manualTask", "subprocess")
+ACTIVITIES = (
+    "task", "userTask", "serviceTask", "manualTask",
+    "sendTask", "receiveTask", "scriptTask", "businessRuleTask",
+    "subprocess", "callActivity",
+)
 
 
 def _overlap(a: Dict[str, float], b: Dict[str, float], slack: float = 1) -> bool:
