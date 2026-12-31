@@ -535,6 +535,71 @@ try {
     t.check(
       'display (all task types): clicking #btn-task-icons again restores all 7 task icons',
       (await count('.bpmn-task-icon')) === 7
+        && (await count('.bpmn-expand-btn')) === 0
+    );
+
+    // Phase 7: collapse & expand subprocesses with inner steps
+    await t.open(phase7Page);
+    await t.clickOn('.bpmn-node[data-node-id="sub_exp"] .chevron');
+    await t.settle();
+    const afterCollapse = await t.ev(`(() => {
+      const node = document.querySelector('.bpmn-node[data-node-id="sub_exp"]');
+      const btn = node?.querySelector('.bpmn-expand-btn');
+      const before = btn ? getComputedStyle(btn, '::before') : null;
+      const r = btn ? btn.getBoundingClientRect() : null;
+      const m = new DOMMatrix(getComputedStyle(document.getElementById('stage')).transform);
+      const scale = m.a || 1;
+      const h = Math.max(2, 11 * scale);
+      const hitOk = !!btn && !!r && [[-h, -h], [h, -h], [-h, h], [h, h]].every(([dx, dy]) => {
+        const hit = document.elementFromPoint(r.left + r.width / 2 + dx, r.top + r.height / 2 + dy);
+        return hit && (hit === btn || btn.contains(hit));
+      });
+      const innerGone = ['ss1', 'st1', 'sg1', 'st2', 'se1'].every((id) => !document.querySelector(\`.bpmn-node[data-node-id="\${id}"]\`));
+      return {
+        isExpanded: !!node?.classList.contains('is-expanded'),
+        hasBtn: !!btn,
+        ariaExpanded: btn?.getAttribute('aria-expanded'),
+        hitW: before ? parseFloat(before.width) : 0,
+        hitH: before ? parseFloat(before.height) : 0,
+        hitOk,
+        innerGone,
+        expandedLeft: document.querySelectorAll('.bpmn-task.is-expanded').length,
+      };
+    })()`);
+    t.check(
+      'display (phase 7 collapse): clicking .chevron on Fulfill Order collapses it, hides inner steps, and shows .bpmn-expand-btn with >=24px hit area',
+      !afterCollapse.isExpanded && afterCollapse.hasBtn && afterCollapse.ariaExpanded === 'false'
+        && afterCollapse.hitW >= 24 && afterCollapse.hitH >= 24 && afterCollapse.hitOk
+        && afterCollapse.innerGone && afterCollapse.expandedLeft === 3,
+      J(afterCollapse)
+    );
+
+    await t.clickOn('.bpmn-node[data-node-id="sub_exp"] .bpmn-expand-btn');
+    await t.settle();
+    const afterExpand = await t.ev(`(() => {
+      const node = document.querySelector('.bpmn-node[data-node-id="sub_exp"]');
+      const chev = node?.querySelector('.chevron');
+      const innerVis = ['ss1', 'st1', 'sg1', 'st2', 'se1'].every((id) => {
+        const el = document.querySelector(\`.bpmn-node[data-node-id="\${id}"]\`);
+        const r = el?.getBoundingClientRect();
+        return !!el && !!r && r.width > 0 && r.height > 0;
+      });
+      return {
+        isExpanded: !!node?.classList.contains('is-expanded'),
+        hasBtn: !!node?.querySelector('.bpmn-expand-btn'),
+        hasChev: !!chev,
+        chevExpanded: chev?.getAttribute('aria-expanded'),
+        chevExportSkip: chev?.hasAttribute('data-export-skip'),
+        innerVis,
+        expandedCount: document.querySelectorAll('.bpmn-task.is-expanded').length,
+      };
+    })()`);
+    t.check(
+      'display (phase 7 expand): clicking .bpmn-expand-btn expands Fulfill Order back and restores inner steps',
+      afterExpand.isExpanded && !afterExpand.hasBtn && afterExpand.hasChev
+        && afterExpand.chevExpanded === 'true' && afterExpand.chevExportSkip
+        && afterExpand.innerVis && afterExpand.expandedCount === 4,
+      J(afterExpand)
     );
 
     checkNoErrors('display');

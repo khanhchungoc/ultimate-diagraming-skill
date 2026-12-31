@@ -93,6 +93,17 @@
   }
 
   // --- THE VIEW MODEL: chartData with the display options applied, then the engine. chartData is never changed ---
+  const collapsed = new Set();   // view-only subprocess collapse state, never saved
+  function applyViewCollapse(nodes) {
+    list(nodes).forEach((n) => {
+      if (!n || typeof n !== 'object') return;
+      if (n.inner && Array.isArray(n.inner.nodes) && n.inner.nodes.length) {
+        n.hasInner = true;
+        if (collapsed.has(n.id)) n.expanded = false;
+        applyViewCollapse(n.inner.nodes);
+      }
+    });
+  }
   function clearInnerNotes(nodes) {
     list(nodes).forEach((n) => {
       if (n && n.inner) {
@@ -108,7 +119,9 @@
       d.notes = [];
       clearInnerNotes(d.nodes);
     }
-    routeDiagram(d);
+    applyViewCollapse(d.nodes);
+    if (collapsed.size) layoutDiagram(d);
+    else routeDiagram(d);
     return d;
   }
 
@@ -438,8 +451,18 @@
       wrap.setAttribute('aria-label', n.label ? `${prefix}: ${n.label}` : prefix);
       if (isExpanded) {
         wrap.dataset.item = '';
-        el('div', 'bpmn-sub-title', wrap, str(n.label));
-        bpmnDrawTaskMarkers(wrap, n);
+        if (n.hasInner) {
+          const head = el('div', 'bpmn-sub-head', wrap);
+          const chev = ui.chevron({ expanded: true, label: `Collapse ${str(n.label) || 'subprocess'}` });
+          chev.dataset.exportSkip = '';
+          chev.addEventListener('pointerdown', (e) => e.stopPropagation());
+          chev.addEventListener('click', (e) => { e.stopPropagation(); toggleSubprocess(n.id); });
+          head.appendChild(chev);
+          el('div', 'bpmn-sub-title', head, str(n.label));
+        } else {
+          el('div', 'bpmn-sub-title', wrap, str(n.label));
+        }
+        bpmnDrawTaskMarkers(wrap, n, toggleSubprocess);
         item(`node:${n.id}`, n.label, wrap);
       } else if (task) {
         wrap.dataset.item = '';
@@ -447,7 +470,7 @@
         const icon = view.icons && TASK_ICONS[n.type];
         if (icon) { el('span', 'bpmn-task-icon', wrap).appendChild(ui.iconEl(icon, { size: 'lg' })); }
         el('div', 'bpmn-node-title', wrap, str(n.label));
-        bpmnDrawTaskMarkers(wrap, n);
+        bpmnDrawTaskMarkers(wrap, n, toggleSubprocess);
         item(`node:${n.id}`, n.label, wrap);
       } else if (BPMN_GATEWAYS.has(n.type)) wrap.appendChild(bpmnGatewaySvg(n.type, r.w));
       else wrap.appendChild(bpmnEventSvg(n.type, n.event, r.w, n.interrupting !== false));
@@ -606,7 +629,7 @@
   // --- DISPLAY OPTIONS: redraw, morph the boxes from where they were, then fit ---
   const SPECS = [
     { selector: '.bpmn-surface', key: () => 'surface', mode: 'size' },
-    { selector: '.bpmn-node[data-node-id]', key: 'nodeId', mode: 'pos' },
+    { selector: '.bpmn-node[data-node-id]', key: 'nodeId', mode: 'size' },
     { selector: '.bpmn-node[data-event-id]', key: 'eventId', mode: 'pos' },
     { selector: '.bpmn-data[data-data-id]', key: 'dataId', mode: 'pos' },
     { selector: '.bpmn-group[data-group-id]', key: 'groupId', mode: 'size' },
@@ -620,6 +643,12 @@
     render();
     motion.play(snap, canvas, SPECS, { easing: 'curve-inout' });
     fitView(true);
+  }
+  function toggleSubprocess(id) {
+    change(() => {
+      if (collapsed.has(id)) collapsed.delete(id);
+      else collapsed.add(id);
+    });
   }
   function toggle(id, key) {
     const btn = document.getElementById(id);
@@ -639,6 +668,7 @@
     toBpmn: () => writeBpmn(viewData()),
     // The disk format keeps positions in "layout" (disk_format.py bpmn_to_disk / bpmn_from_disk); geo is never written
     fromDisk(disk) {
+      collapsed.clear();
       const d = { ...disk }, layout = d.layout || {};
       delete d.layout;
       [...list(d.lanes), ...list(d.nodes)].forEach((o) => {
@@ -656,7 +686,7 @@
       if (Object.keys(layout).length) d.layout = layout;
       return d;
     },
-    isBackground: (node) => canvas.contains(node),   // read-only: a drag anywhere pans
+    isBackground: (node) => canvas.contains(node) && !(node.closest && node.closest('.chevron, .bpmn-expand-btn')),   // read-only: a drag anywhere else pans
     clearSelection() {},
     cancelInteraction: () => false,
     deleteSelection() {},

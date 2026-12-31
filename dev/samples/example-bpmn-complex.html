@@ -2939,6 +2939,16 @@ border: var(--ring-thin) solid var(--node-border);
 border-radius: var(--radius-sm);
 pointer-events: none;
 }
+.bpmn-sub-head {
+position: absolute;
+left: var(--space-8);
+top: var(--space-4);
+right: var(--space-8);
+display: flex;
+align-items: center;
+gap: var(--space-2);
+min-width: 0;
+}
 .bpmn-sub-title {
 position: absolute;
 left: var(--space-12);
@@ -2952,8 +2962,40 @@ font-weight: var(--weight-semibold);
 line-height: var(--leading-tight);
 color: var(--text-main);
 }
+.bpmn-sub-head .chevron { margin: 0; }
+.bpmn-sub-head > .bpmn-sub-title { position: static; flex: 1 1 auto; min-width: 0; max-width: none; }
+.bpmn-task.type-transaction > .bpmn-sub-head { left: var(--space-12); top: var(--space-8); right: var(--space-12); }
 .bpmn-task.type-transaction > .bpmn-sub-title { left: var(--space-16); top: var(--space-12); max-width: calc(100% - var(--space-32)); }
 .bpmn-task.type-transaction > .bpmn-markers { bottom: var(--space-8); }
+.bpmn-expand-btn {
+position: relative;
+display: inline-flex;
+align-items: center;
+justify-content: center;
+padding: var(--space-2);
+border: none;
+border-radius: var(--radius-sm);
+background: transparent;
+color: var(--node-border);
+cursor: pointer;
+pointer-events: auto;
+transition: background-color var(--dur-micro) var(--curve-out), color var(--dur-micro) var(--curve-out);
+}
+.bpmn-expand-btn::before {
+content: '';
+position: absolute;
+left: 50%;
+top: 50%;
+width: var(--hit-min);
+height: var(--hit-min);
+transform: translate(-50%, -50%);
+}
+.bpmn-expand-btn .bpmn-marker { stroke: currentColor; }
+.bpmn-expand-btn:hover { background: var(--bg-hover); color: var(--primary); }
+.bpmn-expand-btn:focus-visible { outline: var(--ring-md) solid var(--primary); outline-offset: 1px; color: var(--primary); }
+@media (prefers-reduced-motion: reduce) {
+.bpmn-expand-btn { transition: none; }
+}
 .bpmn-task-icon { position: absolute; left: var(--space-8); top: var(--space-8); display: inline-flex; color: var(--text-soft); }
 .bpmn-node-title {
 width: 100%;
@@ -13885,20 +13927,35 @@ bpmnSvg('polygon', { points: pts, class: 'bpmn-glyph' }, root);
 }
 return root;
 }
-function bpmnDrawTaskMarkers(wrap, n) {
+function bpmnDrawTaskMarkers(wrap, n, onExpand) {
 const hasSub = !n.expanded && (n.type === 'subprocess' || n.type === 'transaction' || n.type === 'adHocSubprocess' || n.type === 'callActivity');
 const hasAdHoc = n.type === 'adHocSubprocess';
 if (!n.loop && !n.compensation && !hasSub && !hasAdHoc) return;
 const strip = bpmnEl('div', 'bpmn-markers', wrap);
-const add = (cls, d) => {
-const m = bpmnSvg('svg', { class: `bpmn-marker ${cls}`, width: 16, height: 16, viewBox: '0 0 16 16', 'aria-hidden': 'true' }, strip);
+const add = (cls, d, parent = strip) => {
+const m = bpmnSvg('svg', { class: `bpmn-marker ${cls}`, width: 16, height: 16, viewBox: '0 0 16 16', 'aria-hidden': 'true' }, parent);
 bpmnSvg('path', { d }, m);
 };
 if (n.loop === 'standard') add('bpmn-loop-mark', 'M 5 11.5 A 5 5 0 1 1 11 11.5 M 14 11.5 L 11 11.5 L 11.5 8.5');
 else if (n.loop === 'parallel') add('bpmn-mi-parallel-mark', 'M 4.5 2.5 V 13.5 M 8 2.5 V 13.5 M 11.5 2.5 V 13.5');
 else if (n.loop === 'sequential') add('bpmn-mi-sequential-mark', 'M 2.5 4.5 H 13.5 M 2.5 8 H 13.5 M 2.5 11.5 H 13.5');
 if (n.compensation) add('bpmn-comp-mark', 'M 2 8 L 8 4 V 12 Z M 8 8 L 14 4 V 12 Z');
-if (hasSub) add('bpmn-sub-mark', 'M 1 1 H 15 V 15 H 1 Z M 8 4 V 12 M 4 8 H 12');
+if (hasSub) {
+const subPath = 'M 1 1 H 15 V 15 H 1 Z M 8 4 V 12 M 4 8 H 12';
+if (n.hasInner && typeof onExpand === 'function') {
+const label = `Expand ${String(n.label || '').trim() || 'subprocess'}`;
+const btn = bpmnEl('button', 'bpmn-expand-btn', strip);
+btn.type = 'button';
+btn.title = label;
+btn.setAttribute('aria-expanded', 'false');
+btn.setAttribute('aria-label', label);
+btn.addEventListener('pointerdown', (e) => e.stopPropagation());
+btn.addEventListener('click', (e) => { e.stopPropagation(); onExpand(n.id); });
+add('bpmn-sub-mark', subPath, btn);
+} else {
+add('bpmn-sub-mark', subPath);
+}
+}
 if (hasAdHoc) add('bpmn-adhoc-mark', 'M 2 9.5 C 4 5, 6 5, 8 8 C 10 11, 12 11, 14 6.5');
 }
 function bpmnDataItemSvg(d) {
@@ -14011,6 +14068,17 @@ const how = u.drawnAs ? `drawn as ${(u.element === 'subProcess' && 'a closed box
 el('li', '', ul, `${words(u.element)}${name}: ${how}`);
 });
 }
+const collapsed = new Set();
+function applyViewCollapse(nodes) {
+list(nodes).forEach((n) => {
+if (!n || typeof n !== 'object') return;
+if (n.inner && Array.isArray(n.inner.nodes) && n.inner.nodes.length) {
+n.hasInner = true;
+if (collapsed.has(n.id)) n.expanded = false;
+applyViewCollapse(n.inner.nodes);
+}
+});
+}
 function clearInnerNotes(nodes) {
 list(nodes).forEach((n) => {
 if (n && n.inner) {
@@ -14026,7 +14094,9 @@ if (!view.notes) {
 d.notes = [];
 clearInnerNotes(d.nodes);
 }
-routeDiagram(d);
+applyViewCollapse(d.nodes);
+if (collapsed.size) layoutDiagram(d);
+else routeDiagram(d);
 return d;
 }
 let items = [];
@@ -14336,8 +14406,18 @@ const prefix = !task && n.type === 'start' && n.interrupting === false ? `Non-in
 wrap.setAttribute('aria-label', n.label ? `${prefix}: ${n.label}` : prefix);
 if (isExpanded) {
 wrap.dataset.item = '';
+if (n.hasInner) {
+const head = el('div', 'bpmn-sub-head', wrap);
+const chev = ui.chevron({ expanded: true, label: `Collapse ${str(n.label) || 'subprocess'}` });
+chev.dataset.exportSkip = '';
+chev.addEventListener('pointerdown', (e) => e.stopPropagation());
+chev.addEventListener('click', (e) => { e.stopPropagation(); toggleSubprocess(n.id); });
+head.appendChild(chev);
+el('div', 'bpmn-sub-title', head, str(n.label));
+} else {
 el('div', 'bpmn-sub-title', wrap, str(n.label));
-bpmnDrawTaskMarkers(wrap, n);
+}
+bpmnDrawTaskMarkers(wrap, n, toggleSubprocess);
 item(`node:${n.id}`, n.label, wrap);
 } else if (task) {
 wrap.dataset.item = '';
@@ -14345,7 +14425,7 @@ if (events.some((v) => v.host === n.id && /left|right/.test(scopeGeo.events[v.id
 const icon = view.icons && TASK_ICONS[n.type];
 if (icon) { el('span', 'bpmn-task-icon', wrap).appendChild(ui.iconEl(icon, { size: 'lg' })); }
 el('div', 'bpmn-node-title', wrap, str(n.label));
-bpmnDrawTaskMarkers(wrap, n);
+bpmnDrawTaskMarkers(wrap, n, toggleSubprocess);
 item(`node:${n.id}`, n.label, wrap);
 } else if (BPMN_GATEWAYS.has(n.type)) wrap.appendChild(bpmnGatewaySvg(n.type, r.w));
 else wrap.appendChild(bpmnEventSvg(n.type, n.event, r.w, n.interrupting !== false));
@@ -14487,7 +14567,7 @@ pin();
 }
 const SPECS = [
 { selector: '.bpmn-surface', key: () => 'surface', mode: 'size' },
-{ selector: '.bpmn-node[data-node-id]', key: 'nodeId', mode: 'pos' },
+{ selector: '.bpmn-node[data-node-id]', key: 'nodeId', mode: 'size' },
 { selector: '.bpmn-node[data-event-id]', key: 'eventId', mode: 'pos' },
 { selector: '.bpmn-data[data-data-id]', key: 'dataId', mode: 'pos' },
 { selector: '.bpmn-group[data-group-id]', key: 'groupId', mode: 'size' },
@@ -14501,6 +14581,12 @@ update();
 render();
 motion.play(snap, canvas, SPECS, { easing: 'curve-inout' });
 fitView(true);
+}
+function toggleSubprocess(id) {
+change(() => {
+if (collapsed.has(id)) collapsed.delete(id);
+else collapsed.add(id);
+});
 }
 function toggle(id, key) {
 const btn = document.getElementById(id);
@@ -14518,6 +14604,7 @@ report: { node: '.bpmn-node', label: '.edge-label', labelText: '.bpmn-edge-text'
 render() { render(); },
 toBpmn: () => writeBpmn(viewData()),
 fromDisk(disk) {
+collapsed.clear();
 const d = { ...disk }, layout = d.layout || {};
 delete d.layout;
 [...list(d.lanes), ...list(d.nodes)].forEach((o) => {
@@ -14535,7 +14622,7 @@ keys.forEach((k) => { if (k in o) { (layout[o.id] || (layout[o.id] = {}))[k] = o
 if (Object.keys(layout).length) d.layout = layout;
 return d;
 },
-isBackground: (node) => canvas.contains(node),
+isBackground: (node) => canvas.contains(node) && !(node.closest && node.closest('.chevron, .bpmn-expand-btn')),
 clearSelection() {},
 cancelInteraction: () => false,
 deleteSelection() {},

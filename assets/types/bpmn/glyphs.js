@@ -109,20 +109,35 @@ function bpmnGatewaySvg(type, size) {
   return root;
 }
 
-function bpmnDrawTaskMarkers(wrap, n) {
+function bpmnDrawTaskMarkers(wrap, n, onExpand) {
   const hasSub = !n.expanded && (n.type === 'subprocess' || n.type === 'transaction' || n.type === 'adHocSubprocess' || n.type === 'callActivity');
   const hasAdHoc = n.type === 'adHocSubprocess';
   if (!n.loop && !n.compensation && !hasSub && !hasAdHoc) return;
   const strip = bpmnEl('div', 'bpmn-markers', wrap);
-  const add = (cls, d) => {
-    const m = bpmnSvg('svg', { class: `bpmn-marker ${cls}`, width: 16, height: 16, viewBox: '0 0 16 16', 'aria-hidden': 'true' }, strip);
+  const add = (cls, d, parent = strip) => {
+    const m = bpmnSvg('svg', { class: `bpmn-marker ${cls}`, width: 16, height: 16, viewBox: '0 0 16 16', 'aria-hidden': 'true' }, parent);
     bpmnSvg('path', { d }, m);
   };
   if (n.loop === 'standard') add('bpmn-loop-mark', 'M 5 11.5 A 5 5 0 1 1 11 11.5 M 14 11.5 L 11 11.5 L 11.5 8.5');
   else if (n.loop === 'parallel') add('bpmn-mi-parallel-mark', 'M 4.5 2.5 V 13.5 M 8 2.5 V 13.5 M 11.5 2.5 V 13.5');
   else if (n.loop === 'sequential') add('bpmn-mi-sequential-mark', 'M 2.5 4.5 H 13.5 M 2.5 8 H 13.5 M 2.5 11.5 H 13.5');
   if (n.compensation) add('bpmn-comp-mark', 'M 2 8 L 8 4 V 12 Z M 8 8 L 14 4 V 12 Z');
-  if (hasSub) add('bpmn-sub-mark', 'M 1 1 H 15 V 15 H 1 Z M 8 4 V 12 M 4 8 H 12');
+  if (hasSub) {
+    const subPath = 'M 1 1 H 15 V 15 H 1 Z M 8 4 V 12 M 4 8 H 12';
+    if (n.hasInner && typeof onExpand === 'function') {
+      const label = `Expand ${String(n.label || '').trim() || 'subprocess'}`;
+      const btn = bpmnEl('button', 'bpmn-expand-btn', strip);
+      btn.type = 'button';
+      btn.title = label;
+      btn.setAttribute('aria-expanded', 'false');
+      btn.setAttribute('aria-label', label);
+      btn.addEventListener('pointerdown', (e) => e.stopPropagation());
+      btn.addEventListener('click', (e) => { e.stopPropagation(); onExpand(n.id); });
+      add('bpmn-sub-mark', subPath, btn);
+    } else {
+      add('bpmn-sub-mark', subPath);
+    }
+  }
   if (hasAdHoc) add('bpmn-adhoc-mark', 'M 2 9.5 C 4 5, 6 5, 8 8 C 10 11, 12 11, 14 6.5');
 }
 
