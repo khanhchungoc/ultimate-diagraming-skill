@@ -15,7 +15,7 @@ Extend the read-only BPMN diagram type in 9 sequential phases, implemented and v
 | 5 | Data stores, data objects/inputs/outputs (with collection marker), dotted data associations, and dashed groups | Complete |
 | 6 | Nested sub-lanes (`childLaneSet`) with nested headers and floating titles | Complete |
 | 7 | Expanded subprocesses, event subprocesses (with non-interrupting start events), transactions, and ad-hoc subprocesses | Complete |
-| 8 | Multiple open pools with independent lanes, floating pool titles, and cross-pool message arrows | Pending |
+| 8 | Multiple open pools with independent lanes, floating pool titles, and cross-pool message arrows | Complete |
 | 9 | Saved layout positions (imported BPMNDI) with display switch between saved layout and auto-layout | Pending |
 
 ## Shared Rules (Every Phase)

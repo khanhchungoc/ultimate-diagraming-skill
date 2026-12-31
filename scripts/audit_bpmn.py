@@ -96,7 +96,25 @@ def check_geometry(data: Dict[str, Any]) -> Tuple[List[str], List[str]]:
     warnings: List[str] = []
     if not geo:
         return errors, warnings
-    _check_scope_geometry(data, geo, None, errors, warnings)
+    extra = [p for p in (data.get("extraPools") or []) if isinstance(p, dict)]
+    if extra:
+        pools = [data, *extra]
+        merged = {
+            **data,
+            "nodes": [n for p in pools for n in (p.get("nodes") or [])],
+            "events": [v for p in pools for v in (p.get("events") or [])],
+            "edges": [e for p in pools for e in (p.get("edges") or [])],
+            "dataItems": [d for p in pools for d in (p.get("dataItems") or [])],
+            "dataLinks": [dl for p in pools for dl in (p.get("dataLinks") or [])],
+        }
+        _check_scope_geometry(merged, geo, None, errors, warnings)
+        pool_geos = [p for p in (geo.get("pools") or []) if isinstance(p, dict) and p.get("box")]
+        for i, a in enumerate(pool_geos):
+            for b in pool_geos[i + 1:]:
+                if _overlap(a["box"], b["box"]):
+                    errors.append(f"Pools '{a.get('id')}' and '{b.get('id')}' overlap.")
+    else:
+        _check_scope_geometry(data, geo, None, errors, warnings)
     return errors, warnings
 
 
@@ -208,32 +226,48 @@ class BpmnAudit:
     def verify_collisions(self) -> Dict[str, Any]:
         errors: List[str] = []
         budget: List[str] = []
-        lanes = self.data.get("lanes") or []
-        nodes = self.data.get("nodes") or []
-        events = self.data.get("events") or []
-        edges = self.data.get("edges") or []
+        pools = [self.data, *(p for p in (self.data.get("extraPools") or []) if isinstance(p, dict))]
         messages = self.data.get("messages") or []
-        nmap = {n["id"]: n for n in nodes}
-        host_of = {e["id"]: e["host"] for e in events}
-        lane_ids = {lane["id"] for lane in lanes}
-        pool_id = (self.data.get("pool") or {}).get("id")
-        main_pool = set(nmap) | set(host_of) | ({pool_id} if pool_id else set())
-        closed = {p["id"] for p in self.data.get("participants") or []}
+        pool_of: Dict[str, str] = {}
+        all_lanes: List[Dict[str, Any]] = []
+        all_nodes: List[Dict[str, Any]] = []
+        all_edges: List[Dict[str, Any]] = []
+        dangling = 0
 
-        dangling = self._audit_scope(self.data, errors, budget, lane_ids=lane_ids)
+        for idx, pool in enumerate(pools):
+            tag = f"open:{idx}"
+            lanes = pool.get("lanes") or []
+            nodes = pool.get("nodes") or []
+            events = pool.get("events") or []
+            edges = pool.get("edges") or []
+            all_lanes.extend(lanes)
+            all_nodes.extend(nodes)
+            all_edges.extend(edges)
+            lane_ids = {lane["id"] for lane in lanes}
+            pool_id = (pool.get("pool") or {}).get("id")
+            if pool_id:
+                pool_of[pool_id] = tag
+            for n in nodes:
+                pool_of[n["id"]] = tag
+            for ev in events:
+                pool_of[ev["id"]] = tag
+            dangling += self._audit_scope(pool, errors, budget, lane_ids=lane_ids)
+
+        for p in self.data.get("participants") or []:
+            pool_of[p["id"]] = f"closed:{p['id']}"
+
         for m in messages:
-            missing = [m[end] for end in ("from", "to") if m[end] not in main_pool and m[end] not in closed]
+            missing = [m[end] for end in ("from", "to") if m[end] not in pool_of]
             dangling += len(missing)
             errors.extend(f"Message '{m['id']}' references unknown element '{x}'." for x in missing)
-            a, b = ("" if m[end] in main_pool else m[end] for end in ("from", "to"))
-            if not missing and a == b:
+            if not missing and pool_of[m["from"]] == pool_of[m["to"]]:
                 errors.append(f"Message '{m['id']}' stays inside one pool: use a sequence flow.")
 
-        steps = sum(n["type"] not in ("start", "end") for n in nodes)
+        steps = sum(n["type"] not in ("start", "end") for n in all_nodes)
         if steps > STEP_LIMIT:
             budget.append(f"{steps} steps is over {STEP_LIMIT}: split the process.")
-        if len(lanes) > LANE_LIMIT:
-            budget.append(f"{len(lanes)} lanes is over {LANE_LIMIT}: merge lanes or split the process.")
+        if len(all_lanes) > LANE_LIMIT:
+            budget.append(f"{len(all_lanes)} lanes is over {LANE_LIMIT}: merge lanes or split the process.")
 
         data_issues = list(errors)
         drawn, overlaps = check_geometry(self.data)
@@ -248,9 +282,9 @@ class BpmnAudit:
             "grade": grade,
             "issues": errors,
             "data_issues": data_issues,
-            "lane_count": len(lanes),
-            "node_count": len(nodes),
-            "edge_count": len(edges),
+            "lane_count": len(all_lanes),
+            "node_count": len(all_nodes),
+            "edge_count": len(all_edges),
             "message_count": len(messages),
             "dangling_count": dangling,
             "info": [],

@@ -16,7 +16,7 @@ const py = (code, input) => JSON.parse(execFileSync(python, ['-c', `import sys, 
   { input, encoding: 'utf8', maxBuffer: 1 << 28 }));
 
 const tokens = py('from tokens import load_tokens, tokens_data\nprint(json.dumps(tokens_data(load_tokens())))');
-const src = ['shell/curve-path.js', 'shell/diamond-ends.js', 'shell/ortho-router.js', 'shell/lane-layout.js', 'types/bpmn/route.js', 'types/bpmn/engine.js']
+const src = ['shell/curve-path.js', 'shell/diamond-ends.js', 'shell/ortho-router.js', 'shell/lane-layout.js', 'types/bpmn/artifacts.js', 'types/bpmn/route.js', 'types/bpmn/engine.js']
   .map(f => readFileSync(join(root, 'assets', f), 'utf8')).join('\n');
 const engine = new Function('TOKENS', `${src}\nreturn { layoutDiagram, routeDiagram };`)(tokens);
 
@@ -386,6 +386,65 @@ drawn.push(['stress 60', big]);
   assert.equal(g.inners.ah_1.nodes.at1.y, g.inners.ah_1.nodes.at2.y, 'phase7: adHoc tasks aligned horizontally');
   assert.ok(g.inners.ah_1.nodes.at2.x >= g.inners.ah_1.nodes.at1.x + g.inners.ah_1.nodes.at1.w + 24, 'phase7: adHoc tasks spaced cleanly');
   drawn.push(['phase7', p7]);
+}
+
+// Phase 8: multiple open pools stacked vertically at BAR_GAP, matched width, cross-pool messages
+{
+  const p8Model = readBpmn(`<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" id="defs">
+  <collaboration id="c" name="Multi-Pool Order">
+    <participant id="pool_buyer" name="Buyer Organization" processRef="proc_buyer"/>
+    <participant id="pool_sup" name="Supplier Organization" processRef="proc_sup"/>
+    <participant id="part_carrier" name="Carrier"/>
+    <messageFlow id="m_po" name="Purchase Order" sourceRef="b_send" targetRef="s_start"/>
+    <messageFlow id="m_ack" name="Order Ack" sourceRef="s_ack" targetRef="b_wait"/>
+    <messageFlow id="m_ship" name="Dispatch" sourceRef="s_ship" targetRef="part_carrier"/>
+    <messageFlow id="m_track" name="Tracking" sourceRef="part_carrier" targetRef="b_recv"/>
+  </collaboration>
+  <process id="proc_buyer" isExecutable="false">
+    <laneSet id="ls_b">
+      <lane id="lb_proc" name="Procurement"><flowNodeRef>b_start</flowNodeRef><flowNodeRef>b_send</flowNodeRef><flowNodeRef>b_wait</flowNodeRef><flowNodeRef>b_recv</flowNodeRef></lane>
+      <lane id="lb_ap" name="Accounts Payable"><flowNodeRef>b_pay</flowNodeRef><flowNodeRef>b_end</flowNodeRef></lane>
+    </laneSet>
+    <startEvent id="b_start" name="Start"/>
+    <sendTask id="b_send" name="Send PO"/>
+    <intermediateCatchEvent id="b_wait" name="Await Ack"><messageEventDefinition/></intermediateCatchEvent>
+    <receiveTask id="b_recv" name="Receive Parcel"/>
+    <userTask id="b_pay" name="Pay Invoice"/>
+    <endEvent id="b_end" name="Done"/>
+    <sequenceFlow id="bf1" sourceRef="b_start" targetRef="b_send"/>
+    <sequenceFlow id="bf2" sourceRef="b_send" targetRef="b_wait"/>
+    <sequenceFlow id="bf3" sourceRef="b_wait" targetRef="b_recv"/>
+    <sequenceFlow id="bf4" sourceRef="b_recv" targetRef="b_pay"/>
+    <sequenceFlow id="bf5" sourceRef="b_pay" targetRef="b_end"/>
+  </process>
+  <process id="proc_sup" isExecutable="false">
+    <laneSet id="ls_s">
+      <lane id="ls_desk" name="Order Desk"><flowNodeRef>s_start</flowNodeRef><flowNodeRef>s_ack</flowNodeRef></lane>
+      <lane id="ls_wh" name="Warehouse"><flowNodeRef>s_ship</flowNodeRef><flowNodeRef>s_end</flowNodeRef></lane>
+    </laneSet>
+    <startEvent id="s_start" name="Order In"><messageEventDefinition/></startEvent>
+    <sendTask id="s_ack" name="Send Ack"/>
+    <manualTask id="s_ship" name="Ship Parcel"/>
+    <endEvent id="s_end" name="Shipped"/>
+    <sequenceFlow id="sf1" sourceRef="s_start" targetRef="s_ack"/>
+    <sequenceFlow id="sf2" sourceRef="s_ack" targetRef="s_ship"/>
+    <sequenceFlow id="sf3" sourceRef="s_ship" targetRef="s_end"/>
+  </process>
+</definitions>`).data;
+  const p8 = run(p8Model);
+  inBounds(p8, 'phase8');
+  const g = p8.geo;
+  assert.equal(g.pools.length, 2, 'phase8: 2 open pools in geo.pools');
+  assert.equal(g.pools[0].box.w, g.pools[1].box.w, 'phase8: open pools share maxPoolW');
+  assert.equal(g.pools[0].box.w, g.participants.part_carrier.w, 'phase8: closed bar matches maxPoolW');
+  assert.equal(g.pools[1].box.y - (g.pools[0].box.y + g.pools[0].box.h), 72, 'phase8: open pools stacked with BAR_GAP 72');
+  assert.equal(Object.keys(g.messages).length, 4, 'phase8: all 4 cross-pool messages routed');
+  const again = structuredClone(p8);
+  delete again.geo;
+  engine.routeDiagram(again);
+  assert.deepEqual(again.geo, g, 'phase8: routeDiagram keeps multi-pool drawing');
+  drawn.push(['phase8', p8]);
 }
 
 // Geometry: no arrow through a box, no overlap, every step in its lane

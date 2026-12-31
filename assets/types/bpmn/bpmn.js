@@ -118,8 +118,14 @@
     if (!view.notes) {
       d.notes = [];
       clearInnerNotes(d.nodes);
+      list(d.extraPools).forEach((p) => {
+        if (!p || typeof p !== 'object') return;
+        p.notes = [];
+        clearInnerNotes(p.nodes);
+      });
     }
     applyViewCollapse(d.nodes);
+    list(d.extraPools).forEach((p) => { if (p && typeof p === 'object') applyViewCollapse(p.nodes); });
     if (collapsed.size) layoutDiagram(d);
     else routeDiagram(d);
     return d;
@@ -135,8 +141,8 @@
 
   function syncEdgeLabelBgs() {
     edgeLabels.forEach(({ pill, laneIdx }) => {
-      if (laneIdx < 0) return;
-      const bg = laneIdx === hoverLaneIdx ? 'var(--lane-hover-bg)' : laneIdx % 2 ? 'var(--lane-alt-bg)' : 'var(--bg-panel)';
+      if (laneIdx < 0 || !laneViews[laneIdx]) return;
+      const bg = laneIdx === hoverLaneIdx ? 'var(--lane-hover-bg)' : laneViews[laneIdx].alt ? 'var(--lane-alt-bg)' : 'var(--bg-panel)';
       pill.style.setProperty('--label-lane-bg', bg);
     });
   }
@@ -236,7 +242,8 @@
       pill.style.setProperty('--label-lane-bg', labelBg);
     } else {
       const laneIdx = laneIndexAt(geo.midX, geo.midY);
-      pill.style.setProperty('--label-lane-bg', laneIdx < 0 ? 'var(--bg-viewport)' : laneIdx % 2 ? 'var(--lane-alt-bg)' : 'var(--bg-panel)');
+      const alt = laneIdx >= 0 && laneViews[laneIdx] ? laneViews[laneIdx].alt : false;
+      pill.style.setProperty('--label-lane-bg', laneIdx < 0 ? 'var(--bg-viewport)' : alt ? 'var(--lane-alt-bg)' : 'var(--bg-panel)');
       edgeLabels.push({ pill, laneIdx });
     }
     el('span', 'bpmn-edge-text', pill, geo.label);
@@ -523,6 +530,51 @@
     });
   }
 
+  function buildPoolEntries(d, geo) {
+    const poolDatas = [d, ...list(d.extraPools).filter((p) => p && typeof p === 'object')];
+    const hasGeoPools = Array.isArray(geo.pools) && geo.pools.length > 0;
+    return poolDatas.map((pData, idx) => {
+      const meta = hasGeoPools && geo.pools[idx] ? geo.pools[idx] : null;
+      const lanes = list(pData.lanes).length ? pData.lanes : [{ id: 'lane', name: '' }];
+      const laneGroups = list(pData.laneGroups);
+      const box = (meta && meta.box) || (idx === 0 && geo.pool) || (() => {
+        const rects = [...lanes.map((l) => geo.lanes[l.id]).filter(Boolean), ...laneGroups.map((g) => geo.laneGroups && geo.laneGroups[g.id]).filter(Boolean)];
+        const x = Math.min(...rects.map((r) => r.x)), y = Math.min(...rects.map((r) => r.y));
+        return { x, y, w: Math.max(...rects.map((r) => r.x + r.w)) - x, h: Math.max(...rects.map((r) => r.y + r.h)) - y };
+      })();
+      const header = (meta && meta.header && meta.header.w && meta.header.h) ? meta.header
+        : (idx === 0 && geo.pool && geo.pool.header && geo.pool.header.w && geo.pool.header.h ? geo.pool.header : null);
+      return { pData, pool: pData.pool || (idx === 0 ? d.pool : null), lanes, laneGroups, box, header, idx };
+    });
+  }
+
+  function renderPoolSurface(entry, geo, laneColorOffset) {
+    const { lanes, box, pool, idx } = entry;
+    const surface = el('div', 'bpmn-surface', canvas);
+    surface.dataset.poolId = (pool && pool.id) || `pool-${idx}`;
+    place(surface, box);
+    const inside = (r) => ({ x: r.x - box.x - 1, y: r.y - box.y - 1, w: r.w, h: r.h });
+    const laneRows = [];
+    lanes.forEach((lane, i) => {
+      const r = geo.lanes[lane.id];
+      if (!r) return;
+      const isFirst = i === 0, isLast = i === lanes.length - 1, alt = !!(i % 2);
+      const laneEl = el('div', `bpmn-lane${alt ? ' lane-alt' : ''}${isLast ? ' is-last' : ''}`, surface);
+      laneEl.dataset.laneId = lane.id;
+      place(laneEl, inside(r));
+      const lv = { laneId: lane.id, laneEl, pinEl: null, alt, r };
+      laneViews.push(lv);
+      const slot = colorSlot(lane.color || SWATCHES[(laneColorOffset + i) % SWATCHES.length].slot), sw = paletteOf(slot);
+      const hex = !sw && slot ? slot : '';
+      const noLeft = r.x <= box.x + 1;
+      const first = noLeft && isFirst, last = noLeft && isLast;
+      laneRows.push({ r, name: lane.name, lane, sw: sw ? sw.slot : '', hex, alt, first: isFirst, last: isLast,
+        noLeft, id: `lane:${lane.id}`, corners: [first, false, false, last], laneView: lv });
+    });
+    entry.laneRows = laneRows;
+    return laneColorOffset + lanes.length;
+  }
+
   function render() {
     const d = viewData(), geo = d.geo;
     items = [];
@@ -533,39 +585,14 @@
     pinned = [];
     pinnedParts = [];
     canvas.replaceChildren();
-    const header = geo.pool && geo.pool.header.w && geo.pool.header.h ? geo.pool.header : null;   // none without a name
-    canvas.className = `dir-lr${header ? ' has-pool-header' : ''}${view.colors ? '' : ' no-colors'}`;
+    const poolEntries = buildPoolEntries(d, geo);
+    const hasHeader = poolEntries.some((e) => e.header);
+    canvas.className = `dir-lr${hasHeader ? ' has-pool-header' : ''}${view.colors ? '' : ' no-colors'}`;
     canvas.setAttribute('aria-label', `BPMN process diagram: ${str(chartData.title)}`);
     Object.assign(canvas.style, { width: `${geo.w}px`, height: `${geo.h}px` });
 
-    // The pool (or the lanes alone) is the surface, like the flowchart's swimlane box
-    const lanes = list(d.lanes).length ? d.lanes : [{ id: 'lane', name: '' }];
-    const rects = lanes.map((l) => geo.lanes[l.id]).filter(Boolean);
-    const boxRects = [...rects, ...Object.values(geo.laneGroups || {})];
-    const box = geo.pool || (() => {
-      const x = Math.min(...boxRects.map((r) => r.x)), y = Math.min(...boxRects.map((r) => r.y));
-      return { x, y, w: Math.max(...boxRects.map((r) => r.x + r.w)) - x, h: Math.max(...boxRects.map((r) => r.y + r.h)) - y };
-    })();
-    const surface = el('div', 'bpmn-surface', canvas);
-    place(surface, box);
-    const inside = (r) => ({ x: r.x - box.x - 1, y: r.y - box.y - 1, w: r.w, h: r.h });   // 1px: the surface's border
-    const laneRows = [];
-    lanes.forEach((lane, i) => {
-      const r = geo.lanes[lane.id];
-      if (!r) return;
-      const isFirst = i === 0, isLast = i === lanes.length - 1;
-      const laneEl = el('div', `bpmn-lane${i % 2 ? ' lane-alt' : ''}${isLast ? ' is-last' : ''}`, surface);
-      laneEl.dataset.laneId = lane.id;
-      place(laneEl, inside(r));
-      const lv = { laneId: lane.id, laneEl, pinEl: null };
-      laneViews.push(lv);
-      const slot = colorSlot(lane.color || SWATCHES[i % SWATCHES.length].slot), sw = paletteOf(slot);
-      const hex = !sw && slot ? slot : '';
-      const noLeft = r.x <= box.x + 1;
-      const first = noLeft && isFirst, last = noLeft && isLast;
-      laneRows.push({ r, name: lane.name, lane, sw: sw ? sw.slot : '', hex, alt: i % 2, first: isFirst, last: isLast,
-        noLeft, id: `lane:${lane.id}`, corners: [first, false, false, last], laneView: lv });
-    });
+    let laneColorOffset = 0;
+    poolEntries.forEach((entry) => { laneColorOffset = renderPoolSurface(entry, geo, laneColorOffset); });
 
     list(d.participants).forEach((p) => {
       const r = geo.participants[p.id];
@@ -589,30 +616,28 @@
     const nodeLayer = el('div', 'bpmn-layer', canvas);
     const labelLayer = el('div', 'bpmn-layer is-labels', canvas);
 
-    const groupHeads = list(d.laneGroups).filter((g) => geo.laneGroups && geo.laneGroups[g.id]);
-    const headers = [];
-    if (header || groupHeads.length) {
-      const poolClip = el('div', 'bpmn-pool-clip', canvas);
-      place(poolClip, { x: box.x + 1, y: box.y + 1, w: box.w - 2, h: box.h - 2 });
-      if (header) headers.push(mountVerticalHeader(poolClip, box, header, d.pool && d.pool.name, { isPool: true, isLast: true, id: d.pool && d.pool.id }));
-      groupHeads.forEach((g) => {
-        const r = geo.laneGroups[g.id];
-        headers.push(mountVerticalHeader(poolClip, box, r, r.name, { isGroup: true, isLast: r.y + r.h >= box.y + box.h - 0.5, id: g.id, laneIds: g.laneIds }));
-      });
-    }
-    if (laneRows.length) namePlates(laneRows, box, headers);
-
-    renderGroups(d, geo, groupLayer);
-
     const name = new Map();
     list(d.participants).forEach((p) => name.set(p.id, str(p.name)));
-    if (d.pool) name.set(d.pool.id, str(d.pool.name));
-    const laneIndexAt = (x, y) => lanes.findIndex((l) => {
-      const r = geo.lanes[l.id];
-      return r && x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h;
-    });
+    const laneIndexAt = (x, y) => laneViews.findIndex((lv) => lv.r && x >= lv.r.x && x <= lv.r.x + lv.r.w && y >= lv.r.y && y <= lv.r.y + lv.r.h);
 
-    renderScope(d, geo, { edgeLayer, nodeLayer, labelLayer, laneIndexAt, name }, 0);
+    poolEntries.forEach((entry) => {
+      const { pData, pool, box, header, laneGroups, laneRows } = entry;
+      const groupHeads = laneGroups.filter((g) => geo.laneGroups && geo.laneGroups[g.id]);
+      const headers = [];
+      if (header || groupHeads.length) {
+        const poolClip = el('div', 'bpmn-pool-clip', canvas);
+        place(poolClip, { x: box.x + 1, y: box.y + 1, w: box.w - 2, h: box.h - 2 });
+        if (header) headers.push(mountVerticalHeader(poolClip, box, header, pool && pool.name, { isPool: true, isLast: true, id: pool && pool.id }));
+        groupHeads.forEach((g) => {
+          const r = geo.laneGroups[g.id];
+          headers.push(mountVerticalHeader(poolClip, box, r, r.name, { isGroup: true, isLast: r.y + r.h >= box.y + box.h - 0.5, id: g.id, laneIds: g.laneIds }));
+        });
+      }
+      if (laneRows.length) namePlates(laneRows, box, headers);
+      renderGroups(pData, geo, groupLayer);
+      if (pool) name.set(pool.id, str(pool.name));
+      renderScope(pData, geo, { edgeLayer, nodeLayer, labelLayer, laneIndexAt, name }, 0);
+    });
 
     list(d.messages).forEach((m) => {
       const g = geo.messages[m.id];
@@ -628,7 +653,7 @@
 
   // --- DISPLAY OPTIONS: redraw, morph the boxes from where they were, then fit ---
   const SPECS = [
-    { selector: '.bpmn-surface', key: () => 'surface', mode: 'size' },
+    { selector: '.bpmn-surface', key: (el) => el.dataset.poolId || 'surface', mode: 'size' },
     { selector: '.bpmn-node[data-node-id]', key: 'nodeId', mode: 'size' },
     { selector: '.bpmn-node[data-event-id]', key: 'eventId', mode: 'pos' },
     { selector: '.bpmn-data[data-data-id]', key: 'dataId', mode: 'pos' },
@@ -671,18 +696,22 @@
       collapsed.clear();
       const d = { ...disk }, layout = d.layout || {};
       delete d.layout;
-      [...list(d.lanes), ...list(d.nodes)].forEach((o) => {
-        const pos = Object.prototype.hasOwnProperty.call(layout, o.id) && layout[o.id];
-        if (pos) ['x', 'y', 'height'].forEach((k) => { if (Number.isFinite(pos[k])) o[k] = pos[k]; });
+      [d, ...list(d.extraPools)].filter((p) => p && typeof p === 'object').forEach((pool) => {
+        [...list(pool.lanes), ...list(pool.nodes)].forEach((o) => {
+          const pos = Object.prototype.hasOwnProperty.call(layout, o.id) && layout[o.id];
+          if (pos) ['x', 'y', 'height'].forEach((k) => { if (Number.isFinite(pos[k])) o[k] = pos[k]; });
+        });
       });
       return d;
     },
     toDisk(data) {
       const d = JSON.parse(JSON.stringify(data)), layout = Object.create(null);
       delete d.geo;
-      [[d.lanes, ['height']], [d.nodes, ['x', 'y']]].forEach(([all, keys]) => list(all).forEach((o) => {
-        keys.forEach((k) => { if (k in o) { (layout[o.id] || (layout[o.id] = {}))[k] = o[k]; delete o[k]; } });
-      }));
+      [d, ...list(d.extraPools)].filter((p) => p && typeof p === 'object').forEach((pool) => {
+        [[pool.lanes, ['height']], [pool.nodes, ['x', 'y']]].forEach(([all, keys]) => list(all).forEach((o) => {
+          keys.forEach((k) => { if (k in o) { (layout[o.id] || (layout[o.id] = {}))[k] = o[k]; delete o[k]; } });
+        }));
+      });
       if (Object.keys(layout).length) d.layout = layout;
       return d;
     },

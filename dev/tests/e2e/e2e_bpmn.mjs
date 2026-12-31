@@ -41,7 +41,7 @@ function buildPageFromPath(srcPath, outName) {
 }
 const buildPage = (srcRel, outName) => buildPageFromPath(join(root, srcRel), outName);
 
-const { allTasksSrc, allEventsSrc, phase4Src, phase5Src, phase6Src, phase7Src } = buildBpmnE2eFixtures(work);
+const { allTasksSrc, allEventsSrc, phase4Src, phase5Src, phase6Src, phase7Src, phase8Src } = buildBpmnE2eFixtures(work);
 
 const claimPage = argOf('page') ? resolve(argOf('page')) : buildPage('dev/fixtures/bpmn/claim.bpmn', 'bpmn-claim.html');
 const complexPage = argOf('complex') ? resolve(argOf('complex')) : buildPage('dev/examples/example-bpmn-complex.bpmn', 'bpmn-complex.html');
@@ -51,6 +51,7 @@ const phase4Page = buildPageFromPath(phase4Src, 'bpmn-phase4.html');
 const phase5Page = buildPageFromPath(phase5Src, 'bpmn-phase5.html');
 const phase6Page = buildPageFromPath(phase6Src, 'bpmn-phase6.html');
 const phase7Page = buildPageFromPath(phase7Src, 'bpmn-phase7.html');
+const phase8Page = buildPageFromPath(phase8Src, 'bpmn-phase8.html');
 
 const t = await launch(browser).catch((e) => {
   console.error('[ERROR]', e.message);
@@ -352,6 +353,31 @@ try {
       J(p7Spec)
     );
     checkNoErrors('render-phase7');
+
+    await t.open(phase8Page);
+    const p8Spec = await t.ev(`(() => {
+      const surfs = [...document.querySelectorAll('.bpmn-surface')];
+      const heads = [...document.querySelectorAll('.bpmn-pool-header:not(.is-group)')];
+      const pills = [...document.querySelectorAll('.lane-pill')];
+      const msgs = [...document.querySelectorAll('.edge-line.is-message')];
+      return {
+        surfaces: surfs.length,
+        sameW: surfs.length === 2 && Math.abs(surfs[0].getBoundingClientRect().width - surfs[1].getBoundingClientRect().width) <= 2,
+        poolHeads: heads.length,
+        participants: document.querySelectorAll('.bpmn-participant').length,
+        lanes: document.querySelectorAll('.bpmn-lane').length,
+        pills: pills.length,
+        msgs: msgs.length,
+        noticeHidden: document.getElementById('bpmn-notice')?.hidden === true,
+      };
+    })()`);
+    t.check(
+      'render (phase 8 multi-pool): 2 equal-width open pools, 2 pool headers, 1 closed pool, 4 lanes/pills, 4 message flows, zero unsupported notice',
+      p8Spec.surfaces === 2 && p8Spec.sameW && p8Spec.poolHeads === 2 && p8Spec.participants === 1
+        && p8Spec.lanes === 4 && p8Spec.pills === 4 && p8Spec.msgs === 4 && p8Spec.noticeHidden,
+      J(p8Spec)
+    );
+    checkNoErrors('render-phase8');
   });
 
   // ---------------------------------------------------------------------------
@@ -445,6 +471,30 @@ try {
       p6Pan.scale >= 1.2 && p6Pan.poolLeft >= -2 && p6Pan.poolLeft <= 2
         && Math.abs(p6Pan.opsLeft - p6Pan.poolRight) <= p6Pan.scale + 1 && p6Pan.nestedClear && p6Pan.auditClear,
       J(p6Pan)
+    );
+
+    await t.open(phase8Page);
+    for (let i = 0; i < 9; i++) {
+      await t.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: 720, y: 450, deltaX: 0, deltaY: -120, modifiers: 2 });
+    }
+    await sleep(160);
+    await t.dragTo(1000, 500, 350, 500);
+    await t.settle();
+    const p8Pan = await t.ev(`(() => {
+      const m = new DOMMatrix(getComputedStyle(document.getElementById('stage')).transform);
+      const heads = [...document.querySelectorAll('.bpmn-pool-header:not(.is-group)')].map((e) => e.getBoundingClientRect());
+      const pills = [...document.querySelectorAll('.lane-pill')].map((e) => e.getBoundingClientRect());
+      return {
+        scale: m.a,
+        heads: heads.map((h) => [Math.round(h.left), Math.round(h.right)]),
+        bothPinned: heads.length === 2 && heads.every((h) => h.left >= -2 && h.left <= 2),
+        pillsClear: pills.length === 4 && pills.every((p) => heads.some((h) => Math.abs(p.top - h.top) < h.height && p.left >= h.right - 1 && p.left < 160)),
+      };
+    })()`);
+    t.check(
+      'display (phase 8 multi-pool): zoomed + panned right floats BOTH open pool headers and all 4 lane pills without overlap',
+      p8Pan.scale >= 1.2 && p8Pan.bothPinned && p8Pan.pillsClear,
+      J(p8Pan)
     );
 
     await t.open(claimPage);

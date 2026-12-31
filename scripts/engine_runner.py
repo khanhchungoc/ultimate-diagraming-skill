@@ -42,9 +42,12 @@ def _engine_path(kind: str) -> Path:
 
 
 def _helper_paths(kind: str) -> list:
-    """The shared scripts a type's page loads ahead of its engine (meta.json "shellHelpers")."""
+    """The shared scripts and type engineHelpers a type's page loads ahead of its engine (meta.json)."""
     meta = json.loads((ASSETS_DIR / "types" / kind / "meta.json").read_text(encoding="utf-8"))
-    return [ASSETS_DIR / "shell" / name for name in meta.get("shellHelpers", ())]
+    type_dir = ASSETS_DIR / "types" / kind
+    return [ASSETS_DIR / "shell" / name for name in meta.get("shellHelpers", ())] + [
+        type_dir / name for name in meta.get("engineHelpers", ())
+    ]
 
 
 def _utf8_env() -> Dict[str, str]:

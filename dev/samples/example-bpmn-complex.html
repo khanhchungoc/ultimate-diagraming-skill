@@ -15,7 +15,7 @@
   <!-- Diagram model: the source of truth for this page. Everything after this block is the editor. -->
   <script id="diagram-data" type="application/json">
 {
-  "_readme": "How to read this model: A read-only BPMN process: \"lanes\" of one pool hold \"nodes\" (events, tasks, gateways); \"events\" sit on a task's border (\"host\"); \"edges\" are the flow (from a node or an attached event), \"messages\" go to closed pools (\"participants\"), \"notes\" point at their \"targets\". \"layout\" is display-only (positions) and can be skipped.",
+  "_readme": "How to read this model: A read-only BPMN process: \"lanes\" of a pool hold \"nodes\" (events, tasks, gateways); \"events\" sit on a task's border (\"host\"); \"edges\" are the flow (from a node or an attached event), \"extraPools\" hold additional open pools, \"messages\" cross between open/closed pools (\"participants\"), \"notes\" point at their \"targets\". \"layout\" is display-only (positions) and can be skipped.",
   "diagramType": "bpmn",
   "schemaVersion": 1,
   "title": "Order to Delivery",
@@ -11655,6 +11655,322 @@ if (nodes.every(m => m === n || m.laneId !== n.laneId || Math.abs(newX - m.x) >=
 });
 }
 }
+const BPMN = {
+TASK_W: 144, TASK_H: 96, EVENT: 44, GATEWAY: 60,
+DATA_OBJ_W: 36, DATA_OBJ_H: 44, DATA_STORE_W: 50, DATA_STORE_H: 44, GROUP_PAD: 16, GROUP_TOP_PAD: 32,
+LANE_GUTTER: 12, LANE_PILL_PAD: 48, LANE_PILL_MAX: 260, LANE_PILL_H: 32, POOL_HEADER: 36, BAR: 56, BAR_GAP: 72, BAR_STACK: 16,
+LABEL_W: 140, LABEL_LINES: 3, LABEL_LINE_H: 18, ROOM_LR: 80, NOTE_W: 160, NOTE_PAD: 8, TASK_ICON: 18, SUB_MARK: 16, MARGIN: 8, END_PAD: 48,
+};
+const BPMN_EVENTS = new Set(['start', 'end', 'catch', 'throw']);
+const BPMN_GATEWAYS = new Set(['exclusive', 'parallel', 'inclusive', 'eventBased', 'complex', 'parallelEventBased']);
+const bpmnKind = n => (BPMN_GATEWAYS.has(n.type) ? 'gateway' : BPMN_EVENTS.has(n.type) ? 'event' : 'task');
+const bpmnText = v => String(v == null ? '' : v).trim();
+function bpmnWrap(text) {
+const cw = flowLabelMetrics().edgeLabel;
+let lines = 1, line = 0, longest = 0;
+labelWords(text).forEach(word => {
+const w = word.length * cw;
+if (line && line + cw + w > BPMN.LABEL_W - 8) { lines++; line = w; } else line += (line ? cw : 0) + w;
+longest = Math.max(longest, line);
+});
+return { w: Math.ceil(Math.min(BPMN.LABEL_W, longest + 8)), h: Math.min(BPMN.LABEL_LINES, lines) * BPMN.LABEL_LINE_H };
+}
+const bpmnOverlap = (a, b) => Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x))
+* Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
+const bpmnLegs = routes => [...routes].flatMap(r => r.points.slice(1).map((b, i) => {
+const a = r.points[i];
+return { x: Math.min(a[0], b[0]) - 2, y: Math.min(a[1], b[1]) - 2, w: Math.abs(a[0] - b[0]) + 4, h: Math.abs(a[1] - b[1]) + 4 };
+}));
+const bpmnBorders = r => [{ x: r.x, y: r.y - 2, w: r.w, h: 4 }, { x: r.x, y: r.y + r.h - 2, w: r.w, h: 4 },
+{ x: r.x - 2, y: r.y, w: 4, h: r.h }, { x: r.x + r.w - 2, y: r.y, w: 4, h: r.h }];
+function bpmnLabelSpot(shape, size, order, taken, inside) {
+const { x, y, w, h } = shape, cx = x + w / 2, cy = y + h / 2, G = 4;
+const at = {
+below: [cx - size.w / 2, y + h + G, 'center'], above: [cx - size.w / 2, y - G - size.h, 'center'],
+right: [x + w + G, cy - size.h / 2, 'left'], left: [x - G - size.w, cy - size.h / 2, 'right'],
+topRight: [cx + G, y - size.h, 'left'], bottomRight: [cx + G, y + h, 'left'],
+topLeft: [cx - G - size.w, y - size.h, 'right'], bottomLeft: [cx - G - size.w, y + h, 'right'],
+};
+let best = null, cost = Infinity;
+for (const name of order) {
+const [bx, by, align] = at[name], box = { x: bx, y: by, w: size.w, h: size.h, align };
+let c = taken.reduce((s, t) => s + bpmnOverlap(box, t), 0);
+if (inside) c += (box.w * box.h - bpmnOverlap(box, inside)) * 2;
+if (c < cost) { best = box; cost = c; }
+if (!c) break;
+}
+return best;
+}
+function bpmnLink(note, target) {
+const edge = (a, b) => {
+const ax = a.x + a.w / 2, ay = a.y + a.h / 2, dx = b.x + b.w / 2 - ax, dy = b.y + b.h / 2 - ay;
+const u = Math.abs(dx) / (a.w / 2), v = Math.abs(dy) / (a.h / 2);
+const reach = a.round === 'event' ? Math.hypot(u, v) : a.round === 'gateway' ? u + v : Math.max(u, v);
+const k = reach > 1 ? 1 / reach : 1;
+return [ax + dx * k, ay + dy * k];
+};
+return [edge(note, target), edge(target, note)];
+}
+function bpmnNoteHeight(text) {
+const cw = flowLabelMetrics().detail, max = BPMN.NOTE_W - 4 - 2 * BPMN.NOTE_PAD;
+const rows = bpmnText(text).split('\n').reduce((sum, row) => {
+let lines = 1, line = 0;
+labelWords(row).forEach(word => {
+const width = word.length * cw;
+if (line && line + cw + width > max) { lines++; line = width; } else line += (line ? cw : 0) + width;
+while (line > max) { lines++; line -= max; }
+});
+return sum + lines;
+}, 0);
+return Math.ceil(rows * 18.2) + 2 * BPMN.NOTE_PAD + 2;
+}
+function bpmnNotes(data, shapes, taken, bounds) {
+const out = new Map();
+const strip = bounds.y1 + 24;
+const used = [];
+(data.notes || []).forEach(note => {
+if (!note) return;
+const w = BPMN.NOTE_W, h = bpmnNoteHeight(note.text);
+const target = (note.targets || []).map(id => shapes.get(id)).find(Boolean);
+const free = b => !taken.some(t => bpmnOverlap(b, t)) && b.x >= bounds.x0 && b.y >= bounds.y0 && b.x + w <= bounds.x1 && b.y + h <= bounds.y1;
+let box = null;
+if (target) {
+const cx = target.x + target.w / 2, cy = target.y + target.h / 2;
+const spots = [];
+for (const gap of [16, 48, 88, 132]) {
+for (const sx of [-1, -0.5, 0, 0.5, 1]) {
+for (const sy of [-1, -0.5, 0, 0.5, 1]) {
+if (Math.abs(sx) !== 1 && Math.abs(sy) !== 1) continue;
+spots.push({ x: cx + sx * (target.w / 2 + gap + w / 2) - w / 2, y: cy + sy * (target.h / 2 + gap + h / 2) - h / 2, w, h });
+}
+}
+}
+const far = b => Math.hypot(b.x + w / 2 - cx, b.y + h / 2 - cy);
+const clear = b => {
+const link = bpmnLink(b, target);
+return free(b) && ![...shapes.values()].some(o => o !== target && [0.2, 0.4, 0.6, 0.8].some(t => {
+const x = link[0][0] + (link[1][0] - link[0][0]) * t, y = link[0][1] + (link[1][1] - link[0][1]) * t;
+return x > o.x && x < o.x + o.w && y > o.y && y < o.y + o.h;
+}));
+};
+box = spots.sort((p, q) => far(p) - far(q)).find(clear) || null;
+}
+if (!box) {
+box = { x: Math.max(0, target ? target.x : 0), y: strip, w, h };
+for (let moved = true; moved;) {
+moved = false;
+used.concat(taken).forEach(u => {
+if (bpmnOverlap(box, u)) {
+const nextX = Math.round(u.x + u.w + 8);
+if (nextX > box.x) { box.x = nextX; moved = true; }
+}
+});
+}
+}
+box.link = target ? bpmnLink(box, target) : null;
+box.text = bpmnText(note.text);
+used.push(box);
+taken.push(box);
+out.set(note.id, box);
+});
+return out;
+}
+const bpmnDataLabel = item => {
+const name = bpmnText(item.label), st = bpmnText(item.state);
+return name && st ? `${name} [${st}]` : name || (st ? `[${st}]` : '');
+};
+const bpmnSegClear = (p, q, shapes, skipA, skipB) => ![...shapes.values()].some(o => o !== skipA && o !== skipB
+&& [0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9].some(t => {
+const x = p[0] + (q[0] - p[0]) * t, y = p[1] + (q[1] - p[1]) * t;
+return x > o.x && x < o.x + o.w && y > o.y && y < o.y + o.h;
+}));
+function bpmnDataItems(data, shapes, taken, poolBox, bounds, lanes, pool, laneDividers, laneGroups) {
+const out = new Map(), dataLabels = new Map();
+const items = (data.dataItems || []).filter(Boolean);
+if (!items.length) return { dataItems: out, dataLabels };
+const links = (data.dataLinks || []).filter(Boolean);
+const minX = Math.max(
+pool && pool.header ? pool.header.x + pool.header.w + 8 : poolBox.x + 4,
+...(laneGroups ? [...laneGroups.values()].map(h => h.x + h.w + 8) : []),
+);
+const dividers = laneDividers.map(y => ({ x: poolBox.x, y: y - 2, w: poolBox.w, h: 4 }));
+const strip = bounds.y1 + 28;
+const used = [];
+items.forEach(item => {
+const w = item.kind === 'dataStore' ? BPMN.DATA_STORE_W : BPMN.DATA_OBJ_W;
+const h = item.kind === 'dataStore' ? BPMN.DATA_STORE_H : BPMN.DATA_OBJ_H;
+const text = bpmnDataLabel(item), lSize = text ? bpmnWrap(text) : null;
+const labelOf = b => lSize ? { x: b.x + w / 2 - lSize.w / 2, y: b.y + h + 4, w: lSize.w, h: lSize.h, align: 'center', text } : null;
+const inLinks = links.filter(l => l.from === item.id && shapes.has(l.to));
+const outLinks = links.filter(l => l.to === item.id && shapes.has(l.from));
+const targets = [...inLinks.map(l => shapes.get(l.to)), ...outLinks.map(l => shapes.get(l.from))];
+const target = targets[0] || null;
+const anchorX = targets.length ? targets.reduce((s, t) => s + t.x + t.w / 2, 0) / targets.length : minX;
+const preferIn = item.kind === 'dataInput' || (inLinks.length > 0 && outLinks.length === 0);
+const allTaken = taken.concat(dividers, used);
+const inside = (b, lb) => {
+const boxOk = b.x >= minX && b.y >= poolBox.y + 4 && b.x + w <= poolBox.x + poolBox.w - 4 && b.y + h <= poolBox.y + poolBox.h - 4;
+if (!boxOk || !lb) return boxOk;
+return lb.x >= minX && lb.x + lb.w <= poolBox.x + poolBox.w - 4 && lb.y + lb.h <= poolBox.y + poolBox.h - 4;
+};
+const free = (b, lb) => inside(b, lb) && !allTaken.some(t => bpmnOverlap(b, t) || (lb && bpmnOverlap(lb, t)));
+let box = null;
+if (target) {
+const cx = target.x + target.w / 2, cy = target.y + target.h / 2;
+const tLane = [...lanes.values()].find(l => target.y >= l.y && target.y + target.h <= l.y + l.h) || null;
+const cands = [];
+for (const gap of [20, 44, 72, 108]) {
+for (const [sx, sy] of [[-1, 0], [1, 0], [0, -1], [0, 1], [-1, -1], [1, -1], [-1, 1], [1, 1], [-0.5, -1], [0.5, -1], [-0.5, 1], [0.5, 1]]) {
+const bx = Math.round(cx + sx * (target.w / 2 + gap + w / 2) - w / 2);
+const by = Math.round(cy + sy * (target.h / 2 + gap + h / 2) - h / 2);
+const cand = { x: bx, y: by, w, h }, lb = labelOf(cand);
+if (!free(cand, lb)) continue;
+const link = bpmnLink(cand, target);
+if (!bpmnSegClear(link[0], link[1], shapes, cand, target)) continue;
+const bot = lb ? lb.y + lb.h : cand.y + h;
+const outLane = tLane && (cand.y < tLane.y + 4 || bot > tLane.y + tLane.h - 4) ? 5000 : 0;
+const dirPen = (preferIn && sx > 0) || (!preferIn && sx < 0) ? 40 : 0;
+const dist = Math.hypot(cand.x + w / 2 - cx, cand.y + h / 2 - cy);
+cands.push({ cand, score: outLane + dirPen + dist });
+}
+}
+cands.sort((a, b) => a.score - b.score);
+if (cands.length) box = cands[0].cand;
+}
+if (!box) {
+const overhang = lSize ? Math.ceil(Math.max(0, (lSize.w - w) / 2)) : 0;
+box = { x: Math.max(minX + overhang, Math.round(anchorX - w / 2)), y: strip, w, h };
+for (let moved = true; moved;) {
+moved = false;
+const lb = labelOf(box);
+taken.concat(used).forEach(u => {
+if (bpmnOverlap(box, u) || (lb && bpmnOverlap(lb, u))) {
+const nextX = Math.round(u.x + u.w + 16 + overhang);
+if (nextX > box.x) { box.x = nextX; moved = true; }
+}
+});
+}
+}
+const lb = labelOf(box);
+out.set(item.id, box);
+shapes.set(item.id, { ...box, round: 'data' });
+used.push(box);
+taken.push(box);
+if (lb) { dataLabels.set(item.id, lb); used.push(lb); taken.push(lb); }
+});
+return { dataItems: out, dataLabels };
+}
+function bpmnDataLinks(data, shapes, taken, corridorY) {
+const out = new Map();
+const r1 = v => Math.round(v * 10) / 10;
+(data.dataLinks || []).forEach(dl => {
+if (!dl) return;
+const a = shapes.get(dl.from), b = shapes.get(dl.to);
+if (!a || !b) return;
+const [p0, p1] = bpmnLink(a, b);
+let pts = [p0, p1];
+if (!bpmnSegClear(p0, p1, shapes, a, b)) {
+const c1 = [p1[0], p0[1]], c2 = [p0[0], p1[1]];
+if (bpmnSegClear(p0, c1, shapes, a, b) && bpmnSegClear(c1, p1, shapes, a, b)) pts = [p0, c1, p1];
+else if (bpmnSegClear(p0, c2, shapes, a, b) && bpmnSegClear(c2, p1, shapes, a, b)) pts = [p0, c2, p1];
+else if (Number.isFinite(corridorY)) {
+const s0 = [a.x + a.w / 2, corridorY > a.y + a.h / 2 ? a.y + a.h : a.y];
+const e0 = [b.x + b.w / 2, corridorY > b.y + b.h / 2 ? b.y + b.h : b.y];
+const u1 = [s0[0], corridorY], u2 = [e0[0], corridorY];
+if (bpmnSegClear(s0, u1, shapes, a, b) && bpmnSegClear(u1, u2, shapes, a, b) && bpmnSegClear(u2, e0, shapes, a, b)) {
+pts = [s0, u1, u2, e0];
+}
+}
+}
+const path = 'M ' + pts.map(([x, y]) => `${r1(x)} ${r1(y)}`).join(' L ');
+out.set(dl.id, { from: dl.from, to: dl.to, points: pts, path });
+taken.push(...bpmnLegs([{ points: pts }]));
+});
+return out;
+}
+function bpmnGroups(data, shapes, labels) {
+const out = new Map();
+(data.groups || []).forEach(gr => {
+if (!gr) return;
+const rects = [];
+(gr.targets || []).forEach(id => {
+if (shapes.has(id)) rects.push(shapes.get(id));
+if (labels.has(id)) rects.push(labels.get(id));
+});
+if (!rects.length) return;
+const label = bpmnText(gr.label);
+const x0 = Math.min(...rects.map(r => r.x)) - BPMN.GROUP_PAD;
+const y0 = Math.min(...rects.map(r => r.y)) - (label ? BPMN.GROUP_TOP_PAD : BPMN.GROUP_PAD);
+const x1 = Math.max(...rects.map(r => r.x + r.w)) + BPMN.GROUP_PAD;
+const y1 = Math.max(...rects.map(r => r.y + r.h)) + BPMN.GROUP_PAD;
+out.set(gr.id, { x: x0, y: y0, w: x1 - x0, h: y1 - y0, label });
+});
+return out;
+}
+function bpmnBarSides(data, model) {
+const laneNo = new Map(model.lanes.map((l, i) => [l.id, i]));
+const where = new Map(model.nodes.map(n => [n.src.id, laneNo.get(n.laneId)]));
+model.events.forEach(v => where.set(v.src.id, where.get(model.nodes.find(n => n.id === v.host).src.id)));
+return (data.participants || []).map(p => {
+const seen = [];
+(data.messages || []).forEach(m => {
+const other = m.from === p.id ? m.to : m.to === p.id ? m.from : null;
+if (where.has(other)) seen.push(where.get(other));
+});
+const mean = seen.length ? seen.reduce((s, v) => s + v, 0) / seen.length : 0;
+return { p, after: mean > (model.lanes.length - 1) / 2 };
+});
+}
+function bpmnMultiBarSides(data, pools) {
+const where = new Map();
+let laneOff = 0;
+pools.forEach(p => {
+const lanes = Array.isArray(p.lanes) && p.lanes.length ? p.lanes : [{ id: 'lane' }];
+const laneNo = new Map(lanes.map((l, i) => [l.id, laneOff + i]));
+const mid = laneOff + (lanes.length - 1) / 2;
+if (p.pool && p.pool.id) where.set(p.pool.id, mid);
+const nodeLane = new Map();
+(p.nodes || []).forEach(n => {
+const idx = laneNo.has(n.laneId) ? laneNo.get(n.laneId) : laneOff;
+where.set(n.id, idx);
+nodeLane.set(n.id, idx);
+});
+(p.events || []).forEach(v => { if (nodeLane.has(v.host)) where.set(v.id, nodeLane.get(v.host)); });
+laneOff += lanes.length;
+});
+const midAll = (Math.max(1, laneOff) - 1) / 2;
+return (data.participants || []).map(p => {
+const seen = [];
+(data.messages || []).forEach(m => {
+const other = m.from === p.id ? m.to : m.to === p.id ? m.from : null;
+if (where.has(other)) seen.push(where.get(other));
+});
+const mean = seen.length ? seen.reduce((s, v) => s + v, 0) / seen.length : 0;
+return { p, after: mean > midAll };
+});
+}
+function bpmnMultiPoolHints(data, pools) {
+const bars = bpmnMultiBarSides(data, pools);
+const closedSide = new Map(bars.map(b => [b.p.id, b.after ? 1e5 : -1e5]));
+return pools.map((_, idx) => {
+const barMap = new Map(closedSide);
+pools.forEach((other, j) => {
+if (j === idx) return;
+const side = j < idx ? -1e5 : 1e5;
+if (other.pool && other.pool.id) barMap.set(other.pool.id, side);
+(other.nodes || []).forEach(n => barMap.set(n.id, side));
+(other.events || []).forEach(v => barMap.set(v.id, side));
+});
+return { barMap, bars };
+});
+}
+function bpmnInset(kind, r, side, pos) {
+if (kind !== 'event' && kind !== 'gateway') return 0;
+const flat = side === 'top' || side === 'bottom';
+const t = Math.min(1, Math.abs(2 * (flat ? (pos - r.x) / r.w : (pos - r.y) / r.h) - 1));
+const half = (flat ? r.h : r.w) / 2;
+return kind === 'gateway' ? half * t : half * (1 - Math.sqrt(1 - t * t));
+}
 const ATTACHED_SIZE = 40, ATTACHED_GAP = 8, ATTACHED_STUB = 20, ATTACHED_APPROACH = 24, ATTACHED_SLOT = 22;
 const ATTACHED_BEND = 160, ATTACHED_CROSS = 200, ATTACHED_NEAR = 14;
 const ATTACHED_DIRS = [[1, 0], [0, 1], [-1, 0], [0, -1]];
@@ -12010,9 +12326,15 @@ const { segs, labels } = ctx;
 const nodeBoxes = [...boxes.values()], icons = [...eventBoxes.values()];
 const laneLines = laneDividers.map(v => ({ a: [-1e6, v], b: [1e6, v], lane: true }));
 const used = new Map(), routed = [];
+const resolveEnd = (s, other) => {
+if (!s || !s.pool || s.side !== undefined) return s;
+const above = other.box.y + other.box.h / 2 < s.box.y + s.box.h / 2;
+return { ...s, side: ATTACHED_SIDES[above ? 'top' : 'bottom'] };
+};
 messages.forEach(e => {
-const a = shapes.get(e.from), z = shapes.get(e.to);
-if (!a || !z) return;
+const rawA = shapes.get(e.from), rawZ = shapes.get(e.to);
+if (!rawA || !rawZ) return;
+const a = resolveEnd(rawA, rawZ), z = resolveEnd(rawZ, rawA);
 const centre = s => [s.box.x + s.box.w / 2, s.box.y + s.box.h / 2];
 const aimA = centre(z), aimZ = centre(a);
 const flow = shape => [...(ctx.leaving.get(shape.key) || []), ...(ctx.entering.get(shape.key) || [])];
@@ -12119,16 +12441,6 @@ for (const k of Object.keys(geo.inners)) out.inners[k] = bpmnShiftGeo(geo.inners
 }
 return out;
 }
-const BPMN = {
-TASK_W: 144, TASK_H: 96, EVENT: 44, GATEWAY: 60,
-DATA_OBJ_W: 36, DATA_OBJ_H: 44, DATA_STORE_W: 50, DATA_STORE_H: 44, GROUP_PAD: 16, GROUP_TOP_PAD: 32,
-LANE_GUTTER: 12, LANE_PILL_PAD: 48, LANE_PILL_MAX: 260, LANE_PILL_H: 32, POOL_HEADER: 36, BAR: 56, BAR_GAP: 72, BAR_STACK: 16,
-LABEL_W: 140, LABEL_LINES: 3, LABEL_LINE_H: 18, ROOM_LR: 80, NOTE_W: 160, NOTE_PAD: 8, TASK_ICON: 18, SUB_MARK: 16, MARGIN: 8, END_PAD: 48,
-};
-const BPMN_EVENTS = new Set(['start', 'end', 'catch', 'throw']);
-const BPMN_GATEWAYS = new Set(['exclusive', 'parallel', 'inclusive', 'eventBased', 'complex', 'parallelEventBased']);
-const bpmnKind = n => (BPMN_GATEWAYS.has(n.type) ? 'gateway' : BPMN_EVENTS.has(n.type) ? 'event' : 'task');
-const bpmnText = v => String(v == null ? '' : v).trim();
 function bpmnModel(data) {
 const list = v => (Array.isArray(v) ? v.filter(o => o && typeof o === 'object') : []);
 const pad = (p, i) => p + String(i).padStart(5, '0');
@@ -12278,9 +12590,9 @@ l.height = Math.max(l.height, curY - 40 + 36);
 }
 });
 }
-function bpmnAttachedEvents(data, model, boxes, routes, laneDividers, roomy) {
+function bpmnAttachedEvents(data, model, boxes, routes, laneDividers, roomy, barMap) {
 const nodeAt = new Map(model.nodes.map(n => [n.src.id, boxes.get(n.id)]));
-const bars = new Map(bpmnBarSides(data, model).map(b => [b.p.id, b.after ? 1e5 : -1e5]));
+const bars = barMap || new Map(bpmnBarSides(data, model).map(b => [b.p.id, b.after ? 1e5 : -1e5]));
 const aims = v => (data.messages || []).flatMap(m => {
 const other = m && (m.from === v.src.id ? m.to : m.to === v.src.id ? m.from : null);
 const host = boxes.get(v.host);
@@ -12312,8 +12624,17 @@ function bpmnDirection() {
 setLaneDirection(false);
 LE.DEC_H = LE.NODE_H;
 }
-function layoutDiagram(data, opts) {
-const model = bpmnModel(data);
+function bpmnPoolEntries(data) {
+const extra = Array.isArray(data.extraPools) ? data.extraPools.filter(p => p && typeof p === 'object') : [];
+if (!extra.length) return null;
+return [{
+pool: data.pool, lanes: data.lanes, laneGroups: data.laneGroups,
+nodes: data.nodes, events: data.events, edges: data.edges,
+dataItems: data.dataItems, dataLinks: data.dataLinks, groups: data.groups, notes: data.notes,
+}, ...extra];
+}
+function bpmnLayoutCore(pData, barMap, messages) {
+const model = bpmnModel(pData);
 bpmnDirection();
 bpmnPrepareInners(model);
 const room = { after: Object.create(null), before: Object.create(null) };
@@ -12330,16 +12651,26 @@ runLayoutEngine(lanes, nodes, edges, Object.keys(room.after).length ? room : und
 model.nodes.forEach((n, i) => { n.x = nodes[i].x; n.y = nodes[i].y; });
 model.lanes.forEach((l, i) => { l.height = lanes[i].height || LE.LANE_MIN; });
 bpmnExpandAdjust(model);
-bpmnMakeRoom(data, model);
+bpmnMakeRoom({ ...pData, messages }, model, barMap);
 model.nodes.forEach(n => { n.src.x = n.x; n.src.y = n.y; });
 model.lanes.forEach(l => { l.src.height = l.height; });
+}
+function layoutDiagram(data, opts) {
+const pools = bpmnPoolEntries(data);
+if (pools) {
+const hints = bpmnMultiPoolHints(data, pools);
+pools.forEach((p, idx) => bpmnLayoutCore(p, hints[idx].barMap, data.messages));
+routeDiagram(data, opts);
+return;
+}
+bpmnLayoutCore(data, null, data.messages);
 routeDiagram(data, opts);
 }
-function bpmnMakeRoom(data, model) {
+function bpmnMakeRoom(data, model, barMap) {
 if (!model.events.length) return;
 const frame = bpmnFrame(model.lanes, 0, 0), boxes = bpmnBoxes(model, frame);
 const dividers = model.lanes.slice(0, -1).map(l => frame.start.get(l.id) + l.height);
-const icons = bpmnAttachedEvents(data, model, boxes, bpmnMainRoutes(model, boxes, dividers), dividers, ['top', 'bottom']);
+const icons = bpmnAttachedEvents(data, model, boxes, bpmnMainRoutes(model, boxes, dividers), dividers, ['top', 'bottom'], barMap);
 const room = BPMN.ROOM_LR;
 model.lanes.forEach(l => {
 const inLane = model.nodes.filter(n => n.laneId === l.id);
@@ -12353,54 +12684,6 @@ else if (icon.side === 'bottom') after = Math.max(after, room - (l.height - host
 });
 inLane.forEach(n => { n.y += before; });
 l.height += before + after;
-});
-}
-function bpmnWrap(text) {
-const cw = flowLabelMetrics().edgeLabel;
-let lines = 1, line = 0, longest = 0;
-labelWords(text).forEach(word => {
-const w = word.length * cw;
-if (line && line + cw + w > BPMN.LABEL_W - 8) { lines++; line = w; } else line += (line ? cw : 0) + w;
-longest = Math.max(longest, line);
-});
-return { w: Math.ceil(Math.min(BPMN.LABEL_W, longest + 8)), h: Math.min(BPMN.LABEL_LINES, lines) * BPMN.LABEL_LINE_H };
-}
-const bpmnOverlap = (a, b) => Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x))
-* Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
-const bpmnLegs = routes => [...routes].flatMap(r => r.points.slice(1).map((b, i) => {
-const a = r.points[i];
-return { x: Math.min(a[0], b[0]) - 2, y: Math.min(a[1], b[1]) - 2, w: Math.abs(a[0] - b[0]) + 4, h: Math.abs(a[1] - b[1]) + 4 };
-}));
-function bpmnLabelSpot(shape, size, order, taken, inside) {
-const { x, y, w, h } = shape, cx = x + w / 2, cy = y + h / 2, G = 4;
-const at = {
-below: [cx - size.w / 2, y + h + G, 'center'], above: [cx - size.w / 2, y - G - size.h, 'center'],
-right: [x + w + G, cy - size.h / 2, 'left'], left: [x - G - size.w, cy - size.h / 2, 'right'],
-topRight: [cx + G, y - size.h, 'left'], bottomRight: [cx + G, y + h, 'left'],
-topLeft: [cx - G - size.w, y - size.h, 'right'], bottomLeft: [cx - G - size.w, y + h, 'right'],
-};
-let best = null, cost = Infinity;
-for (const name of order) {
-const [bx, by, align] = at[name], box = { x: bx, y: by, w: size.w, h: size.h, align };
-let c = taken.reduce((s, t) => s + bpmnOverlap(box, t), 0);
-c += (box.w * box.h - bpmnOverlap(box, inside)) * 2;
-if (c < cost) { best = box; cost = c; }
-if (!c) break;
-}
-return best;
-}
-function bpmnBarSides(data, model) {
-const laneNo = new Map(model.lanes.map((l, i) => [l.id, i]));
-const where = new Map(model.nodes.map(n => [n.src.id, laneNo.get(n.laneId)]));
-model.events.forEach(v => where.set(v.src.id, where.get(model.nodes.find(n => n.id === v.host).src.id)));
-return (data.participants || []).map(p => {
-const seen = [];
-(data.messages || []).forEach(m => {
-const other = m.from === p.id ? m.to : m.to === p.id ? m.from : null;
-if (where.has(other)) seen.push(where.get(other));
-});
-const mean = seen.length ? seen.reduce((s, v) => s + v, 0) / seen.length : 0;
-return { p, after: mean > (model.lanes.length - 1) / 2 };
 });
 }
 function bpmnPlaceShapeLabels(model, boxes, icons, routes, laneRect, along) {
@@ -12435,16 +12718,7 @@ place(v.src.id, icons.get(v.id), v.label, ['bottomRight', 'topRight', 'right', '
 });
 return labels;
 }
-function routeDiagram(data, opts) {
-const model = bpmnModel(data);
-if (model.nodes.some(n => !Number.isFinite(n.src.x) || !Number.isFinite(n.src.y))) return layoutDiagram(data, opts);
-bpmnDirection();
-bpmnPrepareInners(model);
-model.nodes.forEach(n => { n.x = n.src.x; n.y = n.src.y; });
-model.lanes.forEach(l => {
-const need = Math.max(0, ...model.nodes.filter(n => n.laneId === l.id).map(n => n.y + Math.max(BPMN.TASK_H, n.h) + 24));
-l.height = Math.max(Number.isFinite(l.height) ? l.height : LE.LANE_MIN, need);
-});
+function bpmnComputeHeaders(data, model) {
 const groups = Array.isArray(data.laneGroups) ? data.laneGroups.filter(g => g && typeof g === 'object') : [];
 const maxDepth = groups.length ? Math.max(...groups.map(g => (Number.isFinite(g.depth) ? g.depth : 0) + 1)) : 0;
 const ownDepthOf = new Map();
@@ -12458,36 +12732,9 @@ const pill = Math.max(...model.lanes.map(l => bpmnPillW(l.src.name)));
 const gutter = Math.max(0, Math.ceil(BPMN.LANE_GUTTER * 2 + pill - (LE.START_X - 24)));
 const poolHeaderW = data.pool && bpmnText(data.pool.name) ? BPMN.POOL_HEADER : 0;
 const header = poolHeaderW + maxDepth * BPMN.POOL_HEADER;
-let along = Math.max(560, ...model.nodes.map(n => n.x + Math.max(BPMN.TASK_W, n.w) + BPMN.END_PAD)) + gutter;
-const across = model.lanes.reduce((s, l) => s + l.height, 0);
-const bars = bpmnBarSides(data, model);
-const sizeOf = list => (list.length ? list.length * (BPMN.BAR + BPMN.BAR_STACK) - BPMN.BAR_STACK + BPMN.BAR_GAP : 0);
-const before = bars.filter(b => !b.after), after = bars.filter(b => b.after);
-const left = header, top = sizeOf(before);
-const frame = bpmnFrame(model.lanes, left + gutter, top);
-const boxes = bpmnBoxes(model, frame);
-const laneX = l => poolHeaderW + (ownDepthOf.get(l.src.id) || 0) * BPMN.POOL_HEADER;
-const laneRect = (l, len) => {
-const lx = laneX(l);
-return { x: lx, y: top + frame.start.get(l.id), w: len + (header - lx), h: l.height };
-};
-const laneDividers = model.lanes.slice(0, -1).map(l => top + frame.start.get(l.id) + l.height);
-const nodeByid = new Map(model.nodes.map(n => [n.id, n]));
-const routes = bpmnMainRoutes(model, boxes, laneDividers);
-const icons = bpmnAttachedEvents(data, model, boxes, routes, laneDividers);
-const labels = bpmnPlaceShapeLabels(model, boxes, icons, routes, laneRect, along);
-const reserved = [...labels.values()];
-const attached = routeAttachedEdges({
-boxes, eventBoxes: icons, routes, mainEdges: model.edges, labelMaxW: LE.LABEL_MAX_W, laneDividers, reserved,
-round: new Set(model.nodes.filter(n => n.kind !== 'task').map(n => n.id)),
-edges: model.attached.map(e => ({ id: e.id, from: e.event, to: e.to, label: e.label })),
-});
-const far = [...routes.values(), ...attached.out.values()].flatMap(r => r.points.map(p => p[0]))
-.concat(reserved.map(b => b.x + b.w));
-along = Math.max(along, Math.max(0, ...far) + 24 - left);
-const lanesEnd = top + across;
-const pool = data.pool ? { x: 0, y: top, w: header + along, h: across } : null;
-if (pool) pool.header = { x: 0, y: top, w: poolHeaderW, h: across };
+return { groups, ownDepthOf, gutter, poolHeaderW, header };
+}
+function bpmnBuildLaneGroups(groups, model, laneRect, poolHeaderW) {
 const laneRects0 = new Map(model.lanes.map(l => [l.src.id, laneRect(l, 0)]));
 const laneGroups = new Map();
 groups.forEach(g => {
@@ -12505,7 +12752,58 @@ depth,
 name: bpmnText(g.name) || g.id,
 });
 });
-const barRect = (at) => ({ x: 0, y: at, w: header + along, h: BPMN.BAR });
+return laneGroups;
+}
+function routeDiagram(data, opts) {
+const pools = bpmnPoolEntries(data);
+if (pools) {
+if (pools.some(p => (p.nodes || []).some(n => !Number.isFinite(n.x) || !Number.isFinite(n.y)))) {
+return layoutDiagram(data, opts);
+}
+bpmnRouteMultiPool(data, pools);
+return;
+}
+const model = bpmnModel(data);
+if (model.nodes.some(n => !Number.isFinite(n.src.x) || !Number.isFinite(n.src.y))) return layoutDiagram(data, opts);
+bpmnDirection();
+bpmnPrepareInners(model);
+model.nodes.forEach(n => { n.x = n.src.x; n.y = n.src.y; });
+model.lanes.forEach(l => {
+const need = Math.max(0, ...model.nodes.filter(n => n.laneId === l.id).map(n => n.y + Math.max(BPMN.TASK_H, n.h) + 24));
+l.height = Math.max(Number.isFinite(l.height) ? l.height : LE.LANE_MIN, need);
+});
+const { groups, ownDepthOf, gutter, poolHeaderW, header } = bpmnComputeHeaders(data, model);
+let along = Math.max(560, ...model.nodes.map(n => n.x + Math.max(BPMN.TASK_W, n.w) + BPMN.END_PAD)) + gutter;
+const across = model.lanes.reduce((s, l) => s + l.height, 0);
+const bars = bpmnBarSides(data, model);
+const sizeOf = list => (list.length ? list.length * (BPMN.BAR + BPMN.BAR_STACK) - BPMN.BAR_STACK + BPMN.BAR_GAP : 0);
+const before = bars.filter(b => !b.after), after = bars.filter(b => b.after);
+const left = header, top = sizeOf(before);
+const frame = bpmnFrame(model.lanes, left + gutter, top);
+const boxes = bpmnBoxes(model, frame);
+const laneX = l => poolHeaderW + (ownDepthOf.get(l.src.id) || 0) * BPMN.POOL_HEADER;
+const laneRect = (l, len) => {
+const lx = laneX(l);
+return { x: lx, y: top + frame.start.get(l.id), w: len + (header - lx), h: l.height };
+};
+const laneDividers = model.lanes.slice(0, -1).map(l => top + frame.start.get(l.id) + l.height);
+const routes = bpmnMainRoutes(model, boxes, laneDividers);
+const icons = bpmnAttachedEvents(data, model, boxes, routes, laneDividers);
+const labels = bpmnPlaceShapeLabels(model, boxes, icons, routes, laneRect, along);
+const reserved = [...labels.values()];
+const attached = routeAttachedEdges({
+boxes, eventBoxes: icons, routes, mainEdges: model.edges, labelMaxW: LE.LABEL_MAX_W, laneDividers, reserved,
+round: new Set(model.nodes.filter(n => n.kind !== 'task').map(n => n.id)),
+edges: model.attached.map(e => ({ id: e.id, from: e.event, to: e.to, label: e.label })),
+});
+const far = [...routes.values(), ...attached.out.values()].flatMap(r => r.points.map(p => p[0]))
+.concat(reserved.map(b => b.x + b.w));
+along = Math.max(along, Math.max(0, ...far) + 24 - left);
+const lanesEnd = top + across;
+const pool = data.pool ? { x: 0, y: top, w: header + along, h: across } : null;
+if (pool) pool.header = { x: 0, y: top, w: poolHeaderW, h: across };
+const laneGroups = bpmnBuildLaneGroups(groups, model, laneRect, poolHeaderW);
+const barRect = at => ({ x: 0, y: at, w: header + along, h: BPMN.BAR });
 const participants = new Map(), shapes = new Map();
 [[before, false], [after, true]].forEach(([list, isAfter]) => list.forEach((b, i) => {
 const off = BPMN.BAR_GAP + i * (BPMN.BAR + BPMN.BAR_STACK);
@@ -12541,220 +12839,227 @@ pills.push({ x: r.x + 12, y: r.y + 12, w: bpmnPillW(l.src.name), h: BPMN.LANE_PI
 });
 bpmnGeo(data, model, { inner: !!(opts && opts.inner), nameplates: pills, along, pool, laneGroups, laneRect, laneDividers, participants, boxes, icons, labels, routes, attached: attached.out, messages });
 }
-const bpmnBorders = r => [{ x: r.x, y: r.y - 2, w: r.w, h: 4 }, { x: r.x, y: r.y + r.h - 2, w: r.w, h: 4 },
-{ x: r.x - 2, y: r.y, w: 4, h: r.h }, { x: r.x + r.w - 2, y: r.y, w: 4, h: r.h }];
-function bpmnInset(kind, r, side, pos) {
-if (kind !== 'event' && kind !== 'gateway') return 0;
-const flat = side === 'top' || side === 'bottom';
-const t = Math.min(1, Math.abs(2 * (flat ? (pos - r.x) / r.w : (pos - r.y) / r.h) - 1));
-const half = (flat ? r.h : r.w) / 2;
-return kind === 'gateway' ? half * t : half * (1 - Math.sqrt(1 - t * t));
+function bpmnRoutePoolLocal(pData, barMap, messages) {
+const model = bpmnModel(pData);
+bpmnPrepareInners(model);
+model.nodes.forEach(n => { n.x = n.src.x; n.y = n.src.y; });
+model.lanes.forEach(l => {
+const need = Math.max(0, ...model.nodes.filter(n => n.laneId === l.id).map(n => n.y + Math.max(BPMN.TASK_H, n.h) + 24));
+l.height = Math.max(Number.isFinite(l.height) ? l.height : LE.LANE_MIN, need);
+});
+const { groups, ownDepthOf, gutter, poolHeaderW, header } = bpmnComputeHeaders(pData, model);
+let along = Math.max(560, ...model.nodes.map(n => n.x + Math.max(BPMN.TASK_W, n.w) + BPMN.END_PAD)) + gutter;
+const across = model.lanes.reduce((s, l) => s + l.height, 0);
+const frame = bpmnFrame(model.lanes, header + gutter, 0);
+const boxes = bpmnBoxes(model, frame);
+const laneX = l => poolHeaderW + (ownDepthOf.get(l.src.id) || 0) * BPMN.POOL_HEADER;
+const laneRect = (l, len) => ({ x: laneX(l), y: frame.start.get(l.id), w: len + (header - laneX(l)), h: l.height });
+const laneDividers = model.lanes.slice(0, -1).map(l => frame.start.get(l.id) + l.height);
+const routes = bpmnMainRoutes(model, boxes, laneDividers);
+const icons = bpmnAttachedEvents({ ...pData, messages }, model, boxes, routes, laneDividers, undefined, barMap);
+const labels = bpmnPlaceShapeLabels(model, boxes, icons, routes, laneRect, along);
+const reserved = [...labels.values()];
+const attached = routeAttachedEdges({
+boxes, eventBoxes: icons, routes, mainEdges: model.edges, labelMaxW: LE.LABEL_MAX_W, laneDividers, reserved,
+round: new Set(model.nodes.filter(n => n.kind !== 'task').map(n => n.id)),
+edges: model.attached.map(e => ({ id: e.id, from: e.event, to: e.to, label: e.label })),
+});
+const far = [...routes.values(), ...attached.out.values()].flatMap(r => r.points.map(p => p[0])).concat(reserved.map(b => b.x + b.w));
+along = Math.max(along, Math.max(0, ...far) + 24 - header);
+const pool = { x: 0, y: 0, w: header + along, h: across, header: { x: 0, y: 0, w: poolHeaderW, h: across } };
+const laneGroups = bpmnBuildLaneGroups(groups, model, laneRect, poolHeaderW);
+const lanes = new Map(model.lanes.map(l => [l.src.id, laneRect(l, along)]));
+const nodes = new Map(model.nodes.map(n => [n.src.id, boxes.get(n.id)]));
+const events = new Map(model.events.filter(v => icons.has(v.id)).map(v => [v.src.id, icons.get(v.id)]));
+const edges = new Map();
+[...model.edges, ...model.attached].forEach(e => {
+const r = routes.get(e.id) || attached.out.get(e.id);
+if (r) {
+const sz = e.label ? bpmnLabelSize(e.label, LE.LABEL_MAX_W) : { w: 0, h: 0 };
+edges.set(e.src.id, { path: r.path, points: r.points, midX: r.midX, midY: r.midY, label: e.label, lw: sz.w, lh: sz.h });
 }
-function bpmnLink(note, target) {
-const edge = (a, b) => {
-const ax = a.x + a.w / 2, ay = a.y + a.h / 2, dx = b.x + b.w / 2 - ax, dy = b.y + b.h / 2 - ay;
-const u = Math.abs(dx) / (a.w / 2), v = Math.abs(dy) / (a.h / 2);
-const reach = a.round === 'event' ? Math.hypot(u, v) : a.round === 'gateway' ? u + v : Math.max(u, v);
-const k = reach > 1 ? 1 / reach : 1;
-return [ax + dx * k, ay + dy * k];
+});
+const pills = [];
+model.lanes.forEach(l => {
+if (bpmnText(l.src.name)) pills.push({ x: lanes.get(l.src.id).x + 12, y: lanes.get(l.src.id).y + 12, w: bpmnPillW(l.src.name), h: BPMN.LANE_PILL_H });
+});
+const round = new Map(model.nodes.map(n => [n.src.id, n.kind]));
+const shapes = new Map([
+...[...nodes].map(([id, r]) => [id, { ...r, round: round.get(id) }]),
+...[...events].map(([id, r]) => [id, { ...r, round: 'event' }]),
+...(pData.pool && pData.pool.id ? [[pData.pool.id, pool]] : []),
+]);
+const edgeList = [...edges.values()];
+const edgePills = edgeList.filter(e => e.label).map(e => ({ x: e.midX - e.lw / 2, y: e.midY - e.lh / 2, w: e.lw, h: e.lh }));
+const taken = [...nodes.values(), ...events.values(), ...labels.values(), ...pills, ...laneGroups.values(), ...bpmnLegs(edgeList), ...edgePills, pool.header];
+const solid = [pool, ...lanes.values(), ...laneGroups.values(), ...labels.values(), ...edgePills];
+edgeList.forEach(e => e.points.forEach(([x, y]) => solid.push({ x, y, w: 0, h: 0 })));
+const extent = list => ({ x0: Math.min(...list.map(r => r.x)), y0: Math.min(...list.map(r => r.y)),
+x1: Math.max(...list.map(r => r.x + r.w)), y1: Math.max(...list.map(r => r.y + r.h)) });
+const { dataItems, dataLabels } = bpmnDataItems(pData, shapes, taken, pool, extent(solid), lanes, pool, laneDividers, laneGroups);
+dataLabels.forEach((lb, id) => labels.set(id, lb));
+const dataLinks = bpmnDataLinks(pData, shapes, taken, extent(solid).y1 + 14);
+const localNotesList = [], deferredNotes = [];
+(pData.notes || []).forEach(nt => {
+if (!nt) return;
+const ts = nt.targets || [];
+if (!ts.length || ts.some(id => shapes.has(id))) localNotesList.push(nt);
+else deferredNotes.push(nt);
+});
+const notes = bpmnNotes({ notes: localNotesList }, shapes, taken, extent(solid));
+const groupsOut = bpmnGroups(pData, shapes, labels);
+const extraPts = [...dataLinks.values()].flatMap(dl => dl.points.map(([x, y]) => ({ x, y, w: 0, h: 0 })));
+const ext = extent(solid.concat([...dataItems.values(), ...dataLabels.values(), ...notes.values(), ...groupsOut.values()], extraPts));
+return { pData, model, along, headerW: header, pool, lanes, laneGroups, laneDividers, boxes, icons, labels, routes, attached, pills, nodes, events, edges, dataItems, dataLinks, notes, groups: groupsOut, ext, deferredNotes };
+}
+function bpmnRouteMultiPool(data, pools) {
+bpmnDirection();
+const hints = bpmnMultiPoolHints(data, pools);
+const results = pools.map((p, idx) => bpmnRoutePoolLocal(p, hints[idx].barMap, data.messages));
+const maxPoolW = Math.max(...results.map(r => Math.max(r.pool.w, r.ext.x1)));
+results.forEach(r => {
+r.pool.w = maxPoolW;
+r.lanes.forEach(lr => { lr.w = maxPoolW - (lr.x - r.pool.x); });
+});
+const bars = hints[0].bars;
+const before = bars.filter(b => !b.after), after = bars.filter(b => b.after);
+let curY = before.length ? before.length * (BPMN.BAR + BPMN.BAR_STACK) - BPMN.BAR_STACK + BPMN.BAR_GAP : 0;
+const participants = new Map(), msgShapes = new Map();
+before.forEach((b, i) => {
+const rect = { x: 0, y: i * (BPMN.BAR + BPMN.BAR_STACK), w: maxPoolW, h: BPMN.BAR };
+participants.set(b.p.id, rect);
+msgShapes.set(b.p.id, { box: rect, kind: 'bar', side: ATTACHED_SIDES.bottom });
+});
+results.forEach((r, idx) => {
+const topPad = Math.max(0, -r.ext.y0), botPad = Math.max(0, r.ext.y1 - r.pool.h);
+r.yOffset = (idx === 0 ? curY : curY + BPMN.BAR_GAP) + topPad;
+curY = r.yOffset + r.pool.h + botPad;
+});
+after.forEach((b, i) => {
+const rect = { x: 0, y: curY + BPMN.BAR_GAP + i * (BPMN.BAR + BPMN.BAR_STACK), w: maxPoolW, h: BPMN.BAR };
+participants.set(b.p.id, rect);
+msgShapes.set(b.p.id, { box: rect, kind: 'bar', side: ATTACHED_SIDES.top });
+});
+const mvRect = (r, dy) => ({ ...r, y: r.y + dy });
+const allBoxes = new Map(), allIcons = new Map(), allReserved = [], allBorders = [], allDividers = [];
+const ctx = { segs: [], labels: [], leaving: new Map(), entering: new Map(),
+note: (m, id, p) => { if (!m.has(id)) m.set(id, []); m.get(id).push(p); } };
+const mvPt = ([x, y], dy) => [x, y + dy];
+results.forEach((r, idx) => {
+const dy = r.yOffset, pBox = mvRect(r.pool, dy), pHead = mvRect(r.pool.header, dy);
+r.shiftedPool = { ...pBox, header: pHead };
+allBorders.push(...bpmnBorders(pBox));
+allDividers.push(pBox.y, pBox.y + pBox.h, ...r.laneDividers.map(v => v + dy));
+if (r.pData.pool && r.pData.pool.id) msgShapes.set(r.pData.pool.id, { box: pBox, kind: 'bar', pool: true, reserve: r.headerW });
+r.model.nodes.forEach(n => {
+const b = mvRect(r.boxes.get(n.id), dy);
+allBoxes.set(n.src.id, b);
+msgShapes.set(n.src.id, { box: b, key: n.src.id, kind: n.kind === 'task' ? 'task' : n.kind === 'gateway' ? 'diamond' : 'round' });
+});
+r.model.events.forEach(v => {
+if (!r.icons.has(v.id)) return;
+const b = mvRect(r.icons.get(v.id), dy);
+allIcons.set(v.src.id, b);
+const hostId = r.model.nodes.find(n => n.id === v.host).src.id;
+msgShapes.set(v.src.id, { box: b, key: v.src.id, kind: 'icon', host: allBoxes.get(hostId) });
+});
+const nodeSrc = new Map(r.model.nodes.map(n => [n.id, n.src.id]));
+const evSrc = new Map(r.model.events.map(v => [v.id, v.src.id]));
+const srcOf = id => nodeSrc.get(id) || evSrc.get(id) || id;
+r.attached.ctx.segs.forEach(s => ctx.segs.push({ ...s, edgeId: `${idx}:${s.edgeId}`, a: mvPt(s.a, dy), b: mvPt(s.b, dy) }));
+r.attached.ctx.labels.forEach(l => ctx.labels.push(mvRect(l, dy)));
+r.attached.ctx.leaving.forEach((pts, id) => pts.forEach(pt => ctx.note(ctx.leaving, srcOf(id), mvPt(pt, dy))));
+r.attached.ctx.entering.forEach((pts, id) => pts.forEach(pt => ctx.note(ctx.entering, srcOf(id), mvPt(pt, dy))));
+if (pHead.w) allReserved.push(pHead);
+r.laneGroups.forEach(lg => allReserved.push(mvRect(lg, dy)));
+r.labels.forEach(lb => allReserved.push(mvRect(lb, dy)));
+r.pills.forEach(pl => allReserved.push(mvRect(pl, dy)));
+r.dataItems.forEach(di => allReserved.push(mvRect(di, dy)));
+r.notes.forEach(nt => allReserved.push(mvRect(nt, dy)));
+});
+const msgList = (data.messages || []).filter(m => m && msgShapes.has(m.from) && msgShapes.has(m.to));
+const routedMsgs = routeMessageEdges({
+messages: msgList.map(m => ({ id: m.id, from: m.from, to: m.to, label: bpmnText(m.label) })),
+shapes: msgShapes, boxes: allBoxes, eventBoxes: allIcons, ctx, borders: allBorders,
+labelMaxW: LE.LABEL_MAX_W, reserved: allReserved, laneDividers: allDividers,
+});
+bpmnAssembleMultiGeo(data, results, participants, routedMsgs, allReserved);
+}
+function bpmnAssembleMultiGeo(data, results, participants, routedMsgs, allReserved) {
+const mvBox = (r, dy) => ({ ...r, y: r.y + dy });
+const messages = new Map();
+(data.messages || []).forEach(m => {
+const r = m && routedMsgs.get(m.id);
+if (!r) return;
+const text = bpmnText(m.label), sz = text ? bpmnLabelSize(text, LE.LABEL_MAX_W) : { w: 0, h: 0 };
+messages.set(m.id, { path: r.path, points: r.points, midX: r.midX, midY: r.midY, label: text, lw: sz.w, lh: sz.h });
+});
+const deferred = [];
+results.forEach(r => r.deferredNotes.forEach(nt => deferred.push(nt)));
+const solid = [...results.map(r => r.shiftedPool), ...participants.values(), ...allReserved];
+messages.forEach(m => {
+m.points.forEach(([x, y]) => solid.push({ x, y, w: 0, h: 0 }));
+if (m.label) solid.push({ x: m.midX - m.lw / 2, y: m.midY - m.lh / 2, w: m.lw, h: m.lh });
+});
+const ext = list => ({ x0: Math.min(...list.map(r => r.x)), y0: Math.min(...list.map(r => r.y)),
+x1: Math.max(...list.map(r => r.x + r.w)), y1: Math.max(...list.map(r => r.y + r.h)) });
+const noteTaken = [...allReserved, ...results.map(r => r.shiftedPool), ...participants.values()];
+const defNotes = deferred.length ? bpmnNotes({ notes: deferred }, new Map([...participants].map(([k, r]) => [k, r])), noteTaken, ext(solid)) : new Map();
+const fullExt = ext(solid.concat([...defNotes.values()]));
+const dx = BPMN.MARGIN - Math.min(0, fullExt.x0), dy = BPMN.MARGIN - Math.min(0, fullExt.y0);
+const shiftRect = r => ({ ...r, x: r.x + dx, y: r.y + dy });
+const lanes = Object.create(null), laneGroups = Object.create(null), nodes = Object.create(null), events = Object.create(null);
+const dataItems = Object.create(null), labels = Object.create(null), notes = Object.create(null);
+const edges = Object.create(null), dataLinks = Object.create(null), groups = Object.create(null), inners = Object.create(null);
+const poolsOut = [];
+results.forEach(r => {
+const pdy = dy + r.yOffset;
+const poolBox = { ...r.shiftedPool, x: r.shiftedPool.x + dx, y: r.shiftedPool.y + dy,
+header: { ...r.shiftedPool.header, x: r.shiftedPool.header.x + dx, y: r.shiftedPool.header.y + dy } };
+r.lanes.forEach((v, k) => { lanes[k] = { ...mvBox(v, r.yOffset), x: v.x + dx, y: v.y + pdy }; });
+r.laneGroups.forEach((v, k) => { laneGroups[k] = { ...v, x: v.x + dx, y: v.y + pdy }; });
+r.nodes.forEach((v, k) => { nodes[k] = { ...v, x: v.x + dx, y: v.y + pdy }; });
+r.events.forEach((v, k) => { events[k] = { ...v, x: v.x + dx, y: v.y + pdy }; });
+r.dataItems.forEach((v, k) => { dataItems[k] = { ...v, x: v.x + dx, y: v.y + pdy }; });
+r.labels.forEach((v, k) => { labels[k] = { ...v, x: v.x + dx, y: v.y + pdy }; });
+r.groups.forEach((v, k) => { groups[k] = { ...v, x: v.x + dx, y: v.y + pdy }; });
+r.notes.forEach((v, k) => {
+notes[k] = { ...v, x: v.x + dx, y: v.y + pdy, link: v.link ? v.link.map(([x, y]) => [x + dx, y + pdy]) : null };
+});
+r.edges.forEach((e, k) => {
+edges[k] = { ...e, path: bpmnMovePath(e.path, dx, pdy), points: e.points.map(([x, y]) => [x + dx, y + pdy]), midX: e.midX + dx, midY: e.midY + pdy };
+});
+r.dataLinks.forEach((dl, k) => {
+dataLinks[k] = { ...dl, path: bpmnMovePath(dl.path, dx, pdy), points: dl.points.map(([x, y]) => [x + dx, y + pdy]) };
+});
+r.model.nodes.forEach(n => {
+if (!n.innerLayout) return;
+const box = nodes[n.src.id], { bounds, geo } = n.innerLayout;
+inners[n.src.id] = bpmnShiftGeo(geo, box.x + 24 - bounds.x0, box.y + 36 - bounds.y0);
+});
+poolsOut.push({
+id: r.pData.pool ? r.pData.pool.id : '',
+name: r.pData.pool ? bpmnText(r.pData.pool.name) : '',
+box: poolBox, header: poolBox.header,
+lanes: r.model.lanes.map(l => l.src.id),
+laneGroups: (r.pData.laneGroups || []).map(g => g.id).filter(id => laneGroups[id]),
+});
+});
+defNotes.forEach((v, k) => {
+notes[k] = { ...v, x: v.x + dx, y: v.y + dy, link: v.link ? v.link.map(([x, y]) => [x + dx, y + dy]) : null };
+});
+const partsOut = Object.create(null);
+participants.forEach((v, k) => { partsOut[k] = shiftRect(v); });
+const messagesOut = Object.create(null);
+messages.forEach((e, k) => {
+messagesOut[k] = { ...e, path: bpmnMovePath(e.path, dx, dy), points: e.points.map(([x, y]) => [x + dx, y + dy]), midX: e.midX + dx, midY: e.midY + dy };
+});
+data.geo = {
+w: fullExt.x1 + dx + BPMN.MARGIN, h: fullExt.y1 + dy + BPMN.MARGIN, tb: false,
+pool: poolsOut[0].box, pools: poolsOut, lanes, laneGroups, participants: partsOut,
+nodes, events, dataItems, labels, notes, edges, dataLinks, groups, messages: messagesOut,
 };
-return [edge(note, target), edge(target, note)];
-}
-function bpmnNoteHeight(text) {
-const cw = flowLabelMetrics().detail, max = BPMN.NOTE_W - 4 - 2 * BPMN.NOTE_PAD;
-const rows = bpmnText(text).split('\n').reduce((sum, row) => {
-let lines = 1, line = 0;
-labelWords(row).forEach(word => {
-const width = word.length * cw;
-if (line && line + cw + width > max) { lines++; line = width; } else line += (line ? cw : 0) + width;
-while (line > max) { lines++; line -= max; }
-});
-return sum + lines;
-}, 0);
-return Math.ceil(rows * 18.2) + 2 * BPMN.NOTE_PAD + 2;
-}
-function bpmnNotes(data, shapes, taken, bounds) {
-const out = new Map();
-const strip = bounds.y1 + 24;
-const used = [];
-(data.notes || []).forEach(note => {
-if (!note) return;
-const w = BPMN.NOTE_W, h = bpmnNoteHeight(note.text);
-const target = (note.targets || []).map(id => shapes.get(id)).find(Boolean);
-const free = b => !taken.some(t => bpmnOverlap(b, t)) && b.x >= 0 && b.y >= 0 && b.x + w <= bounds.x1 && b.y + h <= bounds.y1;
-let box = null;
-if (target) {
-const cx = target.x + target.w / 2, cy = target.y + target.h / 2;
-const spots = [];
-for (const gap of [16, 48, 88, 132]) {
-for (const sx of [-1, -0.5, 0, 0.5, 1]) {
-for (const sy of [-1, -0.5, 0, 0.5, 1]) {
-if (Math.abs(sx) !== 1 && Math.abs(sy) !== 1) continue;
-spots.push({ x: cx + sx * (target.w / 2 + gap + w / 2) - w / 2, y: cy + sy * (target.h / 2 + gap + h / 2) - h / 2, w, h });
-}
-}
-}
-const far = b => Math.hypot(b.x + w / 2 - cx, b.y + h / 2 - cy);
-const clear = b => {
-const link = bpmnLink(b, target);
-return free(b) && ![...shapes.values()].some(o => o !== target && [0.2, 0.4, 0.6, 0.8].some(t => {
-const x = link[0][0] + (link[1][0] - link[0][0]) * t, y = link[0][1] + (link[1][1] - link[0][1]) * t;
-return x > o.x && x < o.x + o.w && y > o.y && y < o.y + o.h;
-}));
-};
-box = spots.sort((p, q) => far(p) - far(q)).find(clear) || null;
-}
-if (!box) {
-box = { x: Math.max(0, target ? target.x : 0), y: strip, w, h };
-for (let moved = true; moved;) {
-moved = false;
-used.concat(taken).forEach(u => {
-if (bpmnOverlap(box, u)) {
-const nextX = Math.round(u.x + u.w + 8);
-if (nextX > box.x) { box.x = nextX; moved = true; }
-}
-});
-}
-}
-box.link = target ? bpmnLink(box, target) : null;
-box.text = bpmnText(note.text);
-used.push(box);
-taken.push(box);
-out.set(note.id, box);
-});
-return out;
-}
-const bpmnDataLabel = item => {
-const name = bpmnText(item.label), st = bpmnText(item.state);
-return name && st ? `${name} [${st}]` : name || (st ? `[${st}]` : '');
-};
-const bpmnSegClear = (p, q, shapes, skipA, skipB) => ![...shapes.values()].some(o => o !== skipA && o !== skipB
-&& [0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9].some(t => {
-const x = p[0] + (q[0] - p[0]) * t, y = p[1] + (q[1] - p[1]) * t;
-return x > o.x && x < o.x + o.w && y > o.y && y < o.y + o.h;
-}));
-function bpmnDataItems(data, shapes, taken, poolBox, bounds, lanes, pool, laneDividers, laneGroups) {
-const out = new Map(), dataLabels = new Map();
-const items = (data.dataItems || []).filter(Boolean);
-if (!items.length) return { dataItems: out, dataLabels };
-const links = (data.dataLinks || []).filter(Boolean);
-const minX = Math.max(
-pool && pool.header ? pool.header.x + pool.header.w + 8 : poolBox.x + 4,
-...(laneGroups ? [...laneGroups.values()].map(h => h.x + h.w + 8) : []),
-);
-const dividers = laneDividers.map(y => ({ x: poolBox.x, y: y - 2, w: poolBox.w, h: 4 }));
-const strip = bounds.y1 + 28;
-const used = [];
-items.forEach(item => {
-const w = item.kind === 'dataStore' ? BPMN.DATA_STORE_W : BPMN.DATA_OBJ_W;
-const h = item.kind === 'dataStore' ? BPMN.DATA_STORE_H : BPMN.DATA_OBJ_H;
-const text = bpmnDataLabel(item), lSize = text ? bpmnWrap(text) : null;
-const labelOf = b => lSize ? { x: b.x + w / 2 - lSize.w / 2, y: b.y + h + 4, w: lSize.w, h: lSize.h, align: 'center', text } : null;
-const inLinks = links.filter(l => l.from === item.id && shapes.has(l.to));
-const outLinks = links.filter(l => l.to === item.id && shapes.has(l.from));
-const targets = [...inLinks.map(l => shapes.get(l.to)), ...outLinks.map(l => shapes.get(l.from))];
-const target = targets[0] || null;
-const anchorX = targets.length ? targets.reduce((s, t) => s + t.x + t.w / 2, 0) / targets.length : minX;
-const preferIn = item.kind === 'dataInput' || (inLinks.length > 0 && outLinks.length === 0);
-const allTaken = taken.concat(dividers, used);
-const inside = (b, lb) => {
-const boxOk = b.x >= minX && b.y >= poolBox.y + 4 && b.x + w <= poolBox.x + poolBox.w - 4 && b.y + h <= poolBox.y + poolBox.h - 4;
-if (!boxOk || !lb) return boxOk;
-return lb.x >= minX && lb.x + lb.w <= poolBox.x + poolBox.w - 4 && lb.y + lb.h <= poolBox.y + poolBox.h - 4;
-};
-const free = (b, lb) => inside(b, lb) && !allTaken.some(t => bpmnOverlap(b, t) || (lb && bpmnOverlap(lb, t)));
-let box = null;
-if (target) {
-const cx = target.x + target.w / 2, cy = target.y + target.h / 2;
-const tLane = [...lanes.values()].find(l => target.y >= l.y && target.y + target.h <= l.y + l.h) || null;
-const cands = [];
-for (const gap of [20, 44, 72, 108]) {
-for (const [sx, sy] of [[-1, 0], [1, 0], [0, -1], [0, 1], [-1, -1], [1, -1], [-1, 1], [1, 1], [-0.5, -1], [0.5, -1], [-0.5, 1], [0.5, 1]]) {
-const bx = Math.round(cx + sx * (target.w / 2 + gap + w / 2) - w / 2);
-const by = Math.round(cy + sy * (target.h / 2 + gap + h / 2) - h / 2);
-const cand = { x: bx, y: by, w, h }, lb = labelOf(cand);
-if (!free(cand, lb)) continue;
-const link = bpmnLink(cand, target);
-if (!bpmnSegClear(link[0], link[1], shapes, cand, target)) continue;
-const bot = lb ? lb.y + lb.h : cand.y + h;
-const outLane = tLane && (cand.y < tLane.y + 4 || bot > tLane.y + tLane.h - 4) ? 5000 : 0;
-const dirPen = (preferIn && sx > 0) || (!preferIn && sx < 0) ? 40 : 0;
-const dist = Math.hypot(cand.x + w / 2 - cx, cand.y + h / 2 - cy);
-cands.push({ cand, score: outLane + dirPen + dist });
-}
-}
-cands.sort((a, b) => a.score - b.score);
-if (cands.length) box = cands[0].cand;
-}
-if (!box) {
-const overhang = lSize ? Math.ceil(Math.max(0, (lSize.w - w) / 2)) : 0;
-box = { x: Math.max(minX + overhang, Math.round(anchorX - w / 2)), y: strip, w, h };
-for (let moved = true; moved;) {
-moved = false;
-const lb = labelOf(box);
-taken.concat(used).forEach(u => {
-if (bpmnOverlap(box, u) || (lb && bpmnOverlap(lb, u))) {
-const nextX = Math.round(u.x + u.w + 16 + overhang);
-if (nextX > box.x) { box.x = nextX; moved = true; }
-}
-});
-}
-}
-const lb = labelOf(box);
-out.set(item.id, box);
-shapes.set(item.id, { ...box, round: 'data' });
-used.push(box);
-taken.push(box);
-if (lb) { dataLabels.set(item.id, lb); used.push(lb); taken.push(lb); }
-});
-return { dataItems: out, dataLabels };
-}
-function bpmnDataLinks(data, shapes, taken, corridorY) {
-const out = new Map();
-const r1 = v => Math.round(v * 10) / 10;
-(data.dataLinks || []).forEach(dl => {
-if (!dl) return;
-const a = shapes.get(dl.from), b = shapes.get(dl.to);
-if (!a || !b) return;
-const [p0, p1] = bpmnLink(a, b);
-let pts = [p0, p1];
-if (!bpmnSegClear(p0, p1, shapes, a, b)) {
-const c1 = [p1[0], p0[1]], c2 = [p0[0], p1[1]];
-if (bpmnSegClear(p0, c1, shapes, a, b) && bpmnSegClear(c1, p1, shapes, a, b)) pts = [p0, c1, p1];
-else if (bpmnSegClear(p0, c2, shapes, a, b) && bpmnSegClear(c2, p1, shapes, a, b)) pts = [p0, c2, p1];
-else if (Number.isFinite(corridorY)) {
-const s0 = [a.x + a.w / 2, corridorY > a.y + a.h / 2 ? a.y + a.h : a.y];
-const e0 = [b.x + b.w / 2, corridorY > b.y + b.h / 2 ? b.y + b.h : b.y];
-const u1 = [s0[0], corridorY], u2 = [e0[0], corridorY];
-if (bpmnSegClear(s0, u1, shapes, a, b) && bpmnSegClear(u1, u2, shapes, a, b) && bpmnSegClear(u2, e0, shapes, a, b)) {
-pts = [s0, u1, u2, e0];
-}
-}
-}
-const path = 'M ' + pts.map(([x, y]) => `${r1(x)} ${r1(y)}`).join(' L ');
-out.set(dl.id, { from: dl.from, to: dl.to, points: pts, path });
-taken.push(...bpmnLegs([{ points: pts }]));
-});
-return out;
-}
-function bpmnGroups(data, shapes, labels) {
-const out = new Map();
-(data.groups || []).forEach(gr => {
-if (!gr) return;
-const rects = [];
-(gr.targets || []).forEach(id => {
-if (shapes.has(id)) rects.push(shapes.get(id));
-if (labels.has(id)) rects.push(labels.get(id));
-});
-if (!rects.length) return;
-const label = bpmnText(gr.label);
-const x0 = Math.min(...rects.map(r => r.x)) - BPMN.GROUP_PAD;
-const y0 = Math.min(...rects.map(r => r.y)) - (label ? BPMN.GROUP_TOP_PAD : BPMN.GROUP_PAD);
-const x1 = Math.max(...rects.map(r => r.x + r.w)) + BPMN.GROUP_PAD;
-const y1 = Math.max(...rects.map(r => r.y + r.h)) + BPMN.GROUP_PAD;
-out.set(gr.id, { x: x0, y: y0, w: x1 - x0, h: y1 - y0, label });
-});
-return out;
+if (Object.keys(inners).length) data.geo.inners = inners;
 }
 function bpmnGeo(data, model, g) {
 const { pool, boxes, icons, labels } = g;
@@ -12818,13 +13123,18 @@ if (!n.innerLayout) return;
 const box = shifted.nodes[n.src.id], { bounds, geo } = n.innerLayout;
 innersOut[n.src.id] = bpmnShiftGeo(geo, box.x + 24 - bounds.x0, box.y + 36 - bounds.y0);
 });
+const poolOut = pool ? { ...move(pool), header: move(pool.header) } : null;
 data.geo = {
 w: all.x1 + dx + BPMN.MARGIN, h: all.y1 + dy + BPMN.MARGIN, tb: false,
-pool: pool ? { ...move(pool), header: move(pool.header) } : null,
+pool: poolOut,
 lanes: moveAll(lanes), laneGroups: moveAll(laneGroups),
 participants: moveAll(g.participants), ...shifted,
 groups: moveAll(groups), messages: messagesOut,
 };
+if (!g.inner && poolOut) {
+const lgIds = Array.isArray(data.laneGroups) ? data.laneGroups.map(x => x.id).filter(id => data.geo.laneGroups[id]) : [];
+data.geo.pools = [{ id: data.pool.id, name: bpmnText(data.pool.name), box: poolOut, header: poolOut.header, lanes: model.lanes.map(l => l.src.id), laneGroups: lgIds }];
+}
 if (Object.keys(innersOut).length) data.geo.inners = innersOut;
 }
 //@engine-end
@@ -13306,42 +13616,71 @@ ids.inners.set(n.id, bpmnExportAllocateScopeIds(n.inner, alloc, allStores));
 }
 return ids;
 }
+function bpmnExportAllocatePoolIds(poolData, alloc, allStores, idx, rootMaps) {
+const list = (v) => (Array.isArray(v) ? v.filter((o) => o && typeof o === 'object') : []);
+const scope = bpmnExportAllocateScopeIds(poolData, alloc, allStores);
+const pid = poolData.pool && typeof poolData.pool === 'object' ? alloc(poolData.pool.id, 'Participant') : null;
+const ids = {
+...scope,
+pool: pid,
+lanes: new Map(), laneGroups: new Map(),
+groups: new Map(), categoryValues: new Map(),
+process: null, laneSet: null,
+};
+for (const l of list(poolData.lanes)) ids.lanes.set(l.id, alloc(l.id, 'Lane'));
+for (const g of list(poolData.laneGroups)) ids.laneGroups.set(g.id, alloc(g.id, 'Lane'));
+for (const g of list(poolData.groups)) ids.groups.set(g.id, alloc(g.id, 'Group'));
+for (const g of list(poolData.groups)) ids.categoryValues.set(g.id, alloc(`${ids.groups.get(g.id)}_cv`, 'CategoryValue'));
+const procPref = (poolData.pool && poolData.pool.processId) || `Process_${idx + 1}`;
+ids.process = alloc(procPref, 'Process');
+ids.laneSet = alloc(`LaneSet_${idx + 1}`, 'LaneSet');
+for (const [rawId, xmlId] of ids.nodes) { rootMaps.msgEnds.set(rawId, xmlId); rootMaps.noteEnds.set(rawId, { xmlId, inCollab: false, poolIds: ids }); }
+for (const [rawId, xmlId] of ids.events) { rootMaps.msgEnds.set(rawId, xmlId); rootMaps.noteEnds.set(rawId, { xmlId, inCollab: false, poolIds: ids }); }
+for (const [rawId, xmlId] of ids.dataItems) rootMaps.noteEnds.set(rawId, { xmlId, inCollab: false, poolIds: ids });
+for (const [rawId, xmlId] of ids.groups) rootMaps.noteEnds.set(rawId, { xmlId, inCollab: false, poolIds: ids });
+if (poolData.pool && pid) {
+rootMaps.msgEnds.set(poolData.pool.id, pid);
+rootMaps.noteEnds.set(poolData.pool.id, { xmlId: pid, inCollab: true, poolIds: ids });
+}
+return ids;
+}
 function bpmnExportAllocateIds(data, alloc) {
 const list = (v) => (Array.isArray(v) ? v.filter((o) => o && typeof o === 'object') : []);
 const allStores = [];
-const scope = bpmnExportAllocateScopeIds(data, alloc, allStores);
+const rootMaps = { msgEnds: new Map(), noteEnds: new Map() };
+const poolDatas = [data, ...list(data.extraPools)];
+const pools = poolDatas.map((pd, i) => bpmnExportAllocatePoolIds(pd, alloc, allStores, i, rootMaps));
 const ids = {
-...scope, allStores, pool: null,
-parts: new Map(), lanes: new Map(), laneGroups: new Map(), messages: new Map(),
-groups: new Map(), categoryValues: new Map(),
-defs: null, collab: null, process: null, laneSet: null, category: null, diagram: null, plane: null,
+...pools[0], allStores, pools, poolDatas,
+parts: new Map(), messages: new Map(),
+msgEnds: rootMaps.msgEnds, noteEnds: rootMaps.noteEnds,
+defs: null, collab: null, category: null, diagram: null, plane: null,
 };
-if (data.pool && typeof data.pool === 'object') ids.pool = alloc(data.pool.id, 'Participant');
-for (const p of list(data.participants)) ids.parts.set(p.id, alloc(p.id, 'Participant'));
-for (const l of list(data.lanes)) ids.lanes.set(l.id, alloc(l.id, 'Lane'));
-for (const g of list(data.laneGroups)) ids.laneGroups.set(g.id, alloc(g.id, 'Lane'));
+for (const p of list(data.participants)) {
+const pid = alloc(p.id, 'Participant');
+ids.parts.set(p.id, pid);
+ids.msgEnds.set(p.id, pid);
+ids.noteEnds.set(p.id, { xmlId: pid, inCollab: true, poolIds: null });
+}
 for (const m of list(data.messages)) ids.messages.set(m.id, alloc(m.id, 'MessageFlow'));
-const groups = list(data.groups);
-for (const g of groups) ids.groups.set(g.id, alloc(g.id, 'Group'));
-for (const g of groups) ids.categoryValues.set(g.id, alloc(`${ids.groups.get(g.id)}_cv`, 'CategoryValue'));
 ids.defs = alloc('Definitions_1', 'Definitions');
-if (ids.pool || ids.parts.size > 0) ids.collab = alloc('Collaboration_1', 'Collaboration');
-ids.process = alloc('Process_1', 'Process');
-ids.laneSet = alloc('LaneSet_1', 'LaneSet');
-if (groups.length > 0) ids.category = alloc('Category_1', 'Category');
+if (ids.pool || ids.parts.size > 0 || pools.length > 1) ids.collab = alloc('Collaboration_1', 'Collaboration');
+if (pools.some((p) => p.groups.size > 0)) ids.category = alloc('Category_1', 'Category');
 ids.diagram = alloc('BPMNDiagram_1', 'BPMNDiagram');
 ids.plane = alloc('BPMNPlane_1', 'BPMNPlane');
 return ids;
 }
-function bpmnExportBuildNotes(data, ids, alloc, indent = '    ', rootIds = ids) {
+function bpmnExportBuildNotes(data, ids, alloc, indent = '    ', rootIds = ids, poolIds = ids) {
 const notes = Array.isArray(data.notes) ? data.notes.filter((n) => n && typeof n === 'object') : [];
 const resolveEnd = (rawId) => {
 if (ids.nodes.has(rawId)) return { xmlId: ids.nodes.get(rawId), inCollab: false };
 if (ids.events.has(rawId)) return { xmlId: ids.events.get(rawId), inCollab: false };
 if (ids.dataItems.has(rawId)) return { xmlId: ids.dataItems.get(rawId), inCollab: false };
-if (rootIds.groups && rootIds.groups.has(rawId) && ids === rootIds) return { xmlId: rootIds.groups.get(rawId), inCollab: false };
-if (ids === rootIds && rootIds.parts.has(rawId)) return { xmlId: rootIds.parts.get(rawId), inCollab: true };
-if (ids === rootIds && data.pool && rawId === data.pool.id && rootIds.pool) return { xmlId: rootIds.pool, inCollab: true };
+if (ids === poolIds && poolIds.groups && poolIds.groups.has(rawId)) return { xmlId: poolIds.groups.get(rawId), inCollab: false };
+if (ids === poolIds && rootIds.noteEnds && rootIds.noteEnds.has(rawId)) {
+const hit = rootIds.noteEnds.get(rawId);
+return { xmlId: hit.xmlId, inCollab: hit.inCollab || (hit.poolIds !== null && hit.poolIds !== poolIds) };
+}
 return null;
 };
 const procLines = [];
@@ -13379,22 +13718,19 @@ return { procLines, collabLines, assocs };
 }
 function bpmnExportBuildCollab(data, ids, collabNotes) {
 if (!ids.collab) return '';
-const resolveMsgEnd = (rawId) => {
-if (ids.nodes.has(rawId)) return ids.nodes.get(rawId);
-if (ids.events.has(rawId)) return ids.events.get(rawId);
-if (ids.parts.has(rawId)) return ids.parts.get(rawId);
-if (data.pool && rawId === data.pool.id && ids.pool) return ids.pool;
-return null;
-};
+const resolveMsgEnd = (rawId) => (ids.msgEnds.has(rawId) ? ids.msgEnds.get(rawId) : null);
 const body = [];
-if (data.pool && ids.pool) {
-const poolName = bpmnExportLabel(data.pool.name);
+ids.pools.forEach((pIds, idx) => {
+const pData = ids.poolDatas[idx];
+if (pData.pool && pIds.pool) {
+const poolName = bpmnExportLabel(pData.pool.name);
 body.push(bpmnExportTag('    ', 'participant', [
-['id', ids.pool],
+['id', pIds.pool],
 ['name', poolName || undefined],
-['processRef', ids.process],
+['processRef', pIds.process],
 ]));
 }
+});
 for (const p of Array.isArray(data.participants) ? data.participants : []) {
 if (!p || typeof p !== 'object') continue;
 const pid = ids.parts.get(p.id);
@@ -13447,20 +13783,23 @@ out.push(bpmnExportTag('  ', 'dataStore', [['id', storeId], ['name', name || und
 }
 if (ids.category) {
 const cvs = [];
-for (const g of Array.isArray(data.groups) ? data.groups : []) {
-if (!g || !ids.categoryValues.has(g.id)) continue;
+ids.pools.forEach((pIds, idx) => {
+const pData = ids.poolDatas[idx];
+for (const g of Array.isArray(pData.groups) ? pData.groups : []) {
+if (!g || !pIds.categoryValues.has(g.id)) continue;
 const val = bpmnExportLabel(g.label);
-cvs.push(bpmnExportTag('    ', 'categoryValue', [['id', ids.categoryValues.get(g.id)], ['value', val || undefined]]));
+cvs.push(bpmnExportTag('    ', 'categoryValue', [['id', pIds.categoryValues.get(g.id)], ['value', val || undefined]]));
 }
+});
 if (cvs.length) out.push(bpmnExportTag('  ', 'category', [['id', ids.category]], cvs));
 }
 return out;
 }
-function bpmnExportBuildDataAndGroups(data, ids, alloc, indent = '    ', rootIds = ids) {
+function bpmnExportBuildDataAndGroups(data, ids, alloc, indent = '    ', poolIds = ids) {
 const ind2 = `${indent}  `, ind3 = `${indent}    `;
 const dItems = Array.isArray(data.dataItems) ? data.dataItems.filter((d) => d && typeof d === 'object') : [];
 const dLinks = Array.isArray(data.dataLinks) ? data.dataLinks.filter((dl) => dl && typeof dl === 'object') : [];
-const groups = ids === rootIds && Array.isArray(data.groups) ? data.groups.filter((g) => g && typeof g === 'object') : [];
+const groups = ids === poolIds && Array.isArray(data.groups) ? data.groups.filter((g) => g && typeof g === 'object') : [];
 const ioLines = [], dataLines = [], groupLines = [], groupAssocs = [];
 const stateTag = (d, did) => {
 const st = bpmnExportLabel(d.state);
@@ -13520,9 +13859,9 @@ pushStepLink(dl.from, 'outLines', bpmnExportTag(ind2, 'dataOutputAssociation', [
 }
 const targetXmlOf = (tid) => (ids.nodes.has(tid) ? ids.nodes.get(tid) : ids.events.has(tid) ? ids.events.get(tid) : ids.dataItems.has(tid) ? ids.dataItems.get(tid) : null);
 for (const g of groups) {
-const gid = rootIds.groups.get(g.id);
+const gid = poolIds.groups.get(g.id);
 if (!gid) continue;
-groupLines.push(bpmnExportTag(indent, 'group', [['id', gid], ['categoryValueRef', rootIds.categoryValues.get(g.id)]]));
+groupLines.push(bpmnExportTag(indent, 'group', [['id', gid], ['categoryValueRef', poolIds.categoryValues.get(g.id)]]));
 const seen = new Set();
 for (const tid of Array.isArray(g.targets) ? g.targets : []) {
 const targetXml = targetXmlOf(tid);
@@ -13583,7 +13922,7 @@ return bpmnExportTag(indent, 'lane', [['id', gid], ['name', name || undefined]],
 };
 return bpmnExportTag('    ', 'laneSet', [['id', ids.laneSet]], childrenOf(null).map((c) => renderNode(c, '      ')));
 }
-function bpmnExportBuildScopeBody(data, ids, alloc, indent, procNotes, built, rootIds) {
+function bpmnExportBuildScopeBody(data, ids, alloc, indent, procNotes, built, rootIds, poolIds) {
 const ind2 = `${indent}  `;
 const nodes = Array.isArray(data.nodes) ? data.nodes.filter((n) => n && typeof n === 'object') : [];
 const events = Array.isArray(data.events) ? data.events.filter((v) => v && typeof v === 'object') : [];
@@ -13613,10 +13952,10 @@ const dlKids = built.stepDataLinks.get(n.id);
 const allKids = dlKids ? [...baseKids, ...dlKids.inLines, ...dlKids.outLines] : [...baseKids];
 if (n.expanded && n.inner && ids.inners.has(n.id)) {
 const innerIds = ids.inners.get(n.id);
-const innerNotes = bpmnExportBuildNotes(n.inner, innerIds, alloc, ind2, rootIds);
+const innerNotes = bpmnExportBuildNotes(n.inner, innerIds, alloc, ind2, rootIds, poolIds);
 innerIds.assocs = innerNotes.assocs;
-const innerBuilt = bpmnExportBuildDataAndGroups(n.inner, innerIds, alloc, ind2, rootIds);
-allKids.push(...bpmnExportBuildScopeBody(n.inner, innerIds, alloc, ind2, innerNotes.procLines, innerBuilt, rootIds));
+const innerBuilt = bpmnExportBuildDataAndGroups(n.inner, innerIds, alloc, ind2, poolIds);
+allKids.push(...bpmnExportBuildScopeBody(n.inner, innerIds, alloc, ind2, innerNotes.procLines, innerBuilt, rootIds, poolIds));
 }
 body.push(bpmnExportTag(indent, tag, attrs, allKids.length ? allKids : undefined));
 }
@@ -13645,7 +13984,7 @@ body.push(bpmnExportTag(indent, 'sequenceFlow', [
 body.push(...procNotes, ...built.groupLines);
 return body;
 }
-function bpmnExportBuildProcess(data, ids, alloc, procNotes, built) {
+function bpmnExportBuildProcess(data, poolIds, alloc, procNotes, built, rootIds) {
 const lanes = Array.isArray(data.lanes) ? data.lanes.filter((l) => l && typeof l === 'object') : [];
 const laneGroups = Array.isArray(data.laneGroups) ? data.laneGroups.filter((g) => g && typeof g === 'object') : [];
 const nodes = Array.isArray(data.nodes) ? data.nodes.filter((n) => n && typeof n === 'object') : [];
@@ -13654,14 +13993,14 @@ if (lanes.length > 0) {
 const byLane = new Map(lanes.map((l) => [l.id, []]));
 for (const n of nodes) {
 const targetLane = byLane.has(n.laneId) ? n.laneId : lanes[0].id;
-const nid = ids.nodes.get(n.id);
+const nid = poolIds.nodes.get(n.id);
 if (nid) byLane.get(targetLane).push(nid);
 }
-body.push(bpmnExportBuildLaneSet(lanes, laneGroups, byLane, ids, alloc));
+body.push(bpmnExportBuildLaneSet(lanes, laneGroups, byLane, poolIds, alloc));
 }
-body.push(...bpmnExportBuildScopeBody(data, ids, alloc, '    ', procNotes, built, ids));
-const procName = ids.collab ? undefined : (bpmnExportLabel(data.title) || undefined);
-return bpmnExportTag('  ', 'process', [['id', ids.process], ['name', procName], ['isExecutable', 'false']], body);
+body.push(...bpmnExportBuildScopeBody(data, poolIds, alloc, '    ', procNotes, built, rootIds, poolIds));
+const procName = rootIds.collab ? undefined : (bpmnExportLabel(data.title) || undefined);
+return bpmnExportTag('  ', 'process', [['id', poolIds.process], ['name', procName], ['isExecutable', 'false']], body);
 }
 const bpmnExportOwn = (obj, key) => (obj && Object.prototype.hasOwnProperty.call(obj, key) ? obj[key] : null);
 function bpmnExportShapeTag(id, bpmnElement, rect, extraAttrs, labelRect) {
@@ -13708,12 +14047,14 @@ return a && b ? [a, b] : null;
 }
 function bpmnExportRectOf(rawId, data, geo) {
 if (!geo) return null;
+const poolHit = Array.isArray(geo.pools) ? geo.pools.find((p) => p && p.id === rawId) : null;
 return bpmnExportOwn(geo.nodes, rawId) || bpmnExportOwn(geo.events, rawId)
 || bpmnExportOwn(geo.dataItems, rawId) || bpmnExportOwn(geo.groups, rawId)
-|| bpmnExportOwn(geo.participants, rawId) || (data.pool && rawId === data.pool.id ? geo.pool : null)
+|| bpmnExportOwn(geo.participants, rawId) || (poolHit ? poolHit.box : null)
+|| (data.pool && rawId === data.pool.id ? geo.pool : null)
 || bpmnExportOwn(geo.notes, rawId);
 }
-function bpmnExportBuildDiagram(data, ids, alloc, assocs, groupAssocs) {
+function bpmnExportBuildDiagram(data, ids, alloc, poolAssocsList, allGroupAssocs) {
 const geo = data.geo;
 if (!geo || typeof geo !== 'object') return '';
 const horiz = 'true';
@@ -13727,22 +14068,6 @@ const tag = bpmnExportEdgeTag(alloc(`${xmlId}_di`, 'Edge'), xmlId, points, label
 if (tag) planeItems.push(tag);
 };
 const isSubType = (t) => t === 'subprocess' || t === 'subProcess' || t === 'transaction' || t === 'adHocSubprocess' || t === 'adHocSubProcess';
-if (data.pool && ids.pool && geo.pool) pushShape(ids.pool, geo.pool, [['isHorizontal', horiz]]);
-for (const g of Array.isArray(data.laneGroups) ? data.laneGroups : []) {
-const hg = g && ids.laneGroups.has(g.id) ? bpmnExportOwn(geo.laneGroups, g.id) : null;
-if (!hg) continue;
-const kidRects = (Array.isArray(g.laneIds) ? g.laneIds : []).map((lid) => bpmnExportOwn(geo.lanes, lid)).filter(Boolean);
-const right = kidRects.length ? Math.max(...kidRects.map((r) => r.x + r.w)) : (geo.pool ? geo.pool.x + geo.pool.w : hg.x + hg.w);
-pushShape(ids.laneGroups.get(g.id), { x: hg.x, y: hg.y, w: Math.max(hg.w, right - hg.x), h: hg.h }, [['isHorizontal', horiz]]);
-}
-for (const l of Array.isArray(data.lanes) ? data.lanes : []) {
-const r = l && ids.lanes.has(l.id) ? bpmnExportOwn(geo.lanes, l.id) : null;
-if (r) pushShape(ids.lanes.get(l.id), r, [['isHorizontal', horiz]]);
-}
-for (const p of Array.isArray(data.participants) ? data.participants : []) {
-const r = p && ids.parts.has(p.id) ? bpmnExportOwn(geo.participants, p.id) : null;
-if (r) pushShape(ids.parts.get(p.id), r, [['isHorizontal', horiz]]);
-}
 const emitScopeDi = (scopeData, scopeIds, scopeGeo, scopeAssocs) => {
 for (const n of Array.isArray(scopeData.nodes) ? scopeData.nodes : []) {
 const r = n && scopeIds.nodes.has(n.id) ? bpmnExportOwn(scopeGeo.nodes, n.id) : null;
@@ -13784,16 +14109,37 @@ pushEdge(scopeIds.dataLinks.get(dl.id), pts);
 }
 for (const a of scopeAssocs) {
 const noteGeo = bpmnExportOwn(scopeGeo.notes, a.noteId);
+const tgtRect = scopeGeo === geo ? bpmnExportRectOf(a.targetId, data, geo) : bpmnExportRectOf(a.targetId, scopeData, scopeGeo);
 const pts = a.isPrimary && noteGeo && Array.isArray(noteGeo.link) && noteGeo.link.length >= 2
-? [noteGeo.link[1], noteGeo.link[0]] : bpmnExportFallbackPoints(bpmnExportRectOf(a.targetId, scopeData, scopeGeo), noteGeo);
+? [noteGeo.link[1], noteGeo.link[0]] : bpmnExportFallbackPoints(tgtRect, noteGeo);
 pushEdge(a.assocXmlId, pts);
 }
 };
-for (const g of Array.isArray(data.groups) ? data.groups : []) {
-const r = g && ids.groups.has(g.id) ? bpmnExportOwn(geo.groups, g.id) : null;
-if (r) pushShape(ids.groups.get(g.id), r);
+ids.pools.forEach((pIds, idx) => {
+const pData = ids.poolDatas[idx];
+const poolRect = (Array.isArray(geo.pools) && geo.pools[idx] && geo.pools[idx].box) || (idx === 0 ? geo.pool : null);
+if (pData.pool && pIds.pool && poolRect) pushShape(pIds.pool, poolRect, [['isHorizontal', horiz]]);
+for (const g of Array.isArray(pData.laneGroups) ? pData.laneGroups : []) {
+const hg = g && pIds.laneGroups.has(g.id) ? bpmnExportOwn(geo.laneGroups, g.id) : null;
+if (!hg) continue;
+const kidRects = (Array.isArray(g.laneIds) ? g.laneIds : []).map((lid) => bpmnExportOwn(geo.lanes, lid)).filter(Boolean);
+const right = kidRects.length ? Math.max(...kidRects.map((r) => r.x + r.w)) : (poolRect ? poolRect.x + poolRect.w : hg.x + hg.w);
+pushShape(pIds.laneGroups.get(g.id), { x: hg.x, y: hg.y, w: Math.max(hg.w, right - hg.x), h: hg.h }, [['isHorizontal', horiz]]);
 }
-emitScopeDi(data, ids, geo, assocs);
+for (const l of Array.isArray(pData.lanes) ? pData.lanes : []) {
+const r = l && pIds.lanes.has(l.id) ? bpmnExportOwn(geo.lanes, l.id) : null;
+if (r) pushShape(pIds.lanes.get(l.id), r, [['isHorizontal', horiz]]);
+}
+for (const g of Array.isArray(pData.groups) ? pData.groups : []) {
+const r = g && pIds.groups.has(g.id) ? bpmnExportOwn(geo.groups, g.id) : null;
+if (r) pushShape(pIds.groups.get(g.id), r);
+}
+});
+for (const p of Array.isArray(data.participants) ? data.participants : []) {
+const r = p && ids.parts.has(p.id) ? bpmnExportOwn(geo.participants, p.id) : null;
+if (r) pushShape(ids.parts.get(p.id), r, [['isHorizontal', horiz]]);
+}
+ids.pools.forEach((pIds, idx) => emitScopeDi(ids.poolDatas[idx], pIds, geo, poolAssocsList[idx] || []));
 for (const m of Array.isArray(data.messages) ? data.messages : []) {
 if (!m || !ids.messages.has(m.id)) continue;
 const g = bpmnExportOwn(geo.messages, m.id);
@@ -13801,7 +14147,7 @@ const pts = g && Array.isArray(g.points) && g.points.length >= 2
 ? g.points : bpmnExportFallbackPoints(bpmnExportRectOf(m.from, data, geo), bpmnExportRectOf(m.to, data, geo));
 pushEdge(ids.messages.get(m.id), pts, g);
 }
-for (const ga of groupAssocs) {
+for (const ga of allGroupAssocs) {
 const pts = bpmnExportFallbackPoints(bpmnExportOwn(geo.groups, ga.groupId), bpmnExportRectOf(ga.targetId, data, geo));
 pushEdge(ga.assocXmlId, pts);
 }
@@ -13812,13 +14158,25 @@ function writeBpmn(data) {
 if (!data || typeof data !== 'object') throw new Error('BPMN export requires a diagram data object.');
 const alloc = bpmnExportIdMaker();
 const ids = bpmnExportAllocateIds(data, alloc);
-const { procLines, collabLines, assocs } = bpmnExportBuildNotes(data, ids, alloc);
-const built = bpmnExportBuildDataAndGroups(data, ids, alloc);
+const collabLines = [];
+const poolAssocsList = [];
+const allGroupAssocs = [];
+const procEntries = ids.pools.map((pIds, idx) => {
+const pData = ids.poolDatas[idx];
+const notes = bpmnExportBuildNotes(pData, pIds, alloc, '    ', ids, pIds);
+collabLines.push(...notes.collabLines);
+poolAssocsList.push(notes.assocs);
+const built = bpmnExportBuildDataAndGroups(pData, pIds, alloc, '    ', pIds);
+allGroupAssocs.push(...built.groupAssocs);
+return { pData, pIds, procLines: notes.procLines, built };
+});
 const sections = bpmnExportRootExtras(data, ids);
 const collab = bpmnExportBuildCollab(data, ids, collabLines);
 if (collab) sections.push(collab);
-sections.push(bpmnExportBuildProcess(data, ids, alloc, procLines, built));
-const diagram = bpmnExportBuildDiagram(data, ids, alloc, assocs, built.groupAssocs);
+for (const { pData, pIds, procLines, built } of procEntries) {
+sections.push(bpmnExportBuildProcess(pData, pIds, alloc, procLines, built, ids));
+}
+const diagram = bpmnExportBuildDiagram(data, ids, alloc, poolAssocsList, allGroupAssocs);
 if (diagram) sections.push(diagram);
 const root = bpmnExportTag('', 'definitions', [
 ['xmlns', BPMN_EXPORT_MODEL_NS], ['xmlns:bpmndi', BPMN_EXPORT_DI_NS],
@@ -14093,8 +14451,14 @@ delete d.geo;
 if (!view.notes) {
 d.notes = [];
 clearInnerNotes(d.nodes);
+list(d.extraPools).forEach((p) => {
+if (!p || typeof p !== 'object') return;
+p.notes = [];
+clearInnerNotes(p.nodes);
+});
 }
 applyViewCollapse(d.nodes);
+list(d.extraPools).forEach((p) => { if (p && typeof p === 'object') applyViewCollapse(p.nodes); });
 if (collapsed.size) layoutDiagram(d);
 else routeDiagram(d);
 return d;
@@ -14107,8 +14471,8 @@ let hoverLaneIdx = -1;
 const item = (id, text, node) => { if (str(text).trim()) items.push({ id, text: str(text), el: node }); };
 function syncEdgeLabelBgs() {
 edgeLabels.forEach(({ pill, laneIdx }) => {
-if (laneIdx < 0) return;
-const bg = laneIdx === hoverLaneIdx ? 'var(--lane-hover-bg)' : laneIdx % 2 ? 'var(--lane-alt-bg)' : 'var(--bg-panel)';
+if (laneIdx < 0 || !laneViews[laneIdx]) return;
+const bg = laneIdx === hoverLaneIdx ? 'var(--lane-hover-bg)' : laneViews[laneIdx].alt ? 'var(--lane-alt-bg)' : 'var(--bg-panel)';
 pill.style.setProperty('--label-lane-bg', bg);
 });
 }
@@ -14203,7 +14567,8 @@ if (labelBg) {
 pill.style.setProperty('--label-lane-bg', labelBg);
 } else {
 const laneIdx = laneIndexAt(geo.midX, geo.midY);
-pill.style.setProperty('--label-lane-bg', laneIdx < 0 ? 'var(--bg-viewport)' : laneIdx % 2 ? 'var(--lane-alt-bg)' : 'var(--bg-panel)');
+const alt = laneIdx >= 0 && laneViews[laneIdx] ? laneViews[laneIdx].alt : false;
+pill.style.setProperty('--label-lane-bg', laneIdx < 0 ? 'var(--bg-viewport)' : alt ? 'var(--lane-alt-bg)' : 'var(--bg-panel)');
 edgeLabels.push({ pill, laneIdx });
 }
 el('span', 'bpmn-edge-text', pill, geo.label);
@@ -14473,6 +14838,49 @@ item(`note:${note.id}`, r.text, card);
 if (r.link) svg('line', { x1: r.x + r.w / 2, y1: r.y + card.offsetHeight / 2, x2: r.link[1][0], y2: r.link[1][1], class: 'note-leader show', 'data-note-id': note.id }, edgeLayer);
 });
 }
+function buildPoolEntries(d, geo) {
+const poolDatas = [d, ...list(d.extraPools).filter((p) => p && typeof p === 'object')];
+const hasGeoPools = Array.isArray(geo.pools) && geo.pools.length > 0;
+return poolDatas.map((pData, idx) => {
+const meta = hasGeoPools && geo.pools[idx] ? geo.pools[idx] : null;
+const lanes = list(pData.lanes).length ? pData.lanes : [{ id: 'lane', name: '' }];
+const laneGroups = list(pData.laneGroups);
+const box = (meta && meta.box) || (idx === 0 && geo.pool) || (() => {
+const rects = [...lanes.map((l) => geo.lanes[l.id]).filter(Boolean), ...laneGroups.map((g) => geo.laneGroups && geo.laneGroups[g.id]).filter(Boolean)];
+const x = Math.min(...rects.map((r) => r.x)), y = Math.min(...rects.map((r) => r.y));
+return { x, y, w: Math.max(...rects.map((r) => r.x + r.w)) - x, h: Math.max(...rects.map((r) => r.y + r.h)) - y };
+})();
+const header = (meta && meta.header && meta.header.w && meta.header.h) ? meta.header
+: (idx === 0 && geo.pool && geo.pool.header && geo.pool.header.w && geo.pool.header.h ? geo.pool.header : null);
+return { pData, pool: pData.pool || (idx === 0 ? d.pool : null), lanes, laneGroups, box, header, idx };
+});
+}
+function renderPoolSurface(entry, geo, laneColorOffset) {
+const { lanes, box, pool, idx } = entry;
+const surface = el('div', 'bpmn-surface', canvas);
+surface.dataset.poolId = (pool && pool.id) || `pool-${idx}`;
+place(surface, box);
+const inside = (r) => ({ x: r.x - box.x - 1, y: r.y - box.y - 1, w: r.w, h: r.h });
+const laneRows = [];
+lanes.forEach((lane, i) => {
+const r = geo.lanes[lane.id];
+if (!r) return;
+const isFirst = i === 0, isLast = i === lanes.length - 1, alt = !!(i % 2);
+const laneEl = el('div', `bpmn-lane${alt ? ' lane-alt' : ''}${isLast ? ' is-last' : ''}`, surface);
+laneEl.dataset.laneId = lane.id;
+place(laneEl, inside(r));
+const lv = { laneId: lane.id, laneEl, pinEl: null, alt, r };
+laneViews.push(lv);
+const slot = colorSlot(lane.color || SWATCHES[(laneColorOffset + i) % SWATCHES.length].slot), sw = paletteOf(slot);
+const hex = !sw && slot ? slot : '';
+const noLeft = r.x <= box.x + 1;
+const first = noLeft && isFirst, last = noLeft && isLast;
+laneRows.push({ r, name: lane.name, lane, sw: sw ? sw.slot : '', hex, alt, first: isFirst, last: isLast,
+noLeft, id: `lane:${lane.id}`, corners: [first, false, false, last], laneView: lv });
+});
+entry.laneRows = laneRows;
+return laneColorOffset + lanes.length;
+}
 function render() {
 const d = viewData(), geo = d.geo;
 items = [];
@@ -14483,37 +14891,13 @@ hoverLaneIdx = -1;
 pinned = [];
 pinnedParts = [];
 canvas.replaceChildren();
-const header = geo.pool && geo.pool.header.w && geo.pool.header.h ? geo.pool.header : null;
-canvas.className = `dir-lr${header ? ' has-pool-header' : ''}${view.colors ? '' : ' no-colors'}`;
+const poolEntries = buildPoolEntries(d, geo);
+const hasHeader = poolEntries.some((e) => e.header);
+canvas.className = `dir-lr${hasHeader ? ' has-pool-header' : ''}${view.colors ? '' : ' no-colors'}`;
 canvas.setAttribute('aria-label', `BPMN process diagram: ${str(chartData.title)}`);
 Object.assign(canvas.style, { width: `${geo.w}px`, height: `${geo.h}px` });
-const lanes = list(d.lanes).length ? d.lanes : [{ id: 'lane', name: '' }];
-const rects = lanes.map((l) => geo.lanes[l.id]).filter(Boolean);
-const boxRects = [...rects, ...Object.values(geo.laneGroups || {})];
-const box = geo.pool || (() => {
-const x = Math.min(...boxRects.map((r) => r.x)), y = Math.min(...boxRects.map((r) => r.y));
-return { x, y, w: Math.max(...boxRects.map((r) => r.x + r.w)) - x, h: Math.max(...boxRects.map((r) => r.y + r.h)) - y };
-})();
-const surface = el('div', 'bpmn-surface', canvas);
-place(surface, box);
-const inside = (r) => ({ x: r.x - box.x - 1, y: r.y - box.y - 1, w: r.w, h: r.h });
-const laneRows = [];
-lanes.forEach((lane, i) => {
-const r = geo.lanes[lane.id];
-if (!r) return;
-const isFirst = i === 0, isLast = i === lanes.length - 1;
-const laneEl = el('div', `bpmn-lane${i % 2 ? ' lane-alt' : ''}${isLast ? ' is-last' : ''}`, surface);
-laneEl.dataset.laneId = lane.id;
-place(laneEl, inside(r));
-const lv = { laneId: lane.id, laneEl, pinEl: null };
-laneViews.push(lv);
-const slot = colorSlot(lane.color || SWATCHES[i % SWATCHES.length].slot), sw = paletteOf(slot);
-const hex = !sw && slot ? slot : '';
-const noLeft = r.x <= box.x + 1;
-const first = noLeft && isFirst, last = noLeft && isLast;
-laneRows.push({ r, name: lane.name, lane, sw: sw ? sw.slot : '', hex, alt: i % 2, first: isFirst, last: isLast,
-noLeft, id: `lane:${lane.id}`, corners: [first, false, false, last], laneView: lv });
-});
+let laneColorOffset = 0;
+poolEntries.forEach((entry) => { laneColorOffset = renderPoolSurface(entry, geo, laneColorOffset); });
 list(d.participants).forEach((p) => {
 const r = geo.participants[p.id];
 if (!r) return;
@@ -14534,27 +14918,27 @@ markers(svg('defs', {}, root));
 const edgeLayer = svg('g', {}, root);
 const nodeLayer = el('div', 'bpmn-layer', canvas);
 const labelLayer = el('div', 'bpmn-layer is-labels', canvas);
-const groupHeads = list(d.laneGroups).filter((g) => geo.laneGroups && geo.laneGroups[g.id]);
+const name = new Map();
+list(d.participants).forEach((p) => name.set(p.id, str(p.name)));
+const laneIndexAt = (x, y) => laneViews.findIndex((lv) => lv.r && x >= lv.r.x && x <= lv.r.x + lv.r.w && y >= lv.r.y && y <= lv.r.y + lv.r.h);
+poolEntries.forEach((entry) => {
+const { pData, pool, box, header, laneGroups, laneRows } = entry;
+const groupHeads = laneGroups.filter((g) => geo.laneGroups && geo.laneGroups[g.id]);
 const headers = [];
 if (header || groupHeads.length) {
 const poolClip = el('div', 'bpmn-pool-clip', canvas);
 place(poolClip, { x: box.x + 1, y: box.y + 1, w: box.w - 2, h: box.h - 2 });
-if (header) headers.push(mountVerticalHeader(poolClip, box, header, d.pool && d.pool.name, { isPool: true, isLast: true, id: d.pool && d.pool.id }));
+if (header) headers.push(mountVerticalHeader(poolClip, box, header, pool && pool.name, { isPool: true, isLast: true, id: pool && pool.id }));
 groupHeads.forEach((g) => {
 const r = geo.laneGroups[g.id];
 headers.push(mountVerticalHeader(poolClip, box, r, r.name, { isGroup: true, isLast: r.y + r.h >= box.y + box.h - 0.5, id: g.id, laneIds: g.laneIds }));
 });
 }
 if (laneRows.length) namePlates(laneRows, box, headers);
-renderGroups(d, geo, groupLayer);
-const name = new Map();
-list(d.participants).forEach((p) => name.set(p.id, str(p.name)));
-if (d.pool) name.set(d.pool.id, str(d.pool.name));
-const laneIndexAt = (x, y) => lanes.findIndex((l) => {
-const r = geo.lanes[l.id];
-return r && x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h;
+renderGroups(pData, geo, groupLayer);
+if (pool) name.set(pool.id, str(pool.name));
+renderScope(pData, geo, { edgeLayer, nodeLayer, labelLayer, laneIndexAt, name }, 0);
 });
-renderScope(d, geo, { edgeLayer, nodeLayer, labelLayer, laneIndexAt, name }, 0);
 list(d.messages).forEach((m) => {
 const g = geo.messages[m.id];
 if (!g) return;
@@ -14566,7 +14950,7 @@ renderNotice();
 pin();
 }
 const SPECS = [
-{ selector: '.bpmn-surface', key: () => 'surface', mode: 'size' },
+{ selector: '.bpmn-surface', key: (el) => el.dataset.poolId || 'surface', mode: 'size' },
 { selector: '.bpmn-node[data-node-id]', key: 'nodeId', mode: 'size' },
 { selector: '.bpmn-node[data-event-id]', key: 'eventId', mode: 'pos' },
 { selector: '.bpmn-data[data-data-id]', key: 'dataId', mode: 'pos' },
@@ -14607,18 +14991,22 @@ fromDisk(disk) {
 collapsed.clear();
 const d = { ...disk }, layout = d.layout || {};
 delete d.layout;
-[...list(d.lanes), ...list(d.nodes)].forEach((o) => {
+[d, ...list(d.extraPools)].filter((p) => p && typeof p === 'object').forEach((pool) => {
+[...list(pool.lanes), ...list(pool.nodes)].forEach((o) => {
 const pos = Object.prototype.hasOwnProperty.call(layout, o.id) && layout[o.id];
 if (pos) ['x', 'y', 'height'].forEach((k) => { if (Number.isFinite(pos[k])) o[k] = pos[k]; });
+});
 });
 return d;
 },
 toDisk(data) {
 const d = JSON.parse(JSON.stringify(data)), layout = Object.create(null);
 delete d.geo;
-[[d.lanes, ['height']], [d.nodes, ['x', 'y']]].forEach(([all, keys]) => list(all).forEach((o) => {
+[d, ...list(d.extraPools)].filter((p) => p && typeof p === 'object').forEach((pool) => {
+[[pool.lanes, ['height']], [pool.nodes, ['x', 'y']]].forEach(([all, keys]) => list(all).forEach((o) => {
 keys.forEach((k) => { if (k in o) { (layout[o.id] || (layout[o.id] = {}))[k] = o[k]; delete o[k]; } });
 }));
+});
 if (Object.keys(layout).length) d.layout = layout;
 return d;
 },

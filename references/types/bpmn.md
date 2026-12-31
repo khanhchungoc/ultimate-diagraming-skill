@@ -116,15 +116,15 @@ Write a complete `.bpmn` file without `<bpmndi:BPMNDiagram>` tags.
 |---|---|---|
 | Root | `<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" id="...">` | Required root element and namespace |
 | Collaboration | `<collaboration id="..." name="...">` | Optional container for pools and message flows |
-| Open pool | `<participant id="..." name="..." processRef="..."/>` | At most 1 open pool linked to the main `<process>` |
+| Open pool | `<participant id="..." name="..." processRef="..."/>` | One or more open pools, each linked to its own non-empty `<process>` (stacked vertically) |
 | Closed pool | `<participant id="..." name="..."/>` | Omit `processRef` to draw a neutral bar above or below |
 | Lanes | `<laneSet>`, `<lane id="..." name="...">`, `<childLaneSet>`, `<flowNodeRef>` | Place inside `<process>`. Nest `<childLaneSet>` inside `<lane>` for sub-lanes. Omit `<laneSet>` for one default lane |
-| Sequence flow | `<sequenceFlow id="..." name="..." sourceRef="..." targetRef="..."/>` | Solid arrow inside the main `<process>` |
+| Sequence flow | `<sequenceFlow id="..." name="..." sourceRef="..." targetRef="..."/>` | Solid arrow inside a `<process>` |
 | Conditional flow | `<sequenceFlow ...><conditionExpression>...</conditionExpression></sequenceFlow>` | Hollow diamond at start when leaving an activity; omitted when leaving a gateway |
-| Message flow | `<messageFlow id="..." name="..." sourceRef="..." targetRef="..."/>` | Dashed arrow inside `<collaboration>` across pool boundaries |
+| Message flow | `<messageFlow id="..." name="..." sourceRef="..." targetRef="..."/>` | Dashed arrow inside `<collaboration>` across pool boundaries (open-to-open, open-to-closed, or closed-to-open) |
 | Note | `<textAnnotation id="..."><text>...</text></textAnnotation>` and `<association id="..." sourceRef="..." targetRef="..."/>` | Place inside `<process>` or `<collaboration>` |
 
-The tool reads the diagram title from the first non-empty `name` on `<collaboration>`, main `<participant>`, or main `<process>`.
+The tool reads the diagram title from the first non-empty `name` on `<collaboration>`, first open `<participant>`, or first `<process>`.
 
 ### Activities and gateways
 
@@ -210,7 +210,6 @@ Add child event definitions (or `<eventDefinitionRef>`) inside an event to show 
 |---|---|---|
 | `<bpmndi:*>` diagram positions | Ignored on read because layout is automatic | `[INFO]` |
 | `<documentation>` text | Ignored on read | `[INFO]` |
-| Multiple open pools or processes | Opens only the largest process and draws others as closed pools | `[WARN]` |
 
 ## Hard limits and audit rules
 

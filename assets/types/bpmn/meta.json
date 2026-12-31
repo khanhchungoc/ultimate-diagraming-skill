@@ -1,6 +1,7 @@
 {
   "title": "BPMN Diagram",
-  "dataNote": "A read-only BPMN process: \"lanes\" of one pool hold \"nodes\" (events, tasks, gateways); \"events\" sit on a task's border (\"host\"); \"edges\" are the flow (from a node or an attached event), \"messages\" go to closed pools (\"participants\"), \"notes\" point at their \"targets\". \"layout\" is display-only (positions) and can be skipped.",
+  "dataNote": "A read-only BPMN process: \"lanes\" of a pool hold \"nodes\" (events, tasks, gateways); \"events\" sit on a task's border (\"host\"); \"edges\" are the flow (from a node or an attached event), \"extraPools\" hold additional open pools, \"messages\" cross between open/closed pools (\"participants\"), \"notes\" point at their \"targets\". \"layout\" is display-only (positions) and can be skipped.",
   "shellHelpers": ["curve-path.js", "diamond-ends.js", "ortho-router.js", "lane-layout.js"],
+  "engineHelpers": ["artifacts.js"],
   "extraJs": ["export.js", "glyphs.js"]
 }

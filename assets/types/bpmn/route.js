@@ -420,9 +420,15 @@
         const nodeBoxes = [...boxes.values()], icons = [...eventBoxes.values()];
         const laneLines = laneDividers.map(v => ({ a: [-1e6, v], b: [1e6, v], lane: true }));
         const used = new Map(), routed = [];
+        const resolveEnd = (s, other) => {
+          if (!s || !s.pool || s.side !== undefined) return s;
+          const above = other.box.y + other.box.h / 2 < s.box.y + s.box.h / 2;
+          return { ...s, side: ATTACHED_SIDES[above ? 'top' : 'bottom'] };
+        };
         messages.forEach(e => {
-          const a = shapes.get(e.from), z = shapes.get(e.to);
-          if (!a || !z) return;
+          const rawA = shapes.get(e.from), rawZ = shapes.get(e.to);
+          if (!rawA || !rawZ) return;
+          const a = resolveEnd(rawA, rawZ), z = resolveEnd(rawZ, rawA);
           const centre = s => [s.box.x + s.box.w / 2, s.box.y + s.box.h / 2];
           // two bars or a bar and the pool: aim at the middle of the shorter one
           const aimA = centre(z), aimZ = centre(a);

@@ -23,7 +23,7 @@ const tokens = JSON.parse(execFileSync(PYTHON, ['-c',
   `import sys, json\nsys.path.insert(0, ${JSON.stringify(join(ROOT, 'scripts'))})\nfrom tokens import load_tokens, tokens_data\nprint(json.dumps(tokens_data(load_tokens())))`],
 { encoding: 'utf8', maxBuffer: 1 << 28 }));
 
-const engineSrc = ['shell/curve-path.js', 'shell/diamond-ends.js', 'shell/ortho-router.js', 'shell/lane-layout.js', 'types/bpmn/route.js', 'types/bpmn/engine.js']
+const engineSrc = ['shell/curve-path.js', 'shell/diamond-ends.js', 'shell/ortho-router.js', 'shell/lane-layout.js', 'types/bpmn/artifacts.js', 'types/bpmn/route.js', 'types/bpmn/engine.js']
   .map((f) => readFileSync(join(ROOT, 'assets', f), 'utf8')).join('\n');
 const engine = new Function('TOKENS', `${engineSrc}\nreturn { layoutDiagram, routeDiagram };`)(tokens);
 
@@ -42,8 +42,10 @@ function kids(elem, ns, local) {
 function stripLayout(data) {
   const copy = structuredClone(data);
   delete copy.geo;
-  for (const l of copy.lanes || []) delete l.height;
-  for (const n of copy.nodes || []) { delete n.x; delete n.y; }
+  for (const p of [copy, ...(copy.extraPools || [])]) {
+    for (const l of p.lanes || []) delete l.height;
+    for (const n of p.nodes || []) { delete n.x; delete n.y; }
+  }
   return copy;
 }
 
@@ -75,11 +77,12 @@ function validateBpmnDi(xml, data, label) {
   const collabs = kids(root, BPMN_MODEL_NS, 'collaboration');
   const procs = kids(root, BPMN_MODEL_NS, 'process');
   const diagrams = kids(root, BPMNDI_NS, 'BPMNDiagram');
-  assert.equal(procs.length, 1, `${label}: one process`);
+  const poolList = [data, ...(data.extraPools || [])];
+  assert.equal(procs.length, poolList.length, `${label}: expected ${poolList.length} process(es)`);
   assert.equal(diagrams.length, 1, `${label}: one BPMNDiagram`);
-  assert.equal(procs[0].attrs.get('isExecutable'), 'false', `${label}: process isExecutable="false"`);
+  for (const pr of procs) assert.equal(pr.attrs.get('isExecutable'), 'false', `${label}: process isExecutable="false"`);
 
-  const expectCollab = Boolean(data.pool) || (data.participants || []).length > 0;
+  const expectCollab = Boolean(data.pool) || (data.participants || []).length > 0 || poolList.length > 1;
   assert.equal(collabs.length, expectCollab ? 1 : 0, `${label}: collaboration presence`);
 
   const planes = kids(diagrams[0], BPMNDI_NS, 'BPMNPlane');
@@ -117,37 +120,43 @@ function validateBpmnDi(xml, data, label) {
   }
 
   const expectedHoriz = 'true';
-  if (data.pool) {
-    assert.ok(shapeByEl.has(data.pool.id), `${label}: main pool shape`);
-    assert.equal(shapeByEl.get(data.pool.id).attrs.get('isHorizontal'), expectedHoriz, `${label}: pool isHorizontal`);
-  }
   for (const p of data.participants || []) {
     assert.ok(shapeByEl.has(p.id), `${label}: participant shape '${p.id}'`);
     assert.equal(shapeByEl.get(p.id).attrs.get('isHorizontal'), expectedHoriz, `${label}: participant isHorizontal`);
   }
-  for (const g of data.laneGroups || []) {
-    assert.ok(shapeByEl.has(g.id), `${label}: laneGroup shape '${g.id}'`);
-    assert.equal(shapeByEl.get(g.id).attrs.get('isHorizontal'), expectedHoriz, `${label}: laneGroup isHorizontal`);
+  for (const poolData of poolList) {
+    if (poolData.pool) {
+      assert.ok(shapeByEl.has(poolData.pool.id), `${label}: pool shape '${poolData.pool.id}'`);
+      assert.equal(shapeByEl.get(poolData.pool.id).attrs.get('isHorizontal'), expectedHoriz, `${label}: pool isHorizontal`);
+    }
+    for (const g of poolData.laneGroups || []) {
+      assert.ok(shapeByEl.has(g.id), `${label}: laneGroup shape '${g.id}'`);
+      assert.equal(shapeByEl.get(g.id).attrs.get('isHorizontal'), expectedHoriz, `${label}: laneGroup isHorizontal`);
+    }
+    for (const l of poolData.lanes || []) {
+      assert.ok(shapeByEl.has(l.id), `${label}: lane shape '${l.id}'`);
+      assert.equal(shapeByEl.get(l.id).attrs.get('isHorizontal'), expectedHoriz, `${label}: lane isHorizontal`);
+    }
+    for (const n of poolData.nodes || []) assert.ok(shapeByEl.has(n.id), `${label}: node shape '${n.id}'`);
+    for (const v of poolData.events || []) assert.ok(shapeByEl.has(v.id), `${label}: event shape '${v.id}'`);
+    for (const d of poolData.dataItems || []) assert.ok(shapeByEl.has(d.id), `${label}: dataItem shape '${d.id}'`);
+    for (const g of poolData.groups || []) {
+      if ((g.targets || []).length) assert.ok(shapeByEl.has(g.id), `${label}: group shape '${g.id}'`);
+    }
+    for (const n of poolData.notes || []) assert.ok(shapeByEl.has(n.id), `${label}: note shape '${n.id}'`);
+    for (const e of poolData.edges || []) assert.ok(edgeByEl.has(e.id), `${label}: sequenceFlow edge '${e.id}'`);
+    for (const dl of poolData.dataLinks || []) assert.ok(edgeByEl.has(dl.id), `${label}: dataLink edge '${dl.id}'`);
   }
-  for (const l of data.lanes || []) {
-    assert.ok(shapeByEl.has(l.id), `${label}: lane shape '${l.id}'`);
-    assert.equal(shapeByEl.get(l.id).attrs.get('isHorizontal'), expectedHoriz, `${label}: lane isHorizontal`);
-  }
-  for (const n of data.nodes || []) assert.ok(shapeByEl.has(n.id), `${label}: node shape '${n.id}'`);
-  for (const v of data.events || []) assert.ok(shapeByEl.has(v.id), `${label}: event shape '${v.id}'`);
-  for (const d of data.dataItems || []) assert.ok(shapeByEl.has(d.id), `${label}: dataItem shape '${d.id}'`);
-  for (const g of data.groups || []) {
-    if ((g.targets || []).length) assert.ok(shapeByEl.has(g.id), `${label}: group shape '${g.id}'`);
-  }
-  for (const n of data.notes || []) assert.ok(shapeByEl.has(n.id), `${label}: note shape '${n.id}'`);
 
-  for (const e of data.edges || []) assert.ok(edgeByEl.has(e.id), `${label}: sequenceFlow edge '${e.id}'`);
   for (const m of data.messages || []) assert.ok(edgeByEl.has(m.id), `${label}: messageFlow edge '${m.id}'`);
-  for (const dl of data.dataLinks || []) assert.ok(edgeByEl.has(dl.id), `${label}: dataLink edge '${dl.id}'`);
   const assocEls = [];
   walkXml(root, (el) => { if (el.ns === BPMN_MODEL_NS && el.local === 'association') assocEls.push(el); });
-  const expectedAssocs = (data.notes || []).reduce((n, note) => n + (note.targets || []).length, 0)
-    + (data.groups || []).reduce((n, g) => n + (g.targets || []).length, 0);
+  const expectedAssocs = poolList.reduce(
+    (sum, p) => sum
+      + (p.notes || []).reduce((n, note) => n + (note.targets || []).length, 0)
+      + (p.groups || []).reduce((n, g) => n + (g.targets || []).length, 0),
+    0,
+  );
   assert.equal(assocEls.length, expectedAssocs, `${label}: association count`);
   for (const a of assocEls) assert.ok(edgeByEl.has(a.attrs.get('id')), `${label}: association edge '${a.attrs.get('id')}'`);
 }
@@ -568,6 +577,60 @@ for (const [name, filePath] of mainFiles) {
   assert.deepEqual(back.warnings, [], 'phase7 export: round-trip zero warnings');
   assert.deepEqual(back.data.unsupported, [], 'phase7 export: zero unsupported');
   assert.deepEqual(back.data, stripLayout(base), 'phase7 export: round-trip preserves expanded subprocesses');
+}
+
+// 11. Phase 8 multiple open pools + closed pool + cross-pool message flows round-trip cleanly
+{
+  const phase8Xml = `<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="${BPMN_MODEL_NS}" id="defs">
+  <collaboration id="c" name="Supply Chain">
+    <participant id="pool_buyer" name="Buyer Organization" processRef="proc_buyer"/>
+    <participant id="pool_sup" name="Supplier Organization" processRef="proc_sup"/>
+    <participant id="part_carrier" name="Carrier"/>
+    <messageFlow id="m_po" name="Purchase Order" sourceRef="b_send" targetRef="s_start"/>
+    <messageFlow id="m_ack" name="Order Ack" sourceRef="s_ack" targetRef="b_wait"/>
+    <messageFlow id="m_ship" name="Dispatch" sourceRef="s_ship" targetRef="part_carrier"/>
+    <messageFlow id="m_track" name="Tracking" sourceRef="part_carrier" targetRef="b_recv"/>
+  </collaboration>
+  <process id="proc_buyer" isExecutable="false">
+    <laneSet id="ls_b">
+      <lane id="lb_proc" name="Procurement"><flowNodeRef>b_start</flowNodeRef><flowNodeRef>b_send</flowNodeRef><flowNodeRef>b_wait</flowNodeRef><flowNodeRef>b_recv</flowNodeRef></lane>
+      <lane id="lb_ap" name="Accounts Payable"><flowNodeRef>b_pay</flowNodeRef><flowNodeRef>b_end</flowNodeRef></lane>
+    </laneSet>
+    <startEvent id="b_start" name="Start"/>
+    <sendTask id="b_send" name="Send PO"/>
+    <intermediateCatchEvent id="b_wait" name="Await Ack"><messageEventDefinition id="bw_def"/></intermediateCatchEvent>
+    <receiveTask id="b_recv" name="Receive Parcel"/>
+    <userTask id="b_pay" name="Pay Invoice"/>
+    <endEvent id="b_end" name="Done"/>
+    <sequenceFlow id="bf1" sourceRef="b_start" targetRef="b_send"/>
+    <sequenceFlow id="bf2" sourceRef="b_send" targetRef="b_wait"/>
+    <sequenceFlow id="bf3" sourceRef="b_wait" targetRef="b_recv"/>
+    <sequenceFlow id="bf4" sourceRef="b_recv" targetRef="b_pay"/>
+    <sequenceFlow id="bf5" sourceRef="b_pay" targetRef="b_end"/>
+  </process>
+  <process id="proc_sup" isExecutable="false">
+    <laneSet id="ls_s">
+      <lane id="ls_desk" name="Order Desk"><flowNodeRef>s_start</flowNodeRef><flowNodeRef>s_ack</flowNodeRef></lane>
+      <lane id="ls_wh" name="Warehouse"><flowNodeRef>s_ship</flowNodeRef><flowNodeRef>s_end</flowNodeRef></lane>
+    </laneSet>
+    <startEvent id="s_start" name="Order In"><messageEventDefinition id="ss_def"/></startEvent>
+    <sendTask id="s_ack" name="Send Ack"/>
+    <manualTask id="s_ship" name="Ship Parcel"/>
+    <endEvent id="s_end" name="Shipped"/>
+    <sequenceFlow id="sf1" sourceRef="s_start" targetRef="s_ack"/>
+    <sequenceFlow id="sf2" sourceRef="s_ack" targetRef="s_ship"/>
+    <sequenceFlow id="sf3" sourceRef="s_ship" targetRef="s_end"/>
+  </process>
+</definitions>`;
+  const base = readBpmn(phase8Xml).data;
+  const laid = layoutCopy(base);
+  const xml = writeBpmn(laid);
+  validateBpmnDi(xml, laid, 'phase8 multi-pool');
+  const back = readBpmn(xml);
+  assert.deepEqual(back.warnings, [], 'phase8 export: round-trip zero warnings');
+  assert.deepEqual(back.data.unsupported, [], 'phase8 export: zero unsupported');
+  assert.deepEqual(back.data, stripLayout(base), 'phase8 export: round-trip preserves all open pools, lanes, nodes, edges, and cross-pool messages');
 }
 
 console.log('[PASS] bpmn export: all checks passed');

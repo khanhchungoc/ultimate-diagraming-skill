@@ -174,8 +174,13 @@ WARNINGS.forEach(([name, , expect], i) => {
     + '<collaboration id="c"><participant id="a" processRef="p"/><participant id="b" name="Partner" processRef="q"/>'
     + '<messageFlow id="m" sourceRef="t" targetRef="qt"/></collaboration>');
   let res = readBpmn(two).data;
-  check('second process becomes a closed pool', eq(res.participants, [{ id: 'b', name: 'Partner' }])
-    && res.messages[0].to === 'b' && res.unsupported[0].element === 'participant', res);
+  check('second open pool in collaboration parsed into extraPools', res.pool.id === 'a'
+    && eq(res.participants, [])
+    && res.extraPools?.length === 1
+    && eq(res.extraPools[0].pool, { id: 'b', name: 'Partner', processId: 'q' })
+    && res.extraPools[0].nodes[0].id === 'qt'
+    && res.messages[0].to === 'qt'
+    && eq(res.unsupported, []), res);
 
   res = readBpmn(doc(OK, '<process id="q"><task id="qt"/></process>')).data;
   check('second process without collaboration', eq(res.participants, [{ id: 'q', name: '' }]), res);
@@ -468,6 +473,66 @@ WARNINGS.forEach(([name, , expect], i) => {
   const p7Audit = auditBatch([phase7.data]);
   check('phase 7 audit clean (eventSubprocess and adHocSubProcess exempt from flow warnings)',
     p7Audit[0].issues.length === 0 && p7Audit[0].budget_warnings.length === 0, p7Audit);
+}
+
+// Phase 8: multiple open pools, independent lanes, closed pool, cross-pool messageFlows
+{
+  const phase8Xml = `<definitions xmlns="${BPMN_MODEL_NS}">
+    <collaboration id="c" name="Multi-Pool Supply Chain">
+      <participant id="pool_buyer" name="Buyer Organization" processRef="proc_buyer"/>
+      <participant id="pool_sup" name="Supplier Organization" processRef="proc_sup"/>
+      <participant id="part_carrier" name="Carrier"/>
+      <messageFlow id="m_po" name="Send PO" sourceRef="b_send" targetRef="s_start"/>
+      <messageFlow id="m_ack" name="Order Ack" sourceRef="s_ack" targetRef="b_wait"/>
+      <messageFlow id="m_ship" name="Ship Order" sourceRef="s_ship" targetRef="part_carrier"/>
+      <messageFlow id="m_track" name="Tracking" sourceRef="part_carrier" targetRef="b_recv"/>
+    </collaboration>
+    <process id="proc_buyer" isExecutable="false">
+      <laneSet id="ls_b">
+        <lane id="lb_proc" name="Procurement"><flowNodeRef>b_start</flowNodeRef><flowNodeRef>b_send</flowNodeRef><flowNodeRef>b_wait</flowNodeRef><flowNodeRef>b_recv</flowNodeRef></lane>
+        <lane id="lb_ap" name="Accounts Payable"><flowNodeRef>b_pay</flowNodeRef><flowNodeRef>b_end</flowNodeRef></lane>
+      </laneSet>
+      <startEvent id="b_start" name="Need"/>
+      <sendTask id="b_send" name="Send PO"/>
+      <intermediateCatchEvent id="b_wait" name="Ack"><messageEventDefinition/></intermediateCatchEvent>
+      <receiveTask id="b_recv" name="Receive Goods"/>
+      <userTask id="b_pay" name="Pay Invoice"/>
+      <endEvent id="b_end" name="Closed"/>
+      <sequenceFlow id="bf1" sourceRef="b_start" targetRef="b_send"/>
+      <sequenceFlow id="bf2" sourceRef="b_send" targetRef="b_wait"/>
+      <sequenceFlow id="bf3" sourceRef="b_wait" targetRef="b_recv"/>
+      <sequenceFlow id="bf4" sourceRef="b_recv" targetRef="b_pay"/>
+      <sequenceFlow id="bf5" sourceRef="b_pay" targetRef="b_end"/>
+    </process>
+    <process id="proc_sup" isExecutable="false">
+      <laneSet id="ls_s">
+        <lane id="ls_desk" name="Order Desk"><flowNodeRef>s_start</flowNodeRef><flowNodeRef>s_ack</flowNodeRef></lane>
+        <lane id="ls_wh" name="Warehouse"><flowNodeRef>s_ship</flowNodeRef><flowNodeRef>s_end</flowNodeRef></lane>
+      </laneSet>
+      <startEvent id="s_start" name="Order In"><messageEventDefinition/></startEvent>
+      <sendTask id="s_ack" name="Confirm Order"/>
+      <manualTask id="s_ship" name="Dispatch Goods"/>
+      <endEvent id="s_end" name="Shipped"/>
+      <sequenceFlow id="sf1" sourceRef="s_start" targetRef="s_ack"/>
+      <sequenceFlow id="sf2" sourceRef="s_ack" targetRef="s_ship"/>
+      <sequenceFlow id="sf3" sourceRef="s_ship" targetRef="s_end"/>
+    </process>
+  </definitions>`;
+  const phase8 = readBpmn(phase8Xml);
+  check('phase 8 reads 2 open pools + 1 closed pool with zero warnings/unsupported',
+    phase8.warnings.length === 0 && phase8.data.unsupported.length === 0
+    && phase8.data.pool?.id === 'pool_buyer'
+    && phase8.data.extraPools?.length === 1
+    && eq(phase8.data.extraPools[0].pool, { id: 'pool_sup', name: 'Supplier Organization', processId: 'proc_sup' })
+    && eq(phase8.data.participants, [{ id: 'part_carrier', name: 'Carrier' }])
+    && phase8.data.lanes.length === 2
+    && phase8.data.extraPools[0].lanes.length === 2
+    && phase8.data.messages.length === 4, phase8);
+  const badSameExtra = readBpmn(phase8Xml.replace('targetRef="b_wait"', 'targetRef="s_ship"'));
+  const p8Audits = auditBatch([phase8.data, badSameExtra.data]);
+  check('phase 8 audit clean on valid multi-pool and catches same-pool message in extraPool',
+    p8Audits[0].issues.length === 0 && p8Audits[0].budget_warnings.length === 0
+    && p8Audits[1].issues.some((e) => e.includes('inside one pool')), p8Audits);
 }
 
 // Unsafe XML & parser edge checks

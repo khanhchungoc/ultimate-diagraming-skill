@@ -230,5 +230,66 @@ export function buildBpmnE2eFixtures(work) {
   </process>
 </definitions>`);
 
-  return { allTasksSrc, allEventsSrc, phase4Src, phase5Src, phase6Src, phase7Src };
+  const phase8Src = join(work, 'phase8-multipool.bpmn');
+  writeFileSync(phase8Src, `<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" id="d_p8" targetNamespace="http://example.com/bpmn">
+  <collaboration id="c_p8">
+    <participant id="pool_buyer" name="Buyer Organization" processRef="proc_buyer"/>
+    <participant id="pool_supplier" name="Supplier Organization" processRef="proc_supplier"/>
+    <participant id="pool_carrier" name="Carrier"/>
+    <messageFlow id="mf_1" name="Purchase Order" sourceRef="b_send_po" targetRef="s_recv_po"/>
+    <messageFlow id="mf_2" name="Order Confirmation" sourceRef="s_confirm" targetRef="b_recv_conf"/>
+    <messageFlow id="mf_3" name="Dispatch Request" sourceRef="s_ship" targetRef="pool_carrier"/>
+    <messageFlow id="mf_4" name="Invoice" sourceRef="s_invoice" targetRef="b_pay"/>
+  </collaboration>
+  <process id="proc_buyer" isExecutable="false">
+    <laneSet id="ls_buyer">
+      <lane id="ln_proc" name="Procurement">
+        <flowNodeRef>b_start</flowNodeRef>
+        <flowNodeRef>b_send_po</flowNodeRef>
+        <flowNodeRef>b_recv_conf</flowNodeRef>
+      </lane>
+      <lane id="ln_ap" name="Accounts Payable">
+        <flowNodeRef>b_pay</flowNodeRef>
+        <flowNodeRef>b_end</flowNodeRef>
+      </lane>
+    </laneSet>
+    <startEvent id="b_start" name="Need"/>
+    <sendTask id="b_send_po" name="Send PO"/>
+    <receiveTask id="b_recv_conf" name="Receive Conf"/>
+    <userTask id="b_pay" name="Pay Invoice"/>
+    <endEvent id="b_end" name="Settled"/>
+    <sequenceFlow id="bf1" sourceRef="b_start" targetRef="b_send_po"/>
+    <sequenceFlow id="bf2" sourceRef="b_send_po" targetRef="b_recv_conf"/>
+    <sequenceFlow id="bf3" sourceRef="b_recv_conf" targetRef="b_pay"/>
+    <sequenceFlow id="bf4" sourceRef="b_pay" targetRef="b_end"/>
+  </process>
+  <process id="proc_supplier" isExecutable="false">
+    <laneSet id="ls_supplier">
+      <lane id="ln_desk" name="Order Desk">
+        <flowNodeRef>s_recv_po</flowNodeRef>
+        <flowNodeRef>s_confirm</flowNodeRef>
+        <flowNodeRef>s_invoice</flowNodeRef>
+      </lane>
+      <lane id="ln_wh" name="Warehouse">
+        <flowNodeRef>s_pack</flowNodeRef>
+        <flowNodeRef>s_ship</flowNodeRef>
+        <flowNodeRef>s_end</flowNodeRef>
+      </lane>
+    </laneSet>
+    <startEvent id="s_recv_po" name="PO Received"><messageEventDefinition/></startEvent>
+    <sendTask id="s_confirm" name="Confirm Order"/>
+    <userTask id="s_pack" name="Pack Goods"/>
+    <sendTask id="s_ship" name="Hand Off Cargo"/>
+    <sendTask id="s_invoice" name="Send Invoice"/>
+    <endEvent id="s_end" name="Fulfilled"/>
+    <sequenceFlow id="sf1" sourceRef="s_recv_po" targetRef="s_confirm"/>
+    <sequenceFlow id="sf2" sourceRef="s_confirm" targetRef="s_pack"/>
+    <sequenceFlow id="sf3" sourceRef="s_pack" targetRef="s_ship"/>
+    <sequenceFlow id="sf4" sourceRef="s_ship" targetRef="s_invoice"/>
+    <sequenceFlow id="sf5" sourceRef="s_invoice" targetRef="s_end"/>
+  </process>
+</definitions>`);
+
+  return { allTasksSrc, allEventsSrc, phase4Src, phase5Src, phase6Src, phase7Src, phase8Src };
 }
