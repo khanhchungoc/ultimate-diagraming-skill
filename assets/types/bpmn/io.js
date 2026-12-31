@@ -9,14 +9,18 @@ const BPMN_TASKS = new Map([
   ['task', 'task'], ['userTask', 'userTask'], ['serviceTask', 'serviceTask'], ['manualTask', 'manualTask'],
   ['sendTask', 'sendTask'], ['receiveTask', 'receiveTask'], ['scriptTask', 'scriptTask'], ['businessRuleTask', 'businessRuleTask'],
 ]);
-const BPMN_SUBPROCESSES = new Set(['subProcess', 'transaction', 'adHocSubProcess']);
+const BPMN_SUBPROCESSES = new Map([
+  ['subProcess', 'subprocess'],
+  ['transaction', 'transaction'],
+  ['adHocSubProcess', 'adHocSubprocess'],
+]);
 const BPMN_EVENTS = new Map([['startEvent', 'start'], ['endEvent', 'end'], ['intermediateCatchEvent', 'catch'], ['intermediateThrowEvent', 'throw']]);
 const BPMN_GATEWAYS = new Map([
   ['exclusiveGateway', 'exclusive'], ['parallelGateway', 'parallel'], ['inclusiveGateway', 'inclusive'],
   ['eventBasedGateway', 'eventBased'], ['complexGateway', 'complex'],
 ]);
 const BPMN_FLOW_NODES = new Set([
-  ...BPMN_TASKS.keys(), ...BPMN_SUBPROCESSES,
+  ...BPMN_TASKS.keys(), ...BPMN_SUBPROCESSES.keys(),
   ...BPMN_EVENTS.keys(), ...BPMN_GATEWAYS.keys(), 'callActivity', 'boundaryEvent',
 ]);
 const BPMN_EVENT_KINDS = new Map([
@@ -27,7 +31,7 @@ const BPMN_EVENT_KINDS = new Map([
 ]);
 const BPMN_NOT_DRAWN = new Set([
   'laneSet', 'sequenceFlow', 'textAnnotation', 'association', 'group', 'category', 'categoryValue',
-  'dataStoreReference', 'dataObjectReference', 'dataObject', 'dataInput', 'dataOutput',
+  'dataStoreReference', 'dataObjectReference', 'dataObject', 'dataInput', 'dataOutput', 'completionCondition',
   'documentation', 'extensionElements', 'ioSpecification', 'ioBinding', 'property', 'auditing',
   'monitoring', 'correlationSubscription', 'resourceRole', 'performer', 'humanPerformer', 'potentialOwner', 'supports',
 ]);
@@ -109,7 +113,7 @@ function bpmnCollectLanes(main, nodeMap, usedIds) {
 
 function bpmnAttached(boundary, nodeMap, eventKind, errors) {
   const events = [];
-  const hostTypes = new Set([...BPMN_TASKS.values(), 'subprocess', 'callActivity']);
+  const hostTypes = new Set([...BPMN_TASKS.values(), ...BPMN_SUBPROCESSES.values(), 'callActivity']);
   for (const elem of boundary) {
     const eid = elem.attrs.get('id');
     const host = elem.attrs.get('attachedToRef');
@@ -130,12 +134,12 @@ function bpmnAttached(boundary, nodeMap, eventKind, errors) {
   return events;
 }
 
-function bpmnArrows(main, collaboration, defaults, steps, visible, resolve, leftOut, errors, warnings) {
-  const flow = (elem, kind, allowed) => {
+function bpmnArrows(main, collaboration, defaults, steps, visible, resolveFlow, resolveMsg, leftOut, errors, warnings) {
+  const flow = (elem, kind, allowed, res) => {
     const ends = [];
     for (const attr of ['sourceRef', 'targetRef']) {
       const raw = elem.attrs.get(attr);
-      const end = resolve(raw);
+      const end = res(raw);
       if (!allowed.has(end)) {
         errors.push(`${kind} '${elem.attrs.get('id')}' has unknown ${attr} '${raw}'.`);
       }
@@ -148,7 +152,7 @@ function bpmnArrows(main, collaboration, defaults, steps, visible, resolve, left
   const edges = [];
   const usedDefaults = new Set();
   for (const elem of bpmnKids(main, 'sequenceFlow')) {
-    const edge = flow(elem, 'Sequence flow', steps);
+    const edge = flow(elem, 'Sequence flow', steps, resolveFlow);
     if (!edge) continue;
     const moved = edge.from !== elem.attrs.get('sourceRef') || edge.to !== elem.attrs.get('targetRef');
     if (moved && edge.from === edge.to) continue;
@@ -173,7 +177,7 @@ function bpmnArrows(main, collaboration, defaults, steps, visible, resolve, left
     for (const elem of bpmnKids(collaboration)) {
       const t = bpmnTag(elem);
       if (t === 'messageFlow') {
-        const message = flow(elem, 'Message flow', visible);
+        const message = flow(elem, 'Message flow', visible, resolveMsg);
         if (message) messages.push(message);
       } else if (!collabIgnore.has(t)) {
         leftOut(elem);
@@ -327,7 +331,7 @@ function bpmnReadActivityMarkers(elem, node) {
   if (comp === 'true' || comp === '1') node.compensation = true;
 }
 
-function bpmnReadMainSteps(main, redirect, unsupport, leftOut, eventKind) {
+function bpmnReadMainSteps(main, redirect, leftOut, eventKind, readInner) {
   const nodes = [];
   const boundary = [];
   const defaults = new Map();
@@ -347,6 +351,10 @@ function bpmnReadMainSteps(main, redirect, unsupport, leftOut, eventKind) {
     const node = { id: eid, laneId: '', type: '', label: bpmnLabel(elem.attrs.get('name')) };
     if (BPMN_EVENTS.has(tag)) {
       node.type = BPMN_EVENTS.get(tag);
+      if (tag === 'startEvent') {
+        const intr = (elem.attrs.get('isInterrupting') || 'true').trim().toLowerCase();
+        if (intr === 'false' || intr === '0') node.interrupting = false;
+      }
       eventKind(elem, node.type, node);
     } else if (BPMN_GATEWAYS.has(tag)) {
       const gwType = tag === 'eventBasedGateway'
@@ -354,13 +362,16 @@ function bpmnReadMainSteps(main, redirect, unsupport, leftOut, eventKind) {
         ? 'parallelEventBased' : BPMN_GATEWAYS.get(tag);
       node.type = gwType;
     } else if (BPMN_SUBPROCESSES.has(tag)) {
-      node.type = 'subprocess';
+      node.type = BPMN_SUBPROCESSES.get(tag);
+      if (tag === 'subProcess') {
+        const trig = (elem.attrs.get('triggeredByEvent') || '').trim().toLowerCase();
+        if (trig === 'true' || trig === '1') node.eventSubprocess = true;
+      }
       bpmnHideSubtree(elem, eid, redirect);
       redirect.delete(eid);
-      if (bpmnKids(elem, 'sequenceFlow', ...BPMN_FLOW_NODES).length > 0) {
-        unsupport(elem, tag, 'subprocess', 'it is drawn collapsed and its content is left out');
-      } else if (tag !== 'subProcess') {
-        unsupport(elem, tag, 'subprocess', 'it is drawn as a plain subprocess');
+      if (bpmnKids(elem, ...BPMN_FLOW_NODES).length > 0) {
+        node.expanded = true;
+        node.inner = readInner(elem);
       }
       bpmnReadActivityMarkers(elem, node);
     } else {
@@ -572,35 +583,55 @@ function readBpmn(source, opts) {
 
   const redirect = new Map();
   const participants = bpmnCollectParticipants(processes, counts, parts, main, pool, redirect, unsupport);
-  const { nodes, boundary, defaults } = bpmnReadMainSteps(main, redirect, unsupport, leftOut, eventKind);
-
-  const nodeMap = new Map(nodes.map((n) => [n.id, n]));
-  const events = bpmnAttached(boundary, nodeMap, eventKind, errors);
-  const hostOf = new Map(events.map((e) => [e.id, e.host]));
   const poolId = pool !== null ? pool.attrs.get('id') : null;
-  const visible = new Set([
-    ...nodeMap.keys(), ...hostOf.keys(), ...participants.map((p) => p.id), ...(poolId ? [poolId] : []),
-  ]);
-  const resolve = (ref) => {
-    const key = ref || '';
-    const mapped = redirect.has(key) ? redirect.get(key) : ref;
-    return visible.has(mapped) ? mapped : null;
+  const readScope = (scopeElem, collab, scopeRedirect, extraVisible) => {
+    const { nodes, boundary, defaults } = bpmnReadMainSteps(
+      scopeElem,
+      scopeRedirect,
+      leftOut,
+      eventKind,
+      (subElem) => readScope(subElem, null, new Map(), []),
+    );
+    const nodeMap = new Map(nodes.map((n) => [n.id, n]));
+    const events = bpmnAttached(boundary, nodeMap, eventKind, errors);
+    const hostOf = new Map(events.map((e) => [e.id, e.host]));
+    const steps = new Set([...nodeMap.keys(), ...hostOf.keys()]);
+    const visible = new Set([...steps, ...extraVisible]);
+    const resolveFlow = (ref) => (steps.has(ref) ? ref : null);
+    const resolve = (ref) => {
+      const key = ref || '';
+      const mapped = scopeRedirect.has(key) ? scopeRedirect.get(key) : ref;
+      return visible.has(mapped) ? mapped : null;
+    };
+    const { edges, messages } = bpmnArrows(scopeElem, collab, defaults, steps, visible, resolveFlow, resolve, leftOut, errors, warnings);
+    const { dataItems, dataLinks, itemIds } = bpmnReadData(root, scopeElem, boundary);
+    const resolveAll = (ref) => {
+      const key = ref || '';
+      const mapped = scopeRedirect.has(key) ? scopeRedirect.get(key) : ref;
+      return (visible.has(mapped) || itemIds.has(mapped)) ? mapped : null;
+    };
+    const notes = bpmnNotes(collab !== null ? [scopeElem, collab] : [scopeElem], resolveAll);
+    return { nodes, events, edges, messages, dataItems, dataLinks, notes, steps, itemIds, hostOf };
   };
-  const steps = new Set([...nodeMap.keys(), ...hostOf.keys()]);
-  const { edges, messages } = bpmnArrows(main, collaboration, defaults, steps, visible, resolve, leftOut, errors, warnings);
-  const { dataItems, dataLinks, itemIds } = bpmnReadData(root, main, boundary);
-  const resolveAll = (ref) => {
-    const key = ref || '';
-    const mapped = redirect.has(key) ? redirect.get(key) : ref;
-    return (visible.has(mapped) || itemIds.has(mapped)) ? mapped : null;
-  };
-  const notes = bpmnNotes(collaboration !== null ? [main, collaboration] : [main], resolveAll);
+
+  const extra = [...participants.map((p) => p.id), ...(poolId ? [poolId] : [])];
+  const { nodes, events, edges, messages, dataItems, dataLinks, notes, steps, itemIds, hostOf } = readScope(main, collaboration, redirect, extra);
   const groups = bpmnReadGroups(root, main, collaboration, (ref) => {
     const key = ref || '';
     const mapped = redirect.has(key) ? redirect.get(key) : ref;
     return (steps.has(mapped) || itemIds.has(mapped)) ? mapped : null;
   });
   const { lanes, laneGroups } = bpmnLanes(main, pool, nodes, edges, hostOf, usedIds, warnings);
+  const stripInner = (nodeList) => {
+    for (const n of nodeList) {
+      if (n.inner) {
+        const { nodes: inN, edges: inE, events: inV, notes: inNt, dataItems: inDi, dataLinks: inDl } = n.inner;
+        n.inner = { nodes: inN, edges: inE, events: inV, notes: inNt, dataItems: inDi, dataLinks: inDl };
+        stripInner(inN);
+      }
+    }
+  };
+  stripInner(nodes);
 
   if (errors.length) throw new BpmnError(errors.join('\n'));
   if (order.some((e) => e.ns === BPMN_DI_NS)) {

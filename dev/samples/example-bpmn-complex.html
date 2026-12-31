@@ -2920,6 +2920,40 @@ text-align: center;
 }
 .bpmn-task.type-callActivity { --ring-w: var(--ring-lg); }
 .bpmn-task.has-side-event { padding-left: var(--space-24); padding-right: var(--space-24); }
+.bpmn-layer > .bpmn-node.is-expanded { z-index: 10; }
+.bpmn-task.is-expanded {
+display: block;
+padding: 0;
+text-align: left;
+background: var(--bg-page);
+border: var(--ring-thin) solid var(--node-border);
+box-shadow: var(--shadow-sm);
+}
+.bpmn-task.is-expanded.is-event-subprocess { border-style: dashed; }
+.bpmn-task.type-transaction { border: var(--ring-thin) solid var(--node-border); box-shadow: var(--shadow-sm); }
+.bpmn-task.type-transaction::after {
+content: '';
+position: absolute;
+inset: var(--space-4);
+border: var(--ring-thin) solid var(--node-border);
+border-radius: var(--radius-sm);
+pointer-events: none;
+}
+.bpmn-sub-title {
+position: absolute;
+left: var(--space-12);
+top: var(--space-8);
+max-width: calc(100% - var(--space-24));
+overflow: hidden;
+text-overflow: ellipsis;
+white-space: nowrap;
+font-size: var(--text-lg);
+font-weight: var(--weight-semibold);
+line-height: var(--leading-tight);
+color: var(--text-main);
+}
+.bpmn-task.type-transaction > .bpmn-sub-title { left: var(--space-16); top: var(--space-12); max-width: calc(100% - var(--space-32)); }
+.bpmn-task.type-transaction > .bpmn-markers { bottom: var(--space-8); }
 .bpmn-task-icon { position: absolute; left: var(--space-8); top: var(--space-8); display: inline-flex; color: var(--text-soft); }
 .bpmn-node-title {
 width: 100%;
@@ -11979,6 +12013,70 @@ return [end[0] + (next[0] - end[0]) * k, end[1] + (next[1] - end[1]) * k];
 });
 return attachedFinish(routed, segs, solid, labels.concat(borders), labelMaxW, gapSpots);
 }
+const bpmnMovePath = (path, dx, dy) => path.replace(/([MLQA])([^MLQA]*)/g, (m, cmd, args) => {
+const v = args.trim().split(/\s+/).map(Number);
+for (let i = cmd === 'A' ? 5 : 0; i < v.length; i += 2) {
+v[i] = Math.round((v[i] + dx) * 10) / 10;
+v[i + 1] = Math.round((v[i + 1] + dy) * 10) / 10;
+}
+return `${cmd} ${v.join(' ')} `;
+}).trim();
+function bpmnInnerBounds(geo) {
+const rects = [];
+for (const k of ['nodes', 'events', 'labels', 'dataItems', 'notes']) {
+Object.values(geo[k] || {}).forEach(r => rects.push(r));
+}
+Object.values(geo.edges || {}).forEach(e => {
+e.points.forEach(([x, y]) => rects.push({ x, y, w: 0, h: 0 }));
+if (e.label) rects.push({ x: e.midX - e.lw / 2, y: e.midY - e.lh / 2, w: e.lw, h: e.lh });
+});
+Object.values(geo.dataLinks || {}).forEach(dl => {
+dl.points.forEach(([x, y]) => rects.push({ x, y, w: 0, h: 0 }));
+});
+if (!rects.length) return { x0: 0, y0: 0, x1: 0, y1: 0 };
+return {
+x0: Math.min(...rects.map(r => r.x)),
+y0: Math.min(...rects.map(r => r.y)),
+x1: Math.max(...rects.map(r => r.x + r.w)),
+y1: Math.max(...rects.map(r => r.y + r.h)),
+};
+}
+function bpmnShiftGeo(geo, dx, dy) {
+const mvBox = r => ({ ...r, x: r.x + dx, y: r.y + dy });
+const mvMap = obj => {
+const out = Object.create(null);
+for (const k of Object.keys(obj || {})) out[k] = mvBox(obj[k]);
+return out;
+};
+const edges = Object.create(null);
+for (const k of Object.keys(geo.edges || {})) {
+const e = geo.edges[k];
+edges[k] = { ...e, path: bpmnMovePath(e.path, dx, dy), points: e.points.map(([x, y]) => [x + dx, y + dy]), midX: e.midX + dx, midY: e.midY + dy };
+}
+const dataLinks = Object.create(null);
+for (const k of Object.keys(geo.dataLinks || {})) {
+const dl = geo.dataLinks[k];
+dataLinks[k] = { ...dl, path: bpmnMovePath(dl.path, dx, dy), points: dl.points.map(([x, y]) => [x + dx, y + dy]) };
+}
+const notes = mvMap(geo.notes);
+for (const k of Object.keys(notes)) {
+if (notes[k].link) notes[k].link = notes[k].link.map(([x, y]) => [x + dx, y + dy]);
+}
+const out = {
+nodes: mvMap(geo.nodes),
+events: mvMap(geo.events),
+dataItems: mvMap(geo.dataItems),
+labels: mvMap(geo.labels),
+notes,
+edges,
+dataLinks,
+};
+if (geo.inners && Object.keys(geo.inners).length) {
+out.inners = Object.create(null);
+for (const k of Object.keys(geo.inners)) out.inners[k] = bpmnShiftGeo(geo.inners[k], dx, dy);
+}
+return out;
+}
 const BPMN = {
 TASK_W: 144, TASK_H: 96, EVENT: 44, GATEWAY: 60,
 DATA_OBJ_W: 36, DATA_OBJ_H: 44, DATA_STORE_W: 50, DATA_STORE_H: 44, GROUP_PAD: 16, GROUP_TOP_PAD: 32,
@@ -12022,23 +12120,121 @@ return { start, across, rect };
 }
 function bpmnBoxes(model, frame) {
 return new Map(model.nodes.map(n => {
-const r = frame.rect(n.x, frame.start.get(n.laneId) + n.y, BPMN.TASK_W, BPMN.TASK_H);
-const w = n.kind === 'task' ? BPMN.TASK_W : n.kind === 'event' ? BPMN.EVENT : BPMN.GATEWAY;
-const h = n.kind === 'task' ? BPMN.TASK_H : w;
-return [n.id, { x: r.x + (r.w - w) / 2, y: r.y + (r.h - h) / 2, w, h }];
+const slotW = Math.max(BPMN.TASK_W, n.w), slotH = Math.max(BPMN.TASK_H, n.h);
+const r = frame.rect(n.x, frame.start.get(n.laneId) + n.y, slotW, slotH);
+return [n.id, { x: r.x + (r.w - n.w) / 2, y: r.y + (r.h - n.h) / 2, w: n.w, h: n.h }];
 }));
 }
 function bpmnKeep(model, boxes) {
 return new Map(model.nodes.filter(n => n.kind === 'task').map(n => {
 const b = boxes.get(n.id), list = [];
 if (/^(user|service|manual|send|receive|script|businessRule)Task$/.test(n.src.type)) list.push({ x: b.x + 8, y: b.y + 8, w: BPMN.TASK_ICON, h: BPMN.TASK_ICON });
-const markers = (n.src.loop ? 1 : 0) + (n.src.compensation ? 1 : 0) + (n.src.type === 'subprocess' || n.src.type === 'callActivity' ? 1 : 0);
+if (n.src.expanded && bpmnText(n.label)) {
+list.push({ x: b.x + 8, y: b.y + 6, w: Math.min(b.w - 16, Math.max(80, bpmnText(n.label).length * FONT_M.title + 16)), h: 24 });
+}
+const hasSub = !n.src.expanded && (n.src.type === 'subprocess' || n.src.type === 'transaction' || n.src.type === 'adHocSubprocess' || n.src.type === 'callActivity');
+const hasAdHoc = n.src.type === 'adHocSubprocess';
+const markers = (n.src.loop ? 1 : 0) + (n.src.compensation ? 1 : 0) + (hasSub ? 1 : 0) + (hasAdHoc ? 1 : 0);
 if (markers > 0) {
 const w = markers * BPMN.SUB_MARK + (markers - 1) * 4;
 list.push({ x: b.x + (b.w - w) / 2, y: b.y + b.h - BPMN.SUB_MARK - 4, w, h: BPMN.SUB_MARK });
 }
 return [n.id, list];
 }));
+}
+function bpmnLayoutInner(node) {
+const inner = node.inner;
+const laneId = '__inner__';
+const subData = {
+diagramType: 'bpmn',
+direction: 'LR',
+lanes: [{ id: laneId, name: '' }],
+nodes: (inner.nodes || []).map(c => ({ ...c, laneId })),
+events: (inner.events || []).map(e => ({ ...e })),
+edges: (inner.edges || []).map(e => ({ ...e })),
+messages: [],
+dataItems: (inner.dataItems || []).map(d => ({ ...d })),
+dataLinks: (inner.dataLinks || []).map(d => ({ ...d })),
+groups: [],
+notes: (inner.notes || []).map(nt => ({ ...nt })),
+};
+if (subData.edges.length === 0) {
+const subModel = bpmnModel(subData);
+bpmnDirection();
+bpmnPrepareInners(subModel);
+const maxH = Math.max(BPMN.TASK_H, ...subModel.nodes.map(c => c.h));
+let curX = 0;
+subModel.nodes.forEach(c => {
+c.src.x = curX;
+c.src.y = Math.round((maxH - Math.max(BPMN.TASK_H, c.h)) / 8) * 4;
+curX += Math.max(BPMN.TASK_W, c.w) + 32;
+});
+subData.lanes[0].height = maxH + 48;
+routeDiagram(subData, { inner: true });
+} else {
+layoutDiagram(subData, { inner: true });
+}
+const bounds = bpmnInnerBounds(subData.geo);
+const innerW = Math.max(0, bounds.x1 - bounds.x0);
+const innerH = Math.max(0, bounds.y1 - bounds.y0);
+const titleW = bpmnText(node.label) ? Math.min(360, Math.ceil(bpmnText(node.label).length * FONT_M.title + 32)) : 0;
+const w = Math.max(220, Math.ceil(innerW + 48), titleW);
+const h = Math.max(140, Math.ceil(innerH + 68));
+return { w, h, bounds, geo: subData.geo };
+}
+function bpmnPrepareInners(model) {
+model.nodes.forEach(n => {
+if (n.src.expanded && n.src.inner && Array.isArray(n.src.inner.nodes) && n.src.inner.nodes.length) {
+const res = bpmnLayoutInner(n.src);
+n.w = res.w;
+n.h = res.h;
+n.innerLayout = res;
+} else {
+n.w = n.kind === 'task' ? BPMN.TASK_W : n.kind === 'event' ? BPMN.EVENT : BPMN.GATEWAY;
+n.h = n.kind === 'task' ? BPMN.TASK_H : n.w;
+}
+});
+}
+function bpmnExpandAdjust(model) {
+if (!model.nodes.some(n => n.w > BPMN.TASK_W || n.h > BPMN.TASK_H)) return;
+model.lanes.forEach(l => {
+const inLane = model.nodes.filter(n => n.laneId === l.id).sort((a, b) => a.x - b.x || a.y - b.y);
+for (let i = 0; i < inLane.length; i++) {
+const a = inLane[i], aw = Math.max(BPMN.TASK_W, a.w);
+for (let j = i + 1; j < inLane.length; j++) {
+const b = inLane[j];
+if (Math.abs(a.y - b.y) < 44 && b.x < a.x + aw + 32) {
+const shift = a.x + aw + 48 - b.x, cut = b.x - 1;
+model.nodes.forEach(m => { if (m.x >= cut) m.x += shift; });
+}
+}
+}
+if (!inLane.some(n => n.w > BPMN.TASK_W || n.h > BPMN.TASK_H)) return;
+const byY = [...inLane].sort((a, b) => a.y - b.y || a.x - b.x);
+const rows = [];
+byY.forEach(n => {
+if (!rows.length || n.y - rows[rows.length - 1][0].y >= 44) rows.push([n]);
+else rows[rows.length - 1].push(n);
+});
+const loops = laneLoopRooms(model.nodes, model.edges, model.lanes, l.id, nid => model.nodes.find(x => x.id === nid).x);
+if (rows.length === 1) {
+const rowH = Math.max(...rows[0].map(n => Math.max(BPMN.TASK_H, n.h)));
+const topPad = Math.max(32, loops.near || 0), botPad = Math.max(32, loops.far || 0);
+l.height = Math.max(l.height, rowH + topPad + botPad);
+const base = (loops.near || loops.far)
+? Math.max(topPad, Math.floor((l.height - botPad - rowH) / 4) * 4)
+: Math.round((l.height - rowH) / 8) * 4;
+rows[0].forEach(n => { n.y = base + Math.round((rowH - Math.max(BPMN.TASK_H, n.h)) / 8) * 4; });
+} else {
+let curY = model.lanes.length > 1 ? 56 : 36;
+rows.forEach(row => {
+const rowH = Math.max(...row.map(n => Math.max(BPMN.TASK_H, n.h)));
+row.forEach(n => { n.y = Math.round((curY + (rowH - Math.max(BPMN.TASK_H, n.h)) / 2) / 4) * 4; });
+curY += rowH + 40;
+});
+l.height = Math.max(l.height, curY - 40 + 36);
+}
+});
 }
 function bpmnAttachedEvents(data, model, boxes, routes, laneDividers, roomy) {
 const nodeAt = new Map(model.nodes.map(n => [n.src.id, boxes.get(n.id)]));
@@ -12074,32 +12270,42 @@ function bpmnDirection() {
 setLaneDirection(false);
 LE.DEC_H = LE.NODE_H;
 }
-function layoutDiagram(data) {
+function layoutDiagram(data, opts) {
 const model = bpmnModel(data);
 bpmnDirection();
+bpmnPrepareInners(model);
+const room = { after: Object.create(null), before: Object.create(null) };
+model.nodes.forEach(n => {
+if (n.w > BPMN.TASK_W) {
+const hasEv = model.events.some(v => v.host === n.id);
+room.after[n.id] = n.w - BPMN.TASK_W + (hasEv ? 64 : 56);
+}
+});
 const lanes = model.lanes.map(l => ({ id: l.id }));
 const nodes = model.nodes.map(n => ({ id: n.id, laneId: n.laneId, type: n.type, label: n.label }));
 const edges = [...model.edges, ...model.attached].map(e => ({ id: e.id, from: e.from, to: e.to, label: e.label }));
-runLayoutEngine(lanes, nodes, edges);
+runLayoutEngine(lanes, nodes, edges, Object.keys(room.after).length ? room : undefined);
 model.nodes.forEach((n, i) => { n.x = nodes[i].x; n.y = nodes[i].y; });
 model.lanes.forEach((l, i) => { l.height = lanes[i].height || LE.LANE_MIN; });
+bpmnExpandAdjust(model);
 bpmnMakeRoom(data, model);
 model.nodes.forEach(n => { n.src.x = n.x; n.src.y = n.y; });
 model.lanes.forEach(l => { l.src.height = l.height; });
-routeDiagram(data);
+routeDiagram(data, opts);
 }
 function bpmnMakeRoom(data, model) {
 if (!model.events.length) return;
 const frame = bpmnFrame(model.lanes, 0, 0), boxes = bpmnBoxes(model, frame);
 const dividers = model.lanes.slice(0, -1).map(l => frame.start.get(l.id) + l.height);
 const icons = bpmnAttachedEvents(data, model, boxes, bpmnMainRoutes(model, boxes, dividers), dividers, ['top', 'bottom']);
-const room = BPMN.ROOM_LR, slot = BPMN.TASK_H;
+const room = BPMN.ROOM_LR;
 model.lanes.forEach(l => {
 const inLane = model.nodes.filter(n => n.laneId === l.id);
 let before = 0, after = 0;
 model.events.forEach(v => {
 const host = inLane.find(n => n.id === v.host), icon = icons.get(v.id);
 if (!host || !icon) return;
+const slot = Math.max(BPMN.TASK_H, host.h);
 if (icon.side === 'top') before = Math.max(before, room - host.y);
 else if (icon.side === 'bottom') after = Math.max(after, room - (l.height - host.y - slot));
 });
@@ -12155,45 +12361,8 @@ const mean = seen.length ? seen.reduce((s, v) => s + v, 0) / seen.length : 0;
 return { p, after: mean > (model.lanes.length - 1) / 2 };
 });
 }
-function routeDiagram(data) {
-const model = bpmnModel(data);
-if (model.nodes.some(n => !Number.isFinite(n.src.x) || !Number.isFinite(n.src.y))) return layoutDiagram(data);
-bpmnDirection();
-model.nodes.forEach(n => { n.x = n.src.x; n.y = n.src.y; });
-model.lanes.forEach(l => {
-const need = Math.max(0, ...model.nodes.filter(n => n.laneId === l.id).map(n => n.y + BPMN.TASK_H + 24));
-l.height = Math.max(Number.isFinite(l.height) ? l.height : LE.LANE_MIN, need);
-});
-const groups = Array.isArray(data.laneGroups) ? data.laneGroups.filter(g => g && typeof g === 'object') : [];
-const maxDepth = groups.length ? Math.max(...groups.map(g => (Number.isFinite(g.depth) ? g.depth : 0) + 1)) : 0;
-const ownDepthOf = new Map();
-groups.forEach(g => {
-const d = (Number.isFinite(g.depth) ? g.depth : 0) + 1;
-(Array.isArray(g.laneIds) ? g.laneIds : []).forEach(id => {
-ownDepthOf.set(id, Math.max(ownDepthOf.get(id) || 0, d));
-});
-});
-const pill = Math.max(...model.lanes.map(l => bpmnPillW(l.src.name)));
-const gutter = Math.max(0, Math.ceil(BPMN.LANE_GUTTER * 2 + pill - (LE.START_X - 24)));
-const poolHeaderW = data.pool && bpmnText(data.pool.name) ? BPMN.POOL_HEADER : 0;
-const header = poolHeaderW + maxDepth * BPMN.POOL_HEADER;
-let along = Math.max(560, ...model.nodes.map(n => n.x + BPMN.TASK_W + BPMN.END_PAD)) + gutter;
-const across = model.lanes.reduce((s, l) => s + l.height, 0);
-const bars = bpmnBarSides(data, model);
-const sizeOf = list => (list.length ? list.length * (BPMN.BAR + BPMN.BAR_STACK) - BPMN.BAR_STACK + BPMN.BAR_GAP : 0);
-const before = bars.filter(b => !b.after), after = bars.filter(b => b.after);
-const left = header, top = sizeOf(before);
-const frame = bpmnFrame(model.lanes, left + gutter, top);
-const boxes = bpmnBoxes(model, frame);
-const laneX = l => poolHeaderW + (ownDepthOf.get(l.src.id) || 0) * BPMN.POOL_HEADER;
-const laneRect = (l, len) => {
-const lx = laneX(l);
-return { x: lx, y: top + frame.start.get(l.id), w: len + (header - lx), h: l.height };
-};
-const laneDividers = model.lanes.slice(0, -1).map(l => top + frame.start.get(l.id) + l.height);
+function bpmnPlaceShapeLabels(model, boxes, icons, routes, laneRect, along) {
 const nodeByid = new Map(model.nodes.map(n => [n.id, n]));
-const routes = bpmnMainRoutes(model, boxes, laneDividers);
-const icons = bpmnAttachedEvents(data, model, boxes, routes, laneDividers);
 const mainLabels = model.edges.filter(e => e.label && routes.has(e.id)).map(e => {
 const r = routes.get(e.id), size = bpmnLabelSize(e.label, LE.LABEL_MAX_W);
 return { x: r.midX - size.w / 2, y: r.midY - size.h / 2, ...size };
@@ -12222,6 +12391,49 @@ if (!model.attached.some(e => e.event === v.id) && icons.has(v.id)) {
 place(v.src.id, icons.get(v.id), v.label, ['bottomRight', 'topRight', 'right', 'below', 'left'], nodeByid.get(v.host).laneId);
 }
 });
+return labels;
+}
+function routeDiagram(data, opts) {
+const model = bpmnModel(data);
+if (model.nodes.some(n => !Number.isFinite(n.src.x) || !Number.isFinite(n.src.y))) return layoutDiagram(data, opts);
+bpmnDirection();
+bpmnPrepareInners(model);
+model.nodes.forEach(n => { n.x = n.src.x; n.y = n.src.y; });
+model.lanes.forEach(l => {
+const need = Math.max(0, ...model.nodes.filter(n => n.laneId === l.id).map(n => n.y + Math.max(BPMN.TASK_H, n.h) + 24));
+l.height = Math.max(Number.isFinite(l.height) ? l.height : LE.LANE_MIN, need);
+});
+const groups = Array.isArray(data.laneGroups) ? data.laneGroups.filter(g => g && typeof g === 'object') : [];
+const maxDepth = groups.length ? Math.max(...groups.map(g => (Number.isFinite(g.depth) ? g.depth : 0) + 1)) : 0;
+const ownDepthOf = new Map();
+groups.forEach(g => {
+const d = (Number.isFinite(g.depth) ? g.depth : 0) + 1;
+(Array.isArray(g.laneIds) ? g.laneIds : []).forEach(id => {
+ownDepthOf.set(id, Math.max(ownDepthOf.get(id) || 0, d));
+});
+});
+const pill = Math.max(...model.lanes.map(l => bpmnPillW(l.src.name)));
+const gutter = Math.max(0, Math.ceil(BPMN.LANE_GUTTER * 2 + pill - (LE.START_X - 24)));
+const poolHeaderW = data.pool && bpmnText(data.pool.name) ? BPMN.POOL_HEADER : 0;
+const header = poolHeaderW + maxDepth * BPMN.POOL_HEADER;
+let along = Math.max(560, ...model.nodes.map(n => n.x + Math.max(BPMN.TASK_W, n.w) + BPMN.END_PAD)) + gutter;
+const across = model.lanes.reduce((s, l) => s + l.height, 0);
+const bars = bpmnBarSides(data, model);
+const sizeOf = list => (list.length ? list.length * (BPMN.BAR + BPMN.BAR_STACK) - BPMN.BAR_STACK + BPMN.BAR_GAP : 0);
+const before = bars.filter(b => !b.after), after = bars.filter(b => b.after);
+const left = header, top = sizeOf(before);
+const frame = bpmnFrame(model.lanes, left + gutter, top);
+const boxes = bpmnBoxes(model, frame);
+const laneX = l => poolHeaderW + (ownDepthOf.get(l.src.id) || 0) * BPMN.POOL_HEADER;
+const laneRect = (l, len) => {
+const lx = laneX(l);
+return { x: lx, y: top + frame.start.get(l.id), w: len + (header - lx), h: l.height };
+};
+const laneDividers = model.lanes.slice(0, -1).map(l => top + frame.start.get(l.id) + l.height);
+const nodeByid = new Map(model.nodes.map(n => [n.id, n]));
+const routes = bpmnMainRoutes(model, boxes, laneDividers);
+const icons = bpmnAttachedEvents(data, model, boxes, routes, laneDividers);
+const labels = bpmnPlaceShapeLabels(model, boxes, icons, routes, laneRect, along);
 const reserved = [...labels.values()];
 const attached = routeAttachedEdges({
 boxes, eventBoxes: icons, routes, mainEdges: model.edges, labelMaxW: LE.LABEL_MAX_W, laneDividers, reserved,
@@ -12285,7 +12497,7 @@ if (!bpmnText(l.src.name)) return;
 const r = laneRect(l, along);
 pills.push({ x: r.x + 12, y: r.y + 12, w: bpmnPillW(l.src.name), h: BPMN.LANE_PILL_H });
 });
-bpmnGeo(data, model, { nameplates: pills, along, pool, laneGroups, laneRect, laneDividers, participants, boxes, icons, labels, routes, attached: attached.out, messages });
+bpmnGeo(data, model, { inner: !!(opts && opts.inner), nameplates: pills, along, pool, laneGroups, laneRect, laneDividers, participants, boxes, icons, labels, routes, attached: attached.out, messages });
 }
 const bpmnBorders = r => [{ x: r.x, y: r.y - 2, w: r.w, h: 4 }, { x: r.x, y: r.y + r.h - 2, w: r.w, h: 4 },
 { x: r.x - 2, y: r.y, w: 4, h: r.h }, { x: r.x + r.w - 2, y: r.y, w: 4, h: r.h }];
@@ -12502,14 +12714,6 @@ out.set(gr.id, { x: x0, y: y0, w: x1 - x0, h: y1 - y0, label });
 });
 return out;
 }
-const bpmnMovePath = (path, dx, dy) => path.replace(/([MLQA])([^MLQA]*)/g, (m, cmd, args) => {
-const v = args.trim().split(/\s+/).map(Number);
-for (let i = cmd === 'A' ? 5 : 0; i < v.length; i += 2) {
-v[i] = Math.round((v[i] + dx) * 10) / 10;
-v[i + 1] = Math.round((v[i + 1] + dy) * 10) / 10;
-}
-return `${cmd} ${v.join(' ')} `;
-}).trim();
 function bpmnGeo(data, model, g) {
 const { pool, boxes, icons, labels } = g;
 const laneGroups = g.laneGroups || new Map();
@@ -12529,7 +12733,9 @@ const messages = new Map();
 (data.messages || []).forEach(m => { const r = m && g.messages.get(m.id); if (r) messages.set(m.id, line(r, bpmnText(m.label))); });
 const lines = [...edges.values(), ...messages.values()];
 const pills = lines.filter(e => e.label).map(e => ({ x: e.midX - e.lw / 2, y: e.midY - e.lh / 2, w: e.lw, h: e.lh }));
-const solid = [...lanes.values(), ...laneGroups.values(), ...g.participants.values(), ...(pool ? [pool] : []), ...labels.values(), ...pills];
+const solid = g.inner
+? [...nodes.values(), ...events.values(), ...labels.values(), ...pills]
+: [...lanes.values(), ...laneGroups.values(), ...g.participants.values(), ...(pool ? [pool] : []), ...labels.values(), ...pills];
 lines.forEach(e => e.points.forEach(([x, y]) => solid.push({ x, y, w: 0, h: 0 })));
 const extent = list => ({ x0: Math.min(...list.map(r => r.x)), y0: Math.min(...list.map(r => r.y)),
 x1: Math.max(...list.map(r => r.x + r.w)), y1: Math.max(...list.map(r => r.y + r.h)) });
@@ -12539,8 +12745,10 @@ const shapes = new Map([...[...nodes].map(([id, r]) => [id, { ...r, round: round
 const taken = [...nodes.values(), ...events.values(), ...labels.values(), ...g.participants.values(), ...g.nameplates,
 ...laneGroups.values(), ...bpmnLegs(lines), ...pills];
 if (pool) taken.push(pool.header);
-const pe = extent([...lanes.values(), ...laneGroups.values()]);
-const poolBox = pool || { x: pe.x0, y: pe.y0, w: pe.x1 - pe.x0, h: pe.y1 - pe.y0 };
+const pe = extent(g.inner ? [...nodes.values(), ...events.values(), ...labels.values()] : [...lanes.values(), ...laneGroups.values()]);
+const poolBox = g.inner
+? { x: pe.x0 - 80, y: pe.y0 - 80, w: pe.x1 - pe.x0 + 160, h: pe.y1 - pe.y0 + 160 }
+: (pool || { x: pe.x0, y: pe.y0, w: pe.x1 - pe.x0, h: pe.y1 - pe.y0 });
 const solidExt = extent(solid);
 const { dataItems, dataLabels } = bpmnDataItems(data, shapes, taken, poolBox, solidExt, lanes, pool, g.laneDividers || [], laneGroups);
 dataLabels.forEach((lb, id) => labels.set(id, lb));
@@ -12549,40 +12757,33 @@ const notes = bpmnNotes(data, shapes, taken, extent(solid));
 const groups = bpmnGroups(data, shapes, labels);
 const extraPts = [...dataLinks.values()].flatMap(dl => dl.points.map(([x, y]) => ({ x, y, w: 0, h: 0 })));
 const all = extent(solid.concat([...dataItems.values(), ...dataLabels.values(), ...notes.values(), ...groups.values()], extraPts));
-const dx = BPMN.MARGIN - Math.min(0, all.x0), dy = BPMN.MARGIN - Math.min(0, all.y0);
+const dx = g.inner ? 0 : BPMN.MARGIN - Math.min(0, all.x0), dy = g.inner ? 0 : BPMN.MARGIN - Math.min(0, all.y0);
 const move = r => ({ ...r, x: r.x + dx, y: r.y + dy });
-const moveAll = map => {
-const out = Object.create(null);
-map.forEach((r, id) => { out[id] = move(r); });
-return out;
-};
-const moveLines = map => {
-const out = Object.create(null);
-map.forEach((e, id) => {
+const ofMap = m => { const o = Object.create(null); m.forEach((v, k) => { o[k] = v; }); return o; };
+const moveAll = map => { const out = Object.create(null); map.forEach((r, id) => { out[id] = move(r); }); return out; };
+const shifted = bpmnShiftGeo({
+nodes: ofMap(nodes), events: ofMap(events), dataItems: ofMap(dataItems),
+labels: ofMap(labels), notes: ofMap(notes), edges: ofMap(edges), dataLinks: ofMap(dataLinks),
+}, dx, dy);
+const messagesOut = Object.create(null);
+messages.forEach((e, id) => {
 const points = e.points.map(([x, y]) => [x + dx, y + dy]);
-out[id] = { ...e, path: bpmnMovePath(e.path, dx, dy), points, midX: e.midX + dx, midY: e.midY + dy };
+messagesOut[id] = { ...e, path: bpmnMovePath(e.path, dx, dy), points, midX: e.midX + dx, midY: e.midY + dy };
 });
-return out;
-};
-const moveDataLinks = map => {
-const out = Object.create(null);
-map.forEach((e, id) => {
-const points = e.points.map(([x, y]) => [x + dx, y + dy]);
-out[id] = { ...e, path: bpmnMovePath(e.path, dx, dy), points };
+const innersOut = Object.create(null);
+model.nodes.forEach(n => {
+if (!n.innerLayout) return;
+const box = shifted.nodes[n.src.id], { bounds, geo } = n.innerLayout;
+innersOut[n.src.id] = bpmnShiftGeo(geo, box.x + 24 - bounds.x0, box.y + 36 - bounds.y0);
 });
-return out;
-};
-const notesOut = moveAll(notes);
-Object.values(notesOut).forEach(n => { if (n.link) n.link = n.link.map(([x, y]) => [x + dx, y + dy]); });
 data.geo = {
 w: all.x1 + dx + BPMN.MARGIN, h: all.y1 + dy + BPMN.MARGIN, tb: false,
 pool: pool ? { ...move(pool), header: move(pool.header) } : null,
 lanes: moveAll(lanes), laneGroups: moveAll(laneGroups),
-participants: moveAll(g.participants), nodes: moveAll(nodes), events: moveAll(events),
-dataItems: moveAll(dataItems), groups: moveAll(groups),
-labels: moveAll(labels), notes: notesOut, edges: moveLines(edges), messages: moveLines(messages),
-dataLinks: moveDataLinks(dataLinks),
+participants: moveAll(g.participants), ...shifted,
+groups: moveAll(groups), messages: messagesOut,
 };
+if (Object.keys(innersOut).length) data.geo.inners = innersOut;
 }
 //@engine-end
 const MMD_UNSUPPORTED_STRICT = /^(c4dynamic|c4deployment|classdiagram(?:-v2)?|gitgraph|quadrantchart|requirementdiagram|sankey-beta|xychart-beta|block-beta|packet-beta|architecture-beta|zenuml|radar-beta|treemap-beta)(?:\s|$)/i;
@@ -12926,6 +13127,9 @@ const BPMN_EXPORT_NODE_TAGS = new Map([
 ['businessRuleTask', 'businessRuleTask'],
 ['subprocess', 'subProcess'],
 ['subProcess', 'subProcess'],
+['transaction', 'transaction'],
+['adHocSubprocess', 'adHocSubProcess'],
+['adHocSubProcess', 'adHocSubProcess'],
 ['callActivity', 'callActivity'],
 ['start', 'startEvent'],
 ['end', 'endEvent'],
@@ -13027,73 +13231,75 @@ function bpmnExportCenter(rect) {
 const b = bpmnExportBounds(rect);
 return b ? [b.x + b.w / 2, b.y + b.h / 2] : null;
 }
-function bpmnExportAllocateIds(data, alloc) {
+function bpmnExportAllocateScopeIds(data, alloc, allStores) {
 const list = (v) => (Array.isArray(v) ? v.filter((o) => o && typeof o === 'object') : []);
 const ids = {
-pool: null,
-parts: new Map(),
-lanes: new Map(),
-laneGroups: new Map(),
-nodes: new Map(),
-events: new Map(),
-edges: new Map(),
-messages: new Map(),
-dataItems: new Map(),
-dataStores: new Map(),
-dataObjects: new Map(),
-dataLinks: new Map(),
-groups: new Map(),
-categoryValues: new Map(),
-notes: new Map(),
-defs: null,
-collab: null,
-process: null,
-laneSet: null,
-ioSpec: null,
-category: null,
-diagram: null,
-plane: null,
+nodes: new Map(), events: new Map(), edges: new Map(),
+dataItems: new Map(), dataStores: new Map(), dataObjects: new Map(), dataLinks: new Map(),
+notes: new Map(), inners: new Map(), ioSpec: null,
+};
+for (const n of list(data.nodes)) ids.nodes.set(n.id, alloc(n.id, 'FlowNode'));
+for (const v of list(data.events)) ids.events.set(v.id, alloc(v.id, 'BoundaryEvent'));
+for (const e of list(data.edges)) ids.edges.set(e.id, alloc(e.id, 'Flow'));
+const dItems = list(data.dataItems);
+for (const d of dItems) ids.dataItems.set(d.id, alloc(d.id, d.kind === 'dataStore' ? 'DataStoreRef' : 'DataItem'));
+for (const d of dItems) {
+if (d.kind === 'dataStore') {
+const storeId = alloc(`${ids.dataItems.get(d.id)}_store`, 'DataStore');
+ids.dataStores.set(d.id, storeId);
+allStores.push({ d, storeId });
+} else if (d.kind === 'dataObject') {
+ids.dataObjects.set(d.id, alloc(`${ids.dataItems.get(d.id)}_obj`, 'DataObject'));
+}
+}
+for (const dl of list(data.dataLinks)) ids.dataLinks.set(dl.id, alloc(dl.id, 'DataAssoc'));
+for (const n of list(data.notes)) ids.notes.set(n.id, alloc(n.id, 'TextAnnotation'));
+if (dItems.some((d) => d.kind === 'dataInput' || d.kind === 'dataOutput')) {
+ids.ioSpec = alloc('IoSpecification_1', 'IoSpecification');
+}
+for (const n of list(data.nodes)) {
+if (n.expanded && n.inner && Array.isArray(n.inner.nodes)) {
+ids.inners.set(n.id, bpmnExportAllocateScopeIds(n.inner, alloc, allStores));
+}
+}
+return ids;
+}
+function bpmnExportAllocateIds(data, alloc) {
+const list = (v) => (Array.isArray(v) ? v.filter((o) => o && typeof o === 'object') : []);
+const allStores = [];
+const scope = bpmnExportAllocateScopeIds(data, alloc, allStores);
+const ids = {
+...scope, allStores, pool: null,
+parts: new Map(), lanes: new Map(), laneGroups: new Map(), messages: new Map(),
+groups: new Map(), categoryValues: new Map(),
+defs: null, collab: null, process: null, laneSet: null, category: null, diagram: null, plane: null,
 };
 if (data.pool && typeof data.pool === 'object') ids.pool = alloc(data.pool.id, 'Participant');
 for (const p of list(data.participants)) ids.parts.set(p.id, alloc(p.id, 'Participant'));
 for (const l of list(data.lanes)) ids.lanes.set(l.id, alloc(l.id, 'Lane'));
 for (const g of list(data.laneGroups)) ids.laneGroups.set(g.id, alloc(g.id, 'Lane'));
-for (const n of list(data.nodes)) ids.nodes.set(n.id, alloc(n.id, 'FlowNode'));
-for (const v of list(data.events)) ids.events.set(v.id, alloc(v.id, 'BoundaryEvent'));
-for (const e of list(data.edges)) ids.edges.set(e.id, alloc(e.id, 'Flow'));
 for (const m of list(data.messages)) ids.messages.set(m.id, alloc(m.id, 'MessageFlow'));
-const dItems = list(data.dataItems);
-for (const d of dItems) ids.dataItems.set(d.id, alloc(d.id, d.kind === 'dataStore' ? 'DataStoreRef' : 'DataItem'));
-for (const d of dItems) {
-if (d.kind === 'dataStore') ids.dataStores.set(d.id, alloc(`${ids.dataItems.get(d.id)}_store`, 'DataStore'));
-else if (d.kind === 'dataObject') ids.dataObjects.set(d.id, alloc(`${ids.dataItems.get(d.id)}_obj`, 'DataObject'));
-}
-for (const dl of list(data.dataLinks)) ids.dataLinks.set(dl.id, alloc(dl.id, 'DataAssoc'));
 const groups = list(data.groups);
 for (const g of groups) ids.groups.set(g.id, alloc(g.id, 'Group'));
 for (const g of groups) ids.categoryValues.set(g.id, alloc(`${ids.groups.get(g.id)}_cv`, 'CategoryValue'));
-for (const n of list(data.notes)) ids.notes.set(n.id, alloc(n.id, 'TextAnnotation'));
 ids.defs = alloc('Definitions_1', 'Definitions');
 if (ids.pool || ids.parts.size > 0) ids.collab = alloc('Collaboration_1', 'Collaboration');
 ids.process = alloc('Process_1', 'Process');
 ids.laneSet = alloc('LaneSet_1', 'LaneSet');
-if (dItems.some((d) => d.kind === 'dataInput' || d.kind === 'dataOutput')) {
-ids.ioSpec = alloc('IoSpecification_1', 'IoSpecification');
-}
 if (groups.length > 0) ids.category = alloc('Category_1', 'Category');
 ids.diagram = alloc('BPMNDiagram_1', 'BPMNDiagram');
 ids.plane = alloc('BPMNPlane_1', 'BPMNPlane');
 return ids;
 }
-function bpmnExportBuildNotes(data, ids, alloc) {
+function bpmnExportBuildNotes(data, ids, alloc, indent = '    ', rootIds = ids) {
 const notes = Array.isArray(data.notes) ? data.notes.filter((n) => n && typeof n === 'object') : [];
 const resolveEnd = (rawId) => {
 if (ids.nodes.has(rawId)) return { xmlId: ids.nodes.get(rawId), inCollab: false };
 if (ids.events.has(rawId)) return { xmlId: ids.events.get(rawId), inCollab: false };
 if (ids.dataItems.has(rawId)) return { xmlId: ids.dataItems.get(rawId), inCollab: false };
-if (ids.groups.has(rawId)) return { xmlId: ids.groups.get(rawId), inCollab: false };
-if (ids.parts.has(rawId)) return { xmlId: ids.parts.get(rawId), inCollab: true };
-if (data.pool && rawId === data.pool.id && ids.pool) return { xmlId: ids.pool, inCollab: true };
+if (rootIds.groups && rootIds.groups.has(rawId) && ids === rootIds) return { xmlId: rootIds.groups.get(rawId), inCollab: false };
+if (ids === rootIds && rootIds.parts.has(rawId)) return { xmlId: rootIds.parts.get(rawId), inCollab: true };
+if (ids === rootIds && data.pool && rawId === data.pool.id && rootIds.pool) return { xmlId: rootIds.pool, inCollab: true };
 return null;
 };
 const procLines = [];
@@ -13111,14 +13317,15 @@ seen.add(target.xmlId);
 resolved.push({ rawId: tid, ...target });
 }
 }
-const inCollab = Boolean(ids.collab && resolved.some((t) => t.inCollab));
+const inCollab = Boolean(rootIds.collab && resolved.some((t) => t.inCollab));
 const bucket = inCollab ? collabLines : procLines;
-bucket.push(bpmnExportTag('    ', 'textAnnotation', [['id', noteXmlId]], [
-`      <text>${bpmnExportText(note.text || '')}</text>`,
+const useIndent = inCollab ? '    ' : indent;
+bucket.push(bpmnExportTag(useIndent, 'textAnnotation', [['id', noteXmlId]], [
+`${useIndent}  <text>${bpmnExportText(note.text || '')}</text>`,
 ]));
 resolved.forEach((t, idx) => {
 const assocXmlId = alloc(`${noteXmlId}_assoc`, 'Association');
-bucket.push(bpmnExportTag('    ', 'association', [
+bucket.push(bpmnExportTag(useIndent, 'association', [
 ['id', assocXmlId],
 ['sourceRef', t.xmlId],
 ['targetRef', noteXmlId],
@@ -13192,10 +13399,9 @@ return undefined;
 }
 function bpmnExportRootExtras(data, ids) {
 const out = [];
-for (const d of Array.isArray(data.dataItems) ? data.dataItems : []) {
-if (!d || d.kind !== 'dataStore' || !ids.dataStores.has(d.id)) continue;
+for (const { d, storeId } of ids.allStores) {
 const name = bpmnExportLabel(d.label);
-out.push(bpmnExportTag('  ', 'dataStore', [['id', ids.dataStores.get(d.id)], ['name', name || undefined]]));
+out.push(bpmnExportTag('  ', 'dataStore', [['id', storeId], ['name', name || undefined]]));
 }
 if (ids.category) {
 const cvs = [];
@@ -13208,49 +13414,45 @@ if (cvs.length) out.push(bpmnExportTag('  ', 'category', [['id', ids.category]],
 }
 return out;
 }
-function bpmnExportBuildDataAndGroups(data, ids, alloc) {
+function bpmnExportBuildDataAndGroups(data, ids, alloc, indent = '    ', rootIds = ids) {
+const ind2 = `${indent}  `, ind3 = `${indent}    `;
 const dItems = Array.isArray(data.dataItems) ? data.dataItems.filter((d) => d && typeof d === 'object') : [];
 const dLinks = Array.isArray(data.dataLinks) ? data.dataLinks.filter((dl) => dl && typeof dl === 'object') : [];
-const groups = Array.isArray(data.groups) ? data.groups.filter((g) => g && typeof g === 'object') : [];
-const ioLines = [];
-const dataLines = [];
-const groupLines = [];
-const groupAssocs = [];
+const groups = ids === rootIds && Array.isArray(data.groups) ? data.groups.filter((g) => g && typeof g === 'object') : [];
+const ioLines = [], dataLines = [], groupLines = [], groupAssocs = [];
 const stateTag = (d, did) => {
 const st = bpmnExportLabel(d.state);
-return st ? [bpmnExportTag('      ', 'dataState', [['id', alloc(`${did}_state`, 'DataState')], ['name', st]])] : undefined;
+return st ? [bpmnExportTag(ind2, 'dataState', [['id', alloc(`${did}_state`, 'DataState')], ['name', st]])] : undefined;
 };
 if (ids.ioSpec) {
-const ioBody = [];
-const inIds = [], outIds = [];
+const ioBody = [], inIds = [], outIds = [];
 for (const d of dItems) {
 if (d.kind !== 'dataInput' && d.kind !== 'dataOutput') continue;
 const did = ids.dataItems.get(d.id);
 if (!did) continue;
 const name = bpmnExportLabel(d.label);
-const attrs = [['id', did], ['name', name || undefined], ['isCollection', d.collection ? 'true' : undefined]];
-ioBody.push(bpmnExportTag('      ', d.kind, attrs, stateTag(d, did)));
+ioBody.push(bpmnExportTag(ind2, d.kind, [['id', did], ['name', name || undefined], ['isCollection', d.collection ? 'true' : undefined]], stateTag(d, did)));
 if (d.kind === 'dataInput') inIds.push(did);
 else outIds.push(did);
 }
-ioBody.push(bpmnExportTag('      ', 'inputSet', [['id', alloc('InputSet_1', 'InputSet')]],
-inIds.map((id) => `        <dataInputRefs>${bpmnExportText(id)}</dataInputRefs>`)));
-ioBody.push(bpmnExportTag('      ', 'outputSet', [['id', alloc('OutputSet_1', 'OutputSet')]],
-outIds.map((id) => `        <dataOutputRefs>${bpmnExportText(id)}</dataOutputRefs>`)));
-ioLines.push(bpmnExportTag('    ', 'ioSpecification', [['id', ids.ioSpec]], ioBody));
+ioBody.push(bpmnExportTag(ind2, 'inputSet', [['id', alloc('InputSet_1', 'InputSet')]],
+inIds.map((id) => `${ind3}<dataInputRefs>${bpmnExportText(id)}</dataInputRefs>`)));
+ioBody.push(bpmnExportTag(ind2, 'outputSet', [['id', alloc('OutputSet_1', 'OutputSet')]],
+outIds.map((id) => `${ind3}<dataOutputRefs>${bpmnExportText(id)}</dataOutputRefs>`)));
+ioLines.push(bpmnExportTag(indent, 'ioSpecification', [['id', ids.ioSpec]], ioBody));
 }
 for (const d of dItems) {
 const did = ids.dataItems.get(d.id);
 if (!did) continue;
 const name = bpmnExportLabel(d.label);
 if (d.kind === 'dataStore') {
-dataLines.push(bpmnExportTag('    ', 'dataStoreReference', [
+dataLines.push(bpmnExportTag(indent, 'dataStoreReference', [
 ['id', did], ['name', name || undefined], ['dataStoreRef', ids.dataStores.get(d.id)],
 ], stateTag(d, did)));
 } else if (d.kind === 'dataObject') {
 const objId = ids.dataObjects.get(d.id);
-dataLines.push(bpmnExportTag('    ', 'dataObject', [['id', objId], ['isCollection', d.collection ? 'true' : undefined]]));
-dataLines.push(bpmnExportTag('    ', 'dataObjectReference', [
+dataLines.push(bpmnExportTag(indent, 'dataObject', [['id', objId], ['isCollection', d.collection ? 'true' : undefined]]));
+dataLines.push(bpmnExportTag(indent, 'dataObjectReference', [
 ['id', did], ['name', name || undefined], ['dataObjectRef', objId],
 ], stateTag(d, did)));
 }
@@ -13265,27 +13467,27 @@ for (const dl of dLinks) {
 const lid = ids.dataLinks.get(dl.id);
 if (!lid) continue;
 if (ids.dataItems.has(dl.from) && (ids.nodes.has(dl.to) || ids.events.has(dl.to))) {
-pushStepLink(dl.to, 'inLines', bpmnExportTag('      ', 'dataInputAssociation', [['id', lid]], [
-`        <sourceRef>${bpmnExportText(ids.dataItems.get(dl.from))}</sourceRef>`,
+pushStepLink(dl.to, 'inLines', bpmnExportTag(ind2, 'dataInputAssociation', [['id', lid]], [
+`${ind3}<sourceRef>${bpmnExportText(ids.dataItems.get(dl.from))}</sourceRef>`,
 ]));
 } else if ((ids.nodes.has(dl.from) || ids.events.has(dl.from)) && ids.dataItems.has(dl.to)) {
-pushStepLink(dl.from, 'outLines', bpmnExportTag('      ', 'dataOutputAssociation', [['id', lid]], [
-`        <targetRef>${bpmnExportText(ids.dataItems.get(dl.to))}</targetRef>`,
+pushStepLink(dl.from, 'outLines', bpmnExportTag(ind2, 'dataOutputAssociation', [['id', lid]], [
+`${ind3}<targetRef>${bpmnExportText(ids.dataItems.get(dl.to))}</targetRef>`,
 ]));
 }
 }
 const targetXmlOf = (tid) => (ids.nodes.has(tid) ? ids.nodes.get(tid) : ids.events.has(tid) ? ids.events.get(tid) : ids.dataItems.has(tid) ? ids.dataItems.get(tid) : null);
 for (const g of groups) {
-const gid = ids.groups.get(g.id);
+const gid = rootIds.groups.get(g.id);
 if (!gid) continue;
-groupLines.push(bpmnExportTag('    ', 'group', [['id', gid], ['categoryValueRef', ids.categoryValues.get(g.id)]]));
+groupLines.push(bpmnExportTag(indent, 'group', [['id', gid], ['categoryValueRef', rootIds.categoryValues.get(g.id)]]));
 const seen = new Set();
 for (const tid of Array.isArray(g.targets) ? g.targets : []) {
 const targetXml = targetXmlOf(tid);
 if (!targetXml || seen.has(targetXml)) continue;
 seen.add(targetXml);
 const assocXmlId = alloc(`${gid}_assoc`, 'Association');
-groupLines.push(bpmnExportTag('    ', 'association', [['id', assocXmlId], ['sourceRef', gid], ['targetRef', targetXml]]));
+groupLines.push(bpmnExportTag(indent, 'association', [['id', assocXmlId], ['sourceRef', gid], ['targetRef', targetXml]]));
 groupAssocs.push({ assocXmlId, groupId: g.id, targetId: tid });
 }
 }
@@ -13339,28 +13541,15 @@ return bpmnExportTag(indent, 'lane', [['id', gid], ['name', name || undefined]],
 };
 return bpmnExportTag('    ', 'laneSet', [['id', ids.laneSet]], childrenOf(null).map((c) => renderNode(c, '      ')));
 }
-function bpmnExportBuildProcess(data, ids, alloc, procNotes, built) {
-const lanes = Array.isArray(data.lanes) ? data.lanes.filter((l) => l && typeof l === 'object') : [];
-const laneGroups = Array.isArray(data.laneGroups) ? data.laneGroups.filter((g) => g && typeof g === 'object') : [];
+function bpmnExportBuildScopeBody(data, ids, alloc, indent, procNotes, built, rootIds) {
+const ind2 = `${indent}  `;
 const nodes = Array.isArray(data.nodes) ? data.nodes.filter((n) => n && typeof n === 'object') : [];
 const events = Array.isArray(data.events) ? data.events.filter((v) => v && typeof v === 'object') : [];
 const edges = Array.isArray(data.edges) ? data.edges.filter((e) => e && typeof e === 'object') : [];
-const body = [];
-if (lanes.length > 0) {
-const byLane = new Map(lanes.map((l) => [l.id, []]));
-for (const n of nodes) {
-const targetLane = byLane.has(n.laneId) ? n.laneId : lanes[0].id;
-const nid = ids.nodes.get(n.id);
-if (nid) byLane.get(targetLane).push(nid);
-}
-body.push(bpmnExportBuildLaneSet(lanes, laneGroups, byLane, ids, alloc));
-}
-body.push(...built.ioLines);
+const body = [...built.ioLines];
 const defaultOf = new Map();
 for (const e of edges) {
-if (e.default === true && ids.edges.has(e.id) && !defaultOf.has(e.from)) {
-defaultOf.set(e.from, ids.edges.get(e.id));
-}
+if (e.default === true && ids.edges.has(e.id) && !defaultOf.has(e.from)) defaultOf.set(e.from, ids.edges.get(e.id));
 }
 for (const n of nodes) {
 const nid = ids.nodes.get(n.id);
@@ -13372,50 +13561,63 @@ const isActivity = !isEvent && !tag.endsWith('Gateway');
 const canDefault = !isEvent && n.type !== 'parallel' && n.type !== 'eventBased' && n.type !== 'parallelEventBased';
 const defFlow = canDefault && defaultOf.has(n.id) ? defaultOf.get(n.id) : undefined;
 const attrs = [['id', nid], ['name', name || undefined], ['default', defFlow]];
+if (tag === 'startEvent' && n.interrupting === false) attrs.push(['isInterrupting', 'false']);
+if (tag === 'subProcess' && n.eventSubprocess === true) attrs.push(['triggeredByEvent', 'true']);
 if (isEvent && n.event === 'parallelMultiple') attrs.push(['parallelMultiple', 'true']);
 if (n.type === 'parallelEventBased') attrs.push(['eventGatewayType', 'Parallel'], ['instantiate', 'true']);
 if (isActivity && n.compensation === true) attrs.push(['isForCompensation', 'true']);
 const baseKids = (isEvent ? bpmnExportEventChildren(n, nid, alloc) : isActivity ? bpmnExportActivityChildren(n) : undefined) || [];
 const dlKids = built.stepDataLinks.get(n.id);
-const allKids = dlKids ? [...baseKids, ...dlKids.inLines, ...dlKids.outLines] : baseKids;
-body.push(bpmnExportTag('    ', tag, attrs, allKids.length ? allKids : undefined));
+const allKids = dlKids ? [...baseKids, ...dlKids.inLines, ...dlKids.outLines] : [...baseKids];
+if (n.expanded && n.inner && ids.inners.has(n.id)) {
+const innerIds = ids.inners.get(n.id);
+const innerNotes = bpmnExportBuildNotes(n.inner, innerIds, alloc, ind2, rootIds);
+innerIds.assocs = innerNotes.assocs;
+const innerBuilt = bpmnExportBuildDataAndGroups(n.inner, innerIds, alloc, ind2, rootIds);
+allKids.push(...bpmnExportBuildScopeBody(n.inner, innerIds, alloc, ind2, innerNotes.procLines, innerBuilt, rootIds));
+}
+body.push(bpmnExportTag(indent, tag, attrs, allKids.length ? allKids : undefined));
 }
 for (const v of events) {
-const vid = ids.events.get(v.id);
-const hostXmlId = ids.nodes.get(v.host);
+const vid = ids.events.get(v.id), hostXmlId = ids.nodes.get(v.host);
 if (!vid || !hostXmlId) continue;
-const name = bpmnExportLabel(v.label);
-const parallelAttr = v.event === 'parallelMultiple' ? 'true' : undefined;
 const baseKids = bpmnExportEventChildren(v, vid, alloc) || [];
 const dlKids = built.stepDataLinks.get(v.id);
 const allKids = dlKids ? [...baseKids, ...dlKids.inLines, ...dlKids.outLines] : baseKids;
-body.push(bpmnExportTag('    ', 'boundaryEvent', [
-['id', vid],
-['name', name || undefined],
-['attachedToRef', hostXmlId],
+body.push(bpmnExportTag(indent, 'boundaryEvent', [
+['id', vid], ['name', bpmnExportLabel(v.label) || undefined], ['attachedToRef', hostXmlId],
 ['cancelActivity', v.interrupting === false ? 'false' : 'true'],
-['parallelMultiple', parallelAttr],
+['parallelMultiple', v.event === 'parallelMultiple' ? 'true' : undefined],
 ], allKids.length ? allKids : undefined));
 }
 body.push(...built.dataLines);
 const stepRef = (id) => (ids.nodes.has(id) ? ids.nodes.get(id) : ids.events.has(id) ? ids.events.get(id) : null);
 for (const e of edges) {
-const eid = ids.edges.get(e.id);
-const src = stepRef(e.from);
-const tgt = stepRef(e.to);
+const eid = ids.edges.get(e.id), src = stepRef(e.from), tgt = stepRef(e.to);
 if (!eid || !src || !tgt) continue;
-const name = bpmnExportLabel(e.label);
-const children = e.conditional === true
-? [bpmnExportTag('      ', 'conditionExpression', [['xsi:type', 'tFormalExpression']])]
-: undefined;
-body.push(bpmnExportTag('    ', 'sequenceFlow', [
-['id', eid],
-['name', name || undefined],
-['sourceRef', src],
-['targetRef', tgt],
+const children = e.conditional === true ? [bpmnExportTag(ind2, 'conditionExpression', [['xsi:type', 'tFormalExpression']])] : undefined;
+body.push(bpmnExportTag(indent, 'sequenceFlow', [
+['id', eid], ['name', bpmnExportLabel(e.label) || undefined], ['sourceRef', src], ['targetRef', tgt],
 ], children));
 }
 body.push(...procNotes, ...built.groupLines);
+return body;
+}
+function bpmnExportBuildProcess(data, ids, alloc, procNotes, built) {
+const lanes = Array.isArray(data.lanes) ? data.lanes.filter((l) => l && typeof l === 'object') : [];
+const laneGroups = Array.isArray(data.laneGroups) ? data.laneGroups.filter((g) => g && typeof g === 'object') : [];
+const nodes = Array.isArray(data.nodes) ? data.nodes.filter((n) => n && typeof n === 'object') : [];
+const body = [];
+if (lanes.length > 0) {
+const byLane = new Map(lanes.map((l) => [l.id, []]));
+for (const n of nodes) {
+const targetLane = byLane.has(n.laneId) ? n.laneId : lanes[0].id;
+const nid = ids.nodes.get(n.id);
+if (nid) byLane.get(targetLane).push(nid);
+}
+body.push(bpmnExportBuildLaneSet(lanes, laneGroups, byLane, ids, alloc));
+}
+body.push(...bpmnExportBuildScopeBody(data, ids, alloc, '    ', procNotes, built, ids));
 const procName = ids.collab ? undefined : (bpmnExportLabel(data.title) || undefined);
 return bpmnExportTag('  ', 'process', [['id', ids.process], ['name', procName], ['isExecutable', 'false']], body);
 }
@@ -13425,20 +13627,16 @@ const b = bpmnExportBounds(rect);
 if (!b) return null;
 const children = [
 bpmnExportTag('        ', 'dc:Bounds', [
-['x', bpmnExportNum(b.x)],
-['y', bpmnExportNum(b.y)],
-['width', bpmnExportNum(b.w)],
-['height', bpmnExportNum(b.h)],
+['x', bpmnExportNum(b.x)], ['y', bpmnExportNum(b.y)],
+['width', bpmnExportNum(b.w)], ['height', bpmnExportNum(b.h)],
 ]),
 ];
 const lb = bpmnExportBounds(labelRect);
 if (lb) {
 children.push(bpmnExportTag('        ', 'bpmndi:BPMNLabel', [], [
 bpmnExportTag('          ', 'dc:Bounds', [
-['x', bpmnExportNum(lb.x)],
-['y', bpmnExportNum(lb.y)],
-['width', bpmnExportNum(lb.w)],
-['height', bpmnExportNum(lb.h)],
+['x', bpmnExportNum(lb.x)], ['y', bpmnExportNum(lb.y)],
+['width', bpmnExportNum(lb.w)], ['height', bpmnExportNum(lb.h)],
 ]),
 ]));
 }
@@ -13448,8 +13646,7 @@ function bpmnExportEdgeTag(id, bpmnElement, points, labelGeo) {
 const validPts = (Array.isArray(points) ? points : []).filter((p) => Array.isArray(p) && Number.isFinite(Number(p[0])) && Number.isFinite(Number(p[1])));
 if (validPts.length < 2) return null;
 const children = validPts.map(([x, y]) => bpmnExportTag('        ', 'di:waypoint', [
-['x', bpmnExportNum(x)],
-['y', bpmnExportNum(y)],
+['x', bpmnExportNum(x)], ['y', bpmnExportNum(y)],
 ]));
 if (labelGeo && labelGeo.label && Number.isFinite(Number(labelGeo.midX)) && Number.isFinite(Number(labelGeo.midY))
 && Number(labelGeo.lw) > 0 && Number(labelGeo.lh) > 0) {
@@ -13457,26 +13654,21 @@ children.push(bpmnExportTag('        ', 'bpmndi:BPMNLabel', [], [
 bpmnExportTag('          ', 'dc:Bounds', [
 ['x', bpmnExportNum(Number(labelGeo.midX) - Number(labelGeo.lw) / 2)],
 ['y', bpmnExportNum(Number(labelGeo.midY) - Number(labelGeo.lh) / 2)],
-['width', bpmnExportNum(labelGeo.lw)],
-['height', bpmnExportNum(labelGeo.lh)],
+['width', bpmnExportNum(labelGeo.lw)], ['height', bpmnExportNum(labelGeo.lh)],
 ]),
 ]));
 }
 return bpmnExportTag('      ', 'bpmndi:BPMNEdge', [['id', id], ['bpmnElement', bpmnElement]], children);
 }
 function bpmnExportFallbackPoints(fromRect, toRect) {
-const a = bpmnExportCenter(fromRect);
-const b = bpmnExportCenter(toRect);
+const a = bpmnExportCenter(fromRect), b = bpmnExportCenter(toRect);
 return a && b ? [a, b] : null;
 }
 function bpmnExportRectOf(rawId, data, geo) {
 if (!geo) return null;
-return bpmnExportOwn(geo.nodes, rawId)
-|| bpmnExportOwn(geo.events, rawId)
-|| bpmnExportOwn(geo.dataItems, rawId)
-|| bpmnExportOwn(geo.groups, rawId)
-|| bpmnExportOwn(geo.participants, rawId)
-|| (data.pool && rawId === data.pool.id ? geo.pool : null)
+return bpmnExportOwn(geo.nodes, rawId) || bpmnExportOwn(geo.events, rawId)
+|| bpmnExportOwn(geo.dataItems, rawId) || bpmnExportOwn(geo.groups, rawId)
+|| bpmnExportOwn(geo.participants, rawId) || (data.pool && rawId === data.pool.id ? geo.pool : null)
 || bpmnExportOwn(geo.notes, rawId);
 }
 function bpmnExportBuildDiagram(data, ids, alloc, assocs, groupAssocs) {
@@ -13488,6 +13680,11 @@ const pushShape = (xmlId, rect, extra, labelRect) => {
 const tag = bpmnExportShapeTag(alloc(`${xmlId}_di`, 'Shape'), xmlId, rect, extra, labelRect);
 if (tag) planeItems.push(tag);
 };
+const pushEdge = (xmlId, points, labelGeo) => {
+const tag = bpmnExportEdgeTag(alloc(`${xmlId}_di`, 'Edge'), xmlId, points, labelGeo);
+if (tag) planeItems.push(tag);
+};
+const isSubType = (t) => t === 'subprocess' || t === 'subProcess' || t === 'transaction' || t === 'adHocSubprocess' || t === 'adHocSubProcess';
 if (data.pool && ids.pool && geo.pool) pushShape(ids.pool, geo.pool, [['isHorizontal', horiz]]);
 for (const g of Array.isArray(data.laneGroups) ? data.laneGroups : []) {
 const hg = g && ids.laneGroups.has(g.id) ? bpmnExportOwn(geo.laneGroups, g.id) : null;
@@ -13504,73 +13701,69 @@ for (const p of Array.isArray(data.participants) ? data.participants : []) {
 const r = p && ids.parts.has(p.id) ? bpmnExportOwn(geo.participants, p.id) : null;
 if (r) pushShape(ids.parts.get(p.id), r, [['isHorizontal', horiz]]);
 }
-for (const n of Array.isArray(data.nodes) ? data.nodes : []) {
-const r = n && ids.nodes.has(n.id) ? bpmnExportOwn(geo.nodes, n.id) : null;
+const emitScopeDi = (scopeData, scopeIds, scopeGeo, scopeAssocs) => {
+for (const n of Array.isArray(scopeData.nodes) ? scopeData.nodes : []) {
+const r = n && scopeIds.nodes.has(n.id) ? bpmnExportOwn(scopeGeo.nodes, n.id) : null;
 if (!r) continue;
 const extra = [];
 if (n.type === 'exclusive') extra.push(['isMarkerVisible', 'true']);
-if (n.type === 'subprocess' || n.type === 'subProcess') extra.push(['isExpanded', 'false']);
-pushShape(ids.nodes.get(n.id), r, extra, bpmnExportOwn(geo.labels, n.id));
+if (isSubType(n.type)) extra.push(['isExpanded', n.expanded ? 'true' : 'false']);
+pushShape(scopeIds.nodes.get(n.id), r, extra, bpmnExportOwn(scopeGeo.labels, n.id));
+if (n.expanded && n.inner && scopeIds.inners.has(n.id) && scopeGeo.inners && bpmnExportOwn(scopeGeo.inners, n.id)) {
+const innerIds = scopeIds.inners.get(n.id);
+emitScopeDi(n.inner, innerIds, bpmnExportOwn(scopeGeo.inners, n.id), innerIds.assocs || []);
 }
-for (const v of Array.isArray(data.events) ? data.events : []) {
-const r = v && ids.events.has(v.id) ? bpmnExportOwn(geo.events, v.id) : null;
-if (r) pushShape(ids.events.get(v.id), r, [], bpmnExportOwn(geo.labels, v.id));
 }
-for (const d of Array.isArray(data.dataItems) ? data.dataItems : []) {
-const r = d && ids.dataItems.has(d.id) ? bpmnExportOwn(geo.dataItems, d.id) : null;
-if (r) pushShape(ids.dataItems.get(d.id), r, [], bpmnExportOwn(geo.labels, d.id));
+for (const v of Array.isArray(scopeData.events) ? scopeData.events : []) {
+const r = v && scopeIds.events.has(v.id) ? bpmnExportOwn(scopeGeo.events, v.id) : null;
+if (r) pushShape(scopeIds.events.get(v.id), r, [], bpmnExportOwn(scopeGeo.labels, v.id));
 }
+for (const d of Array.isArray(scopeData.dataItems) ? scopeData.dataItems : []) {
+const r = d && scopeIds.dataItems.has(d.id) ? bpmnExportOwn(scopeGeo.dataItems, d.id) : null;
+if (r) pushShape(scopeIds.dataItems.get(d.id), r, [], bpmnExportOwn(scopeGeo.labels, d.id));
+}
+for (const n of Array.isArray(scopeData.notes) ? scopeData.notes : []) {
+const r = n && scopeIds.notes.has(n.id) ? bpmnExportOwn(scopeGeo.notes, n.id) : null;
+if (r) pushShape(scopeIds.notes.get(n.id), r);
+}
+for (const e of Array.isArray(scopeData.edges) ? scopeData.edges : []) {
+if (!e || !scopeIds.edges.has(e.id)) continue;
+const g = bpmnExportOwn(scopeGeo.edges, e.id);
+const pts = g && Array.isArray(g.points) && g.points.length >= 2
+? g.points : bpmnExportFallbackPoints(bpmnExportRectOf(e.from, scopeData, scopeGeo), bpmnExportRectOf(e.to, scopeData, scopeGeo));
+pushEdge(scopeIds.edges.get(e.id), pts, g);
+}
+for (const dl of Array.isArray(scopeData.dataLinks) ? scopeData.dataLinks : []) {
+if (!dl || !scopeIds.dataLinks.has(dl.id)) continue;
+const g = bpmnExportOwn(scopeGeo.dataLinks, dl.id);
+const pts = g && Array.isArray(g.points) && g.points.length >= 2
+? g.points : bpmnExportFallbackPoints(bpmnExportRectOf(dl.from, scopeData, scopeGeo), bpmnExportRectOf(dl.to, scopeData, scopeGeo));
+pushEdge(scopeIds.dataLinks.get(dl.id), pts);
+}
+for (const a of scopeAssocs) {
+const noteGeo = bpmnExportOwn(scopeGeo.notes, a.noteId);
+const pts = a.isPrimary && noteGeo && Array.isArray(noteGeo.link) && noteGeo.link.length >= 2
+? [noteGeo.link[1], noteGeo.link[0]] : bpmnExportFallbackPoints(bpmnExportRectOf(a.targetId, scopeData, scopeGeo), noteGeo);
+pushEdge(a.assocXmlId, pts);
+}
+};
 for (const g of Array.isArray(data.groups) ? data.groups : []) {
 const r = g && ids.groups.has(g.id) ? bpmnExportOwn(geo.groups, g.id) : null;
 if (r) pushShape(ids.groups.get(g.id), r);
 }
-for (const n of Array.isArray(data.notes) ? data.notes : []) {
-const r = n && ids.notes.has(n.id) ? bpmnExportOwn(geo.notes, n.id) : null;
-if (r) pushShape(ids.notes.get(n.id), r);
-}
-const pushEdge = (xmlId, points, labelGeo) => {
-const tag = bpmnExportEdgeTag(alloc(`${xmlId}_di`, 'Edge'), xmlId, points, labelGeo);
-if (tag) planeItems.push(tag);
-};
-for (const e of Array.isArray(data.edges) ? data.edges : []) {
-if (!e || !ids.edges.has(e.id)) continue;
-const g = bpmnExportOwn(geo.edges, e.id);
-const pts = g && Array.isArray(g.points) && g.points.length >= 2
-? g.points
-: bpmnExportFallbackPoints(bpmnExportRectOf(e.from, data, geo), bpmnExportRectOf(e.to, data, geo));
-pushEdge(ids.edges.get(e.id), pts, g);
-}
+emitScopeDi(data, ids, geo, assocs);
 for (const m of Array.isArray(data.messages) ? data.messages : []) {
 if (!m || !ids.messages.has(m.id)) continue;
 const g = bpmnExportOwn(geo.messages, m.id);
 const pts = g && Array.isArray(g.points) && g.points.length >= 2
-? g.points
-: bpmnExportFallbackPoints(bpmnExportRectOf(m.from, data, geo), bpmnExportRectOf(m.to, data, geo));
+? g.points : bpmnExportFallbackPoints(bpmnExportRectOf(m.from, data, geo), bpmnExportRectOf(m.to, data, geo));
 pushEdge(ids.messages.get(m.id), pts, g);
-}
-for (const dl of Array.isArray(data.dataLinks) ? data.dataLinks : []) {
-if (!dl || !ids.dataLinks.has(dl.id)) continue;
-const g = bpmnExportOwn(geo.dataLinks, dl.id);
-const pts = g && Array.isArray(g.points) && g.points.length >= 2
-? g.points
-: bpmnExportFallbackPoints(bpmnExportRectOf(dl.from, data, geo), bpmnExportRectOf(dl.to, data, geo));
-pushEdge(ids.dataLinks.get(dl.id), pts);
-}
-for (const a of assocs) {
-const noteGeo = bpmnExportOwn(geo.notes, a.noteId);
-const pts = a.isPrimary && noteGeo && Array.isArray(noteGeo.link) && noteGeo.link.length >= 2
-? [noteGeo.link[1], noteGeo.link[0]]
-: bpmnExportFallbackPoints(bpmnExportRectOf(a.targetId, data, geo), noteGeo);
-pushEdge(a.assocXmlId, pts);
 }
 for (const ga of groupAssocs) {
 const pts = bpmnExportFallbackPoints(bpmnExportOwn(geo.groups, ga.groupId), bpmnExportRectOf(ga.targetId, data, geo));
 pushEdge(ga.assocXmlId, pts);
 }
-const plane = bpmnExportTag('    ', 'bpmndi:BPMNPlane', [
-['id', ids.plane],
-['bpmnElement', ids.collab || ids.process],
-], planeItems);
+const plane = bpmnExportTag('    ', 'bpmndi:BPMNPlane', [['id', ids.plane], ['bpmnElement', ids.collab || ids.process]], planeItems);
 return bpmnExportTag('  ', 'bpmndi:BPMNDiagram', [['id', ids.diagram]], [plane]);
 }
 function writeBpmn(data) {
@@ -13586,20 +13779,152 @@ sections.push(bpmnExportBuildProcess(data, ids, alloc, procLines, built));
 const diagram = bpmnExportBuildDiagram(data, ids, alloc, assocs, built.groupAssocs);
 if (diagram) sections.push(diagram);
 const root = bpmnExportTag('', 'definitions', [
-['xmlns', BPMN_EXPORT_MODEL_NS],
-['xmlns:bpmndi', BPMN_EXPORT_DI_NS],
-['xmlns:dc', BPMN_EXPORT_DC_NS],
-['xmlns:di', BPMN_EXPORT_DI_TYPES_NS],
+['xmlns', BPMN_EXPORT_MODEL_NS], ['xmlns:bpmndi', BPMN_EXPORT_DI_NS],
+['xmlns:dc', BPMN_EXPORT_DC_NS], ['xmlns:di', BPMN_EXPORT_DI_TYPES_NS],
 ['xmlns:xsi', 'http://www.w3.org/2001/XMLSchema-instance'],
-['id', ids.defs],
-['targetNamespace', 'http://bpmn.io/schema/bpmn'],
+['id', ids.defs], ['targetNamespace', 'http://bpmn.io/schema/bpmn'],
 ], sections);
 return `<?xml version="1.0" encoding="UTF-8"?>\n${root}\n`;
+}
+const BPMN_SVG_NS = 'http://www.w3.org/2000/svg';
+function bpmnEl(tag, cls, parent, text) {
+const n = document.createElement(tag);
+if (cls) n.className = cls;
+if (text != null) n.textContent = text;
+if (parent) parent.appendChild(n);
+return n;
+}
+function bpmnSvg(tag, attrs, parent) {
+const n = document.createElementNS(BPMN_SVG_NS, tag);
+for (const k in attrs) n.setAttribute(k, attrs[k]);
+if (parent) parent.appendChild(n);
+return n;
+}
+function bpmnRing(g, c, r, cls, dashed) {
+const circle = bpmnSvg('circle', { cx: c, cy: c, r, class: cls }, g);
+if (dashed) { circle.setAttribute('pathLength', 32); circle.setAttribute('stroke-dasharray', '1.25 0.75'); }
+return circle;
+}
+function bpmnGlyph(g, kind, c, r, filled, faceDrawn) {
+const line = (x1, y1, x2, y2, cls) => bpmnSvg('line', { x1: c + x1, y1: c + y1, x2: c + x2, y2: c + y2, class: cls }, g);
+const pts = (arr, k = r) => arr.map(([x, y]) => `${c + x * k},${c + y * k}`).join(' ');
+const cls = (fill) => (fill ? 'bpmn-glyph is-filled' : 'bpmn-glyph');
+if (kind === 'timer') {
+const R = faceDrawn ? r : r - (r < 13 ? 2.5 : 3);
+if (!faceDrawn) bpmnSvg('circle', { cx: c, cy: c, r: R, class: 'bpmn-glyph' }, g);
+[[0, -1], [1, 0], [0, 1], [-1, 0]].forEach(([x, y]) => line(x * (R - 0.5), y * (R - 0.5), x * (R - 3), y * (R - 3), 'bpmn-glyph'));
+line(0, 0, 0, -(R - 3.5), 'bpmn-hand');
+line(0, 0, (R - 3.5) * 0.7, (R - 3.5) * 0.4, 'bpmn-hand');
+} else if (kind === 'message') {
+const w = r * 0.72, h = r * 0.5;
+bpmnSvg('rect', { x: c - w, y: c - h, width: 2 * w, height: 2 * h, class: cls(filled) }, g);
+bpmnSvg('path', { d: `M ${c - w} ${c - h} L ${c} ${c + h * 0.25} L ${c + w} ${c - h}`, class: filled ? 'bpmn-glyph is-cut' : 'bpmn-glyph' }, g);
+} else if (kind === 'error') {
+bpmnSvg('polygon', { points: pts([[-7, 7], [-3, -7], [1.5, 0], [7, -7], [3, 7], [-1.5, 0]], r / 11), class: cls(filled) }, g);
+} else if (kind === 'terminate') {
+bpmnSvg('circle', { cx: c, cy: c, r: r * 0.54, class: 'bpmn-glyph is-filled' }, g);
+} else if (kind === 'signal') {
+bpmnSvg('polygon', { points: pts([[0, -0.686], [0.675, 0.484], [-0.675, 0.484]]), class: cls(filled) }, g);
+} else if (kind === 'escalation') {
+bpmnSvg('polygon', { points: pts([[0, -0.72], [0.56, 0.60], [0, 0.16], [-0.56, 0.60]]), class: cls(filled) }, g);
+} else if (kind === 'conditional') {
+const w = r * 0.52, h = r * 0.64, lx = w * 0.58;
+bpmnSvg('rect', { x: c - w, y: c - h, width: 2 * w, height: 2 * h, class: 'bpmn-glyph' }, g);
+[-h * 0.45, 0, h * 0.45].forEach((y) => line(-lx, y, lx, y, 'bpmn-glyph'));
+} else if (kind === 'link') {
+bpmnSvg('polygon', { points: pts([[-0.68, -0.26], [0.08, -0.26], [0.08, -0.56], [0.68, 0], [0.08, 0.56], [0.08, 0.26], [-0.68, 0.26]]), class: cls(filled) }, g);
+} else if (kind === 'compensation') {
+bpmnSvg('polygon', { points: pts([[-0.68, 0], [0, -0.46], [0, 0.46]]), class: cls(filled) }, g);
+bpmnSvg('polygon', { points: pts([[0, 0], [0.68, -0.46], [0.68, 0.46]]), class: cls(filled) }, g);
+} else if (kind === 'cancel') {
+const A = 0.665, B = 0.410, C = 0.255;
+bpmnSvg('polygon', { points: pts([[-B, -A], [0, -C], [B, -A], [A, -B], [C, 0], [A, B], [B, A], [0, C], [-B, A], [-A, B], [-C, 0], [-A, -B]]), class: cls(filled) }, g);
+} else if (kind === 'multiple') {
+const R = r * 0.72;
+const pent = [0, 1, 2, 3, 4].map((i) => `${c + R * Math.sin(i * 0.4 * Math.PI)},${c - R * Math.cos(i * 0.4 * Math.PI)}`).join(' ');
+bpmnSvg('polygon', { points: pent, class: cls(filled) }, g);
+} else if (kind === 'parallelMultiple') {
+const L = 0.74, w = 0.20;
+bpmnSvg('polygon', { points: pts([[-w, -L], [w, -L], [w, -w], [L, -w], [L, w], [w, w], [w, L], [-w, L], [-w, w], [-L, w], [-L, -w], [-w, -w]]), class: 'bpmn-glyph' }, g);
+}
+}
+function bpmnEventSvg(type, kind, size, interrupting) {
+const c = size / 2, attached = type === 'attached';
+const attrs = { width: size, height: size, viewBox: `0 0 ${size} ${size}`, class: `bpmn-symbol is-${type}`, 'aria-hidden': 'true' };
+if (kind) attrs['data-event'] = kind;
+const root = bpmnSvg('svg', attrs);
+const dashed = (attached || type === 'start') && interrupting === false;
+const outer = attached ? c - 0.75 : type === 'end' ? c - 2 : c - 1;
+bpmnRing(root, c, outer, 'bpmn-ring item-shape', dashed);
+const double = attached || type === 'catch' || type === 'throw';
+const inner = double ? outer - 3.5 : outer - (type === 'end' ? 3 : 2);
+if (double) bpmnRing(root, c, inner, 'bpmn-ring is-inner', dashed);
+if (kind) bpmnGlyph(root, kind, c, attached ? inner : inner - 4 + (kind === 'timer' ? 0 : 1), type === 'throw' || type === 'end', attached && !dashed);
+return root;
+}
+function bpmnGatewaySvg(type, size) {
+const c = size / 2, root = bpmnSvg('svg', { width: size, height: size, viewBox: `0 0 ${size} ${size}`, class: 'bpmn-symbol is-gateway', 'aria-hidden': 'true' });
+bpmnSvg('polygon', { points: `${c},0.75 ${size - 0.75},${c} ${c},${size - 0.75} 0.75,${c}`, class: 'bpmn-diamond item-shape' }, root);
+const a = 9, mark = (d, cls = 'bpmn-mark') => bpmnSvg('path', { d, class: cls }, root);
+if (type === 'exclusive') mark(`M ${c - a} ${c - a} L ${c + a} ${c + a} M ${c + a} ${c - a} L ${c - a} ${c + a}`);
+else if (type === 'parallel') mark(`M ${c} ${c - 12} V ${c + 12} M ${c - 12} ${c} H ${c + 12}`);
+else if (type === 'inclusive') bpmnSvg('circle', { cx: c, cy: c, r: 11, class: 'bpmn-mark' }, root);
+else if (type === 'complex') {
+mark(`M ${c} ${c - 12.5} V ${c + 12.5} M ${c - 12.5} ${c} H ${c + 12.5} M ${c - a} ${c - a} L ${c + a} ${c + a} M ${c + a} ${c - a} L ${c - a} ${c + a}`, 'bpmn-mark is-complex');
+} else if (type === 'parallelEventBased') {
+bpmnSvg('circle', { cx: c, cy: c, r: 14, class: 'bpmn-glyph' }, root);
+const L = 8.5, w = 2.4;
+const pts = [[-w, -L], [w, -L], [w, -w], [L, -w], [L, w], [w, w], [w, L], [-w, L], [-w, w], [-L, w], [-L, -w], [-w, -w]]
+.map(([x, y]) => `${c + x},${c + y}`).join(' ');
+bpmnSvg('polygon', { points: pts, class: 'bpmn-glyph' }, root);
+} else {
+bpmnSvg('circle', { cx: c, cy: c, r: 14, class: 'bpmn-glyph' }, root);
+bpmnSvg('circle', { cx: c, cy: c, r: 11, class: 'bpmn-glyph' }, root);
+const pts = [0, 1, 2, 3, 4].map((i) => `${c + 6.5 * Math.sin(i * 0.4 * Math.PI)},${c - 6.5 * Math.cos(i * 0.4 * Math.PI)}`).join(' ');
+bpmnSvg('polygon', { points: pts, class: 'bpmn-glyph' }, root);
+}
+return root;
+}
+function bpmnDrawTaskMarkers(wrap, n) {
+const hasSub = !n.expanded && (n.type === 'subprocess' || n.type === 'transaction' || n.type === 'adHocSubprocess' || n.type === 'callActivity');
+const hasAdHoc = n.type === 'adHocSubprocess';
+if (!n.loop && !n.compensation && !hasSub && !hasAdHoc) return;
+const strip = bpmnEl('div', 'bpmn-markers', wrap);
+const add = (cls, d) => {
+const m = bpmnSvg('svg', { class: `bpmn-marker ${cls}`, width: 16, height: 16, viewBox: '0 0 16 16', 'aria-hidden': 'true' }, strip);
+bpmnSvg('path', { d }, m);
+};
+if (n.loop === 'standard') add('bpmn-loop-mark', 'M 5 11.5 A 5 5 0 1 1 11 11.5 M 14 11.5 L 11 11.5 L 11.5 8.5');
+else if (n.loop === 'parallel') add('bpmn-mi-parallel-mark', 'M 4.5 2.5 V 13.5 M 8 2.5 V 13.5 M 11.5 2.5 V 13.5');
+else if (n.loop === 'sequential') add('bpmn-mi-sequential-mark', 'M 2.5 4.5 H 13.5 M 2.5 8 H 13.5 M 2.5 11.5 H 13.5');
+if (n.compensation) add('bpmn-comp-mark', 'M 2 8 L 8 4 V 12 Z M 8 8 L 14 4 V 12 Z');
+if (hasSub) add('bpmn-sub-mark', 'M 1 1 H 15 V 15 H 1 Z M 8 4 V 12 M 4 8 H 12');
+if (hasAdHoc) add('bpmn-adhoc-mark', 'M 2 9.5 C 4 5, 6 5, 8 8 C 10 11, 12 11, 14 6.5');
+}
+function bpmnDataItemSvg(d) {
+if (d.kind === 'dataStore') {
+const root = bpmnSvg('svg', { width: 50, height: 44, viewBox: '0 0 50 44', class: 'bpmn-symbol is-data-store', 'aria-hidden': 'true' });
+bpmnSvg('path', { d: 'M 2 9 C 2 4.5, 48 4.5, 48 9 V 36 C 48 40.5, 2 40.5, 2 36 Z', class: 'bpmn-data-shape item-shape' }, root);
+bpmnSvg('path', { d: 'M 2 9 C 2 13.5, 48 13.5, 48 9 M 2 13.5 C 2 18, 48 18, 48 13.5 M 2 18 C 2 22.5, 48 22.5, 48 18', class: 'bpmn-data-detail' }, root);
+return root;
+}
+const root = bpmnSvg('svg', { width: 36, height: 44, viewBox: '0 0 36 44', class: `bpmn-symbol is-data-object is-${d.kind}`, 'aria-hidden': 'true' });
+bpmnSvg('path', { d: 'M 1 1 H 25 L 35 11 V 43 H 1 Z', class: 'bpmn-data-shape item-shape' }, root);
+bpmnSvg('path', { d: 'M 25 1 V 11 H 35', class: 'bpmn-data-detail' }, root);
+if (d.kind === 'dataInput' || d.kind === 'dataOutput') {
+bpmnSvg('polygon', {
+points: '5,8.5 11,8.5 11,6 16,10 11,14 11,11.5 5,11.5',
+class: d.kind === 'dataOutput' ? 'bpmn-glyph is-filled' : 'bpmn-glyph',
+}, root);
+}
+if (d.collection) {
+bpmnSvg('path', { d: 'M 14.5 33 V 40 M 18 33 V 40 M 21.5 33 V 40', class: 'bpmn-data-coll' }, root);
+}
+return root;
 }
 (() => {
 'use strict';
 const canvas = document.getElementById('bpmn-canvas');
-const SVG_NS = 'http://www.w3.org/2000/svg';
 const view = { icons: true, notes: true, colors: true };
 const TASK_ICONS = {
 userTask: 'user',
@@ -13620,6 +13945,8 @@ receiveTask: 'Receive task',
 scriptTask: 'Script task',
 businessRuleTask: 'Business rule task',
 subprocess: 'Subprocess',
+transaction: 'Transaction',
+adHocSubprocess: 'Ad-hoc subprocess',
 callActivity: 'Call activity',
 start: 'Start event',
 end: 'End event',
@@ -13652,140 +13979,9 @@ parallelMultiple: 'Parallel multiple',
 };
 const list = (v) => (Array.isArray(v) ? v : []);
 const str = (v) => String(v == null ? '' : v);
-function el(tag, cls, parent, text) {
-const n = document.createElement(tag);
-if (cls) n.className = cls;
-if (text != null) n.textContent = text;
-if (parent) parent.appendChild(n);
-return n;
-}
-function svg(tag, attrs, parent) {
-const n = document.createElementNS(SVG_NS, tag);
-for (const k in attrs) n.setAttribute(k, attrs[k]);
-if (parent) parent.appendChild(n);
-return n;
-}
+const el = bpmnEl;
+const svg = bpmnSvg;
 const place = (n, r) => Object.assign(n.style, { left: `${r.x}px`, top: `${r.y}px`, width: `${r.w}px`, height: `${r.h}px` });
-function ring(g, c, r, cls, dashed) {
-const circle = svg('circle', { cx: c, cy: c, r, class: cls }, g);
-if (dashed) { circle.setAttribute('pathLength', 32); circle.setAttribute('stroke-dasharray', '1.25 0.75'); }
-return circle;
-}
-function glyph(g, kind, c, r, filled, faceDrawn) {
-const line = (x1, y1, x2, y2, cls) => svg('line', { x1: c + x1, y1: c + y1, x2: c + x2, y2: c + y2, class: cls }, g);
-const pts = (arr, k = r) => arr.map(([x, y]) => `${c + x * k},${c + y * k}`).join(' ');
-const cls = (fill) => (fill ? 'bpmn-glyph is-filled' : 'bpmn-glyph');
-if (kind === 'timer') {
-const R = faceDrawn ? r : r - (r < 13 ? 2.5 : 3);
-if (!faceDrawn) svg('circle', { cx: c, cy: c, r: R, class: 'bpmn-glyph' }, g);
-[[0, -1], [1, 0], [0, 1], [-1, 0]].forEach(([x, y]) => line(x * (R - 0.5), y * (R - 0.5), x * (R - 3), y * (R - 3), 'bpmn-glyph'));
-line(0, 0, 0, -(R - 3.5), 'bpmn-hand');
-line(0, 0, (R - 3.5) * 0.7, (R - 3.5) * 0.4, 'bpmn-hand');
-} else if (kind === 'message') {
-const w = r * 0.72, h = r * 0.5;
-svg('rect', { x: c - w, y: c - h, width: 2 * w, height: 2 * h, class: cls(filled) }, g);
-svg('path', { d: `M ${c - w} ${c - h} L ${c} ${c + h * 0.25} L ${c + w} ${c - h}`, class: filled ? 'bpmn-glyph is-cut' : 'bpmn-glyph' }, g);
-} else if (kind === 'error') {
-svg('polygon', { points: pts([[-7, 7], [-3, -7], [1.5, 0], [7, -7], [3, 7], [-1.5, 0]], r / 11), class: cls(filled) }, g);
-} else if (kind === 'terminate') {
-svg('circle', { cx: c, cy: c, r: r * 0.54, class: 'bpmn-glyph is-filled' }, g);
-} else if (kind === 'signal') {
-svg('polygon', { points: pts([[0, -0.686], [0.675, 0.484], [-0.675, 0.484]]), class: cls(filled) }, g);
-} else if (kind === 'escalation') {
-svg('polygon', { points: pts([[0, -0.72], [0.56, 0.60], [0, 0.16], [-0.56, 0.60]]), class: cls(filled) }, g);
-} else if (kind === 'conditional') {
-const w = r * 0.52, h = r * 0.64, lx = w * 0.58;
-svg('rect', { x: c - w, y: c - h, width: 2 * w, height: 2 * h, class: 'bpmn-glyph' }, g);
-[-h * 0.45, 0, h * 0.45].forEach((y) => line(-lx, y, lx, y, 'bpmn-glyph'));
-} else if (kind === 'link') {
-svg('polygon', { points: pts([[-0.68, -0.26], [0.08, -0.26], [0.08, -0.56], [0.68, 0], [0.08, 0.56], [0.08, 0.26], [-0.68, 0.26]]), class: cls(filled) }, g);
-} else if (kind === 'compensation') {
-svg('polygon', { points: pts([[-0.68, 0], [0, -0.46], [0, 0.46]]), class: cls(filled) }, g);
-svg('polygon', { points: pts([[0, 0], [0.68, -0.46], [0.68, 0.46]]), class: cls(filled) }, g);
-} else if (kind === 'cancel') {
-const A = 0.665, B = 0.410, C = 0.255;
-svg('polygon', { points: pts([[-B, -A], [0, -C], [B, -A], [A, -B], [C, 0], [A, B], [B, A], [0, C], [-B, A], [-A, B], [-C, 0], [-A, -B]]), class: cls(filled) }, g);
-} else if (kind === 'multiple') {
-const R = r * 0.72;
-const pent = [0, 1, 2, 3, 4].map((i) => `${c + R * Math.sin(i * 0.4 * Math.PI)},${c - R * Math.cos(i * 0.4 * Math.PI)}`).join(' ');
-svg('polygon', { points: pent, class: cls(filled) }, g);
-} else if (kind === 'parallelMultiple') {
-const L = 0.74, w = 0.20;
-svg('polygon', { points: pts([[-w, -L], [w, -L], [w, -w], [L, -w], [L, w], [w, w], [w, L], [-w, L], [-w, w], [-L, w], [-L, -w], [-w, -w]]), class: 'bpmn-glyph' }, g);
-}
-}
-function eventSvg(type, kind, size, interrupting) {
-const c = size / 2, attached = type === 'attached';
-const attrs = { width: size, height: size, viewBox: `0 0 ${size} ${size}`, class: `bpmn-symbol is-${type}`, 'aria-hidden': 'true' };
-if (kind) attrs['data-event'] = kind;
-const root = svg('svg', attrs);
-const dashed = attached && interrupting === false;
-const outer = attached ? c - 0.75 : type === 'end' ? c - 2 : c - 1;
-ring(root, c, outer, 'bpmn-ring item-shape', dashed);
-const double = attached || type === 'catch' || type === 'throw';
-const inner = double ? outer - 3.5 : outer - (type === 'end' ? 3 : 2);
-if (double) ring(root, c, inner, 'bpmn-ring is-inner', dashed);
-if (kind) glyph(root, kind, c, attached ? inner : inner - 4 + (kind === 'timer' ? 0 : 1), type === 'throw' || type === 'end', attached && !dashed);
-return root;
-}
-function gatewaySvg(type, size) {
-const c = size / 2, root = svg('svg', { width: size, height: size, viewBox: `0 0 ${size} ${size}`, class: 'bpmn-symbol is-gateway', 'aria-hidden': 'true' });
-svg('polygon', { points: `${c},0.75 ${size - 0.75},${c} ${c},${size - 0.75} 0.75,${c}`, class: 'bpmn-diamond item-shape' }, root);
-const a = 9, mark = (d, cls = 'bpmn-mark') => svg('path', { d, class: cls }, root);
-if (type === 'exclusive') mark(`M ${c - a} ${c - a} L ${c + a} ${c + a} M ${c + a} ${c - a} L ${c - a} ${c + a}`);
-else if (type === 'parallel') mark(`M ${c} ${c - 12} V ${c + 12} M ${c - 12} ${c} H ${c + 12}`);
-else if (type === 'inclusive') svg('circle', { cx: c, cy: c, r: 11, class: 'bpmn-mark' }, root);
-else if (type === 'complex') {
-mark(`M ${c} ${c - 12.5} V ${c + 12.5} M ${c - 12.5} ${c} H ${c + 12.5} M ${c - a} ${c - a} L ${c + a} ${c + a} M ${c + a} ${c - a} L ${c - a} ${c + a}`, 'bpmn-mark is-complex');
-} else if (type === 'parallelEventBased') {
-svg('circle', { cx: c, cy: c, r: 14, class: 'bpmn-glyph' }, root);
-const L = 8.5, w = 2.4;
-const pts = [[-w, -L], [w, -L], [w, -w], [L, -w], [L, w], [w, w], [w, L], [-w, L], [-w, w], [-L, w], [-L, -w], [-w, -w]]
-.map(([x, y]) => `${c + x},${c + y}`).join(' ');
-svg('polygon', { points: pts, class: 'bpmn-glyph' }, root);
-} else {
-svg('circle', { cx: c, cy: c, r: 14, class: 'bpmn-glyph' }, root);
-svg('circle', { cx: c, cy: c, r: 11, class: 'bpmn-glyph' }, root);
-const pts = [0, 1, 2, 3, 4].map((i) => `${c + 6.5 * Math.sin(i * 0.4 * Math.PI)},${c - 6.5 * Math.cos(i * 0.4 * Math.PI)}`).join(' ');
-svg('polygon', { points: pts, class: 'bpmn-glyph' }, root);
-}
-return root;
-}
-function drawTaskMarkers(wrap, n) {
-const hasSub = n.type === 'subprocess' || n.type === 'callActivity';
-if (!n.loop && !n.compensation && !hasSub) return;
-const strip = el('div', 'bpmn-markers', wrap);
-const add = (cls, d) => {
-const m = svg('svg', { class: `bpmn-marker ${cls}`, width: 16, height: 16, viewBox: '0 0 16 16', 'aria-hidden': 'true' }, strip);
-svg('path', { d }, m);
-};
-if (n.loop === 'standard') add('bpmn-loop-mark', 'M 5 11.5 A 5 5 0 1 1 11 11.5 M 14 11.5 L 11 11.5 L 11.5 8.5');
-else if (n.loop === 'parallel') add('bpmn-mi-parallel-mark', 'M 4.5 2.5 V 13.5 M 8 2.5 V 13.5 M 11.5 2.5 V 13.5');
-else if (n.loop === 'sequential') add('bpmn-mi-sequential-mark', 'M 2.5 4.5 H 13.5 M 2.5 8 H 13.5 M 2.5 11.5 H 13.5');
-if (n.compensation) add('bpmn-comp-mark', 'M 2 8 L 8 4 V 12 Z M 8 8 L 14 4 V 12 Z');
-if (hasSub) add('bpmn-sub-mark', 'M 1 1 H 15 V 15 H 1 Z M 8 4 V 12 M 4 8 H 12');
-}
-function dataItemSvg(d) {
-if (d.kind === 'dataStore') {
-const root = svg('svg', { width: 50, height: 44, viewBox: '0 0 50 44', class: 'bpmn-symbol is-data-store', 'aria-hidden': 'true' });
-svg('path', { d: 'M 2 9 C 2 4.5, 48 4.5, 48 9 V 36 C 48 40.5, 2 40.5, 2 36 Z', class: 'bpmn-data-shape item-shape' }, root);
-svg('path', { d: 'M 2 9 C 2 13.5, 48 13.5, 48 9 M 2 13.5 C 2 18, 48 18, 48 13.5 M 2 18 C 2 22.5, 48 22.5, 48 18', class: 'bpmn-data-detail' }, root);
-return root;
-}
-const root = svg('svg', { width: 36, height: 44, viewBox: '0 0 36 44', class: `bpmn-symbol is-data-object is-${d.kind}`, 'aria-hidden': 'true' });
-svg('path', { d: 'M 1 1 H 25 L 35 11 V 43 H 1 Z', class: 'bpmn-data-shape item-shape' }, root);
-svg('path', { d: 'M 25 1 V 11 H 35', class: 'bpmn-data-detail' }, root);
-if (d.kind === 'dataInput' || d.kind === 'dataOutput') {
-svg('polygon', {
-points: '5,8.5 11,8.5 11,6 16,10 11,14 11,11.5 5,11.5',
-class: d.kind === 'dataOutput' ? 'bpmn-glyph is-filled' : 'bpmn-glyph',
-}, root);
-}
-if (d.collection) {
-svg('path', { d: 'M 14.5 33 V 40 M 18 33 V 40 M 21.5 33 V 40', class: 'bpmn-data-coll' }, root);
-}
-return root;
-}
 const notice = document.getElementById('bpmn-notice');
 const noticeBtn = document.getElementById('btn-bpmn-notice');
 const noticeList = document.getElementById('bpmn-notice-list');
@@ -13815,10 +14011,21 @@ const how = u.drawnAs ? `drawn as ${(u.element === 'subProcess' && 'a closed box
 el('li', '', ul, `${words(u.element)}${name}: ${how}`);
 });
 }
+function clearInnerNotes(nodes) {
+list(nodes).forEach((n) => {
+if (n && n.inner) {
+n.inner.notes = [];
+clearInnerNotes(n.inner.nodes);
+}
+});
+}
 function viewData() {
 const d = JSON.parse(JSON.stringify(chartData));
 delete d.geo;
-if (!view.notes) d.notes = [];
+if (!view.notes) {
+d.notes = [];
+clearInnerNotes(d.nodes);
+}
 routeDiagram(d);
 return d;
 }
@@ -13889,7 +14096,7 @@ if (len <= 4) return d;
 const at = (i) => +(b[i] - ((b[i] - a[i]) / len) * inset).toFixed(1);
 return d.replace(/ L -?\d+(?:\.\d+)? -?\d+(?:\.\d+)?$/, ` L ${at(0)} ${at(1)}`);
 }
-function drawLine(layer, labels, geo, e, kind, from, to, aria, laneIndexAt, showConditional) {
+function drawLine(layer, labels, geo, e, kind, from, to, aria, laneIndexAt, showConditional, labelBg) {
 const message = kind === 'message';
 const path = svg('path', { d: message ? geo.path : trimEnd(geo.path, geo.points), class: `edge-line${message ? ' is-message' : ''}`,
 'data-edge-id': e.id, role: 'img', 'aria-label': aria }, layer);
@@ -13922,9 +14129,13 @@ pill.dataset.edgeId = e.id;
 pill.title = geo.label;
 Object.assign(pill.style, { left: `${geo.midX}px`, top: `${geo.midY}px` });
 pill.style.setProperty('--edge-label-max-w', `${geo.lw + 12}px`);
+if (labelBg) {
+pill.style.setProperty('--label-lane-bg', labelBg);
+} else {
 const laneIdx = laneIndexAt(geo.midX, geo.midY);
 pill.style.setProperty('--label-lane-bg', laneIdx < 0 ? 'var(--bg-viewport)' : laneIdx % 2 ? 'var(--lane-alt-bg)' : 'var(--bg-panel)');
 edgeLabels.push({ pill, laneIdx });
+}
 el('span', 'bpmn-edge-text', pill, geo.label);
 pill.addEventListener('pointerenter', enter);
 pill.addEventListener('pointerleave', leave);
@@ -14064,7 +14275,7 @@ wrap.setAttribute('role', 'img');
 const colSuffix = itemData.collection ? ', collection' : '';
 wrap.setAttribute('aria-label', fullLabel ? `${kind}${colSuffix}: ${fullLabel}` : `${kind}${colSuffix}`);
 if (fullLabel) wrap.title = fullLabel;
-wrap.appendChild(dataItemSvg(itemData));
+wrap.appendChild(bpmnDataItemSvg(itemData));
 hoverable(wrap, new Set([itemData.id]));
 if (fullLabel) item(`data:${itemData.id}`, fullLabel, wrap);
 addLabel(itemData.id, itemData.id, true);
@@ -14085,6 +14296,102 @@ lines.push(rec);
 const hit = svg('path', { d: geo.path, class: 'edge-hit' }, layer);
 hit.addEventListener('pointerenter', () => path.classList.add('hl-out'));
 hit.addEventListener('pointerleave', () => highlight(null));
+}
+function renderScope(scopeData, scopeGeo, ctx, depth) {
+const { edgeLayer, nodeLayer, labelLayer, laneIndexAt, name } = ctx;
+const nodes = list(scopeData.nodes).filter((n) => scopeGeo.nodes[n.id]).sort((a, b) => {
+const p = scopeGeo.nodes[a.id], q = scopeGeo.nodes[b.id];
+return p.x - q.x || p.y - q.y;
+});
+nodes.forEach((n) => name.set(n.id, str(n.label) || KIND_NAMES[n.type] || 'Step'));
+const events = list(scopeData.events).filter((v) => scopeGeo.events[v.id]);
+events.forEach((v) => name.set(v.id, str(v.label) || `${EVENT_NAMES[v.event] || ''} event`.trim()));
+const addLabel = (id, nodeId, skipSearch) => {
+const r = scopeGeo.labels && scopeGeo.labels[id];
+if (!r) return;
+const label = el('div', 'bpmn-label', labelLayer);
+label.dataset.labelId = id;
+place(label, r);
+label.style.textAlign = r.align;
+el('span', 'bpmn-label-text', label, r.text);
+label.title = r.text;
+label.setAttribute('aria-hidden', 'true');
+if (!skipSearch) item(`label:${nodeId}`, r.text, label);
+};
+nodes.forEach((n) => {
+const r = scopeGeo.nodes[n.id];
+const task = bpmnKind(n) === 'task';
+const isExpanded = task && !!n.expanded;
+const evCls = !task && !BPMN_GATEWAYS.has(n.type)
+? ` bpmn-event is-${n.type}${n.interrupting === false ? ' is-non-interrupting' : ''}` : '';
+const taskCls = task ? ` bpmn-task type-${n.type}${isExpanded ? ' is-expanded' : ''}${n.eventSubprocess ? ' is-event-subprocess' : ''}` : '';
+const wrap = el('div', `bpmn-node${taskCls}${evCls}`, nodeLayer);
+wrap.dataset.nodeId = n.id;
+place(wrap, r);
+if (isExpanded && depth > 0) wrap.style.zIndex = String(10 + Math.min(depth, 4));
+wrap.setAttribute('role', 'img');
+const baseKind = n.eventSubprocess ? 'Event subprocess' : (KIND_NAMES[n.type] || 'Step');
+const kind = n.event && EVENT_NAMES[n.event] ? `${EVENT_NAMES[n.event]} ${baseKind.toLowerCase()}` : baseKind;
+const prefix = !task && n.type === 'start' && n.interrupting === false ? `Non-interrupting ${kind.toLowerCase()}` : kind;
+wrap.setAttribute('aria-label', n.label ? `${prefix}: ${n.label}` : prefix);
+if (isExpanded) {
+wrap.dataset.item = '';
+el('div', 'bpmn-sub-title', wrap, str(n.label));
+bpmnDrawTaskMarkers(wrap, n);
+item(`node:${n.id}`, n.label, wrap);
+} else if (task) {
+wrap.dataset.item = '';
+if (events.some((v) => v.host === n.id && /left|right/.test(scopeGeo.events[v.id].side))) wrap.classList.add('has-side-event');
+const icon = view.icons && TASK_ICONS[n.type];
+if (icon) { el('span', 'bpmn-task-icon', wrap).appendChild(ui.iconEl(icon, { size: 'lg' })); }
+el('div', 'bpmn-node-title', wrap, str(n.label));
+bpmnDrawTaskMarkers(wrap, n);
+item(`node:${n.id}`, n.label, wrap);
+} else if (BPMN_GATEWAYS.has(n.type)) wrap.appendChild(bpmnGatewaySvg(n.type, r.w));
+else wrap.appendChild(bpmnEventSvg(n.type, n.event, r.w, n.interrupting !== false));
+const own = new Set([n.id, ...events.filter((v) => v.host === n.id).map((v) => v.id)]);
+hoverable(wrap, own);
+if (!task) addLabel(n.id, n.id);
+events.filter((v) => v.host === n.id).forEach((v) => {
+const e = scopeGeo.events[v.id];
+const ev = el('div', 'bpmn-node bpmn-attached', nodeLayer);
+ev.dataset.eventId = v.id;
+place(ev, e);
+ev.setAttribute('role', 'img');
+const what = `${EVENT_NAMES[v.event] ? `${EVENT_NAMES[v.event]} event` : 'Event'}, ${v.interrupting === false ? 'not interrupting' : 'interrupting'}, on ${name.get(n.id)}`;
+ev.setAttribute('aria-label', v.label ? `${what}: ${v.label}` : what);
+ev.title = v.label ? `${what}: ${v.label}` : what;
+ev.appendChild(bpmnEventSvg('attached', v.event, e.w, v.interrupting));
+hoverable(ev, new Set([v.id]));
+addLabel(v.id, v.id);
+});
+if (isExpanded && n.inner && scopeGeo.inners && scopeGeo.inners[n.id]) {
+renderScope(n.inner, scopeGeo.inners[n.id], ctx, depth + 1);
+}
+});
+renderDataItems(scopeData, scopeGeo, nodeLayer, addLabel, name);
+const actIds = new Set(nodes.filter((n) => bpmnKind(n) === 'task').map((n) => n.id));
+const labelBg = depth > 0 ? 'var(--bg-page)' : null;
+list(scopeData.edges).forEach((e) => {
+const g = scopeGeo.edges && scopeGeo.edges[e.id];
+if (!g) return;
+drawLine(edgeLayer, labelLayer, g, e, 'flow', e.from, e.to,
+`Flow from ${name.get(e.from)} to ${name.get(e.to)}${g.label ? `: ${g.label}` : ''}`,
+laneIndexAt, !!e.conditional && actIds.has(e.from), labelBg);
+});
+list(scopeData.dataLinks).forEach((dl) => {
+const g = scopeGeo.dataLinks && scopeGeo.dataLinks[dl.id];
+if (g) drawDataLink(edgeLayer, g, dl, name);
+});
+list(scopeData.notes).forEach((note) => {
+const r = scopeGeo.notes && scopeGeo.notes[note.id];
+if (!r) return;
+const { card } = ui.noteCard({ id: note.id, text: r.text }, {});
+place(card, { x: r.x, y: r.y, w: r.w });
+labelLayer.appendChild(card);
+item(`note:${note.id}`, r.text, card);
+if (r.link) svg('line', { x1: r.x + r.w / 2, y1: r.y + card.offsetHeight / 2, x2: r.link[1][0], y2: r.link[1][1], class: 'note-leader show', 'data-note-id': note.id }, edgeLayer);
+});
 }
 function render() {
 const d = viewData(), geo = d.geo;
@@ -14160,94 +14467,19 @@ headers.push(mountVerticalHeader(poolClip, box, r, r.name, { isGroup: true, isLa
 }
 if (laneRows.length) namePlates(laneRows, box, headers);
 renderGroups(d, geo, groupLayer);
-const nodes = list(d.nodes).filter((n) => geo.nodes[n.id]).sort((a, b) => {
-const p = geo.nodes[a.id], q = geo.nodes[b.id];
-return p.x - q.x || p.y - q.y;
-});
-const name = new Map(nodes.map((n) => [n.id, str(n.label) || KIND_NAMES[n.type] || 'Step']));
-const events = list(d.events).filter((v) => geo.events[v.id]);
-events.forEach((v) => name.set(v.id, str(v.label) || `${EVENT_NAMES[v.event] || ''} event`.trim()));
+const name = new Map();
 list(d.participants).forEach((p) => name.set(p.id, str(p.name)));
 if (d.pool) name.set(d.pool.id, str(d.pool.name));
-const addLabel = (id, nodeId, skipSearch) => {
-const r = geo.labels[id];
-if (!r) return;
-const label = el('div', 'bpmn-label', labelLayer);
-label.dataset.labelId = id;
-place(label, r);
-label.style.textAlign = r.align;
-el('span', 'bpmn-label-text', label, r.text);
-label.title = r.text;
-label.setAttribute('aria-hidden', 'true');
-if (!skipSearch) item(`label:${nodeId}`, r.text, label);
-};
-nodes.forEach((n) => {
-const r = geo.nodes[n.id];
-const task = !!geo.nodes[n.id] && r.w > 60;
-const wrap = el('div', `bpmn-node${task ? ` bpmn-task type-${n.type}` : ''}`, nodeLayer);
-wrap.dataset.nodeId = n.id;
-place(wrap, r);
-wrap.setAttribute('role', 'img');
-const kind = n.event && EVENT_NAMES[n.event] ? `${EVENT_NAMES[n.event]} ${KIND_NAMES[n.type].toLowerCase()}` : KIND_NAMES[n.type] || 'Step';
-wrap.setAttribute('aria-label', n.label ? `${kind}: ${n.label}` : kind);
-if (task) {
-wrap.dataset.item = '';
-if (events.some((v) => v.host === n.id && /left|right/.test(geo.events[v.id].side))) wrap.classList.add('has-side-event');
-const icon = view.icons && TASK_ICONS[n.type];
-if (icon) { el('span', 'bpmn-task-icon', wrap).appendChild(ui.iconEl(icon, { size: 'lg' })); }
-el('div', 'bpmn-node-title', wrap, str(n.label));
-drawTaskMarkers(wrap, n);
-item(`node:${n.id}`, n.label, wrap);
-} else if (BPMN_GATEWAYS.has(n.type)) wrap.appendChild(gatewaySvg(n.type, r.w));
-else wrap.appendChild(eventSvg(n.type, n.event, r.w, true));
-const own = new Set([n.id, ...events.filter((v) => v.host === n.id).map((v) => v.id)]);
-hoverable(wrap, own);
-if (!task) addLabel(n.id, n.id);
-events.filter((v) => v.host === n.id).forEach((v) => {
-const e = geo.events[v.id];
-const ev = el('div', 'bpmn-node bpmn-attached', nodeLayer);
-ev.dataset.eventId = v.id;
-place(ev, e);
-ev.setAttribute('role', 'img');
-const what = `${EVENT_NAMES[v.event] ? `${EVENT_NAMES[v.event]} event` : 'Event'}, ${v.interrupting === false ? 'not interrupting' : 'interrupting'}, on ${name.get(n.id)}`;
-ev.setAttribute('aria-label', v.label ? `${what}: ${v.label}` : what);
-ev.title = v.label ? `${what}: ${v.label}` : what;
-ev.appendChild(eventSvg('attached', v.event, e.w, v.interrupting));
-hoverable(ev, new Set([v.id]));
-addLabel(v.id, v.id);
-});
-});
-renderDataItems(d, geo, nodeLayer, addLabel, name);
 const laneIndexAt = (x, y) => lanes.findIndex((l) => {
 const r = geo.lanes[l.id];
 return r && x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h;
 });
-const actIds = new Set(nodes.filter((n) => bpmnKind(n) === 'task').map((n) => n.id));
-list(d.edges).forEach((e) => {
-const g = geo.edges[e.id];
-if (!g) return;
-drawLine(edgeLayer, labelLayer, g, e, 'flow', e.from, e.to,
-`Flow from ${name.get(e.from)} to ${name.get(e.to)}${g.label ? `: ${g.label}` : ''}`,
-laneIndexAt, !!e.conditional && actIds.has(e.from));
-});
+renderScope(d, geo, { edgeLayer, nodeLayer, labelLayer, laneIndexAt, name }, 0);
 list(d.messages).forEach((m) => {
 const g = geo.messages[m.id];
 if (!g) return;
 drawLine(edgeLayer, labelLayer, g, m, 'message', m.from, m.to,
 `Message from ${name.get(m.from)} to ${name.get(m.to)}${g.label ? `: ${g.label}` : ''}`, laneIndexAt);
-});
-list(d.dataLinks).forEach((dl) => {
-const g = geo.dataLinks && geo.dataLinks[dl.id];
-if (g) drawDataLink(edgeLayer, g, dl, name);
-});
-list(d.notes).forEach((note) => {
-const r = geo.notes[note.id];
-if (!r) return;
-const { card } = ui.noteCard({ id: note.id, text: r.text }, {});
-place(card, { x: r.x, y: r.y, w: r.w });
-labelLayer.appendChild(card);
-item(`note:${note.id}`, r.text, card);
-if (r.link) svg('line', { x1: r.x + r.w / 2, y1: r.y + card.offsetHeight / 2, x2: r.link[1][0], y2: r.link[1][1], class: 'note-leader show', 'data-note-id': note.id }, edgeLayer);
 });
 fitNodeLabels([...canvas.querySelectorAll('.bpmn-node-title')]);
 renderNotice();

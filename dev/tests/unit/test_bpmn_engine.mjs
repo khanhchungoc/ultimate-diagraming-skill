@@ -323,6 +323,71 @@ drawn.push(['stress 60', big]);
   drawn.push(['phase6', p6]);
 }
 
+// Phase 7: expanded subprocess, transaction, ad-hoc subprocess, event subprocess layout & inner geometry
+{
+  const p7Model = readBpmn(`<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" id="defs">
+  <process id="p7" name="Order Processing">
+    <startEvent id="s0" name="Start"/>
+    <subProcess id="sub_exp" name="Fulfill Order">
+      <startEvent id="ss1" name="Begin"/>
+      <userTask id="st1" name="Pick Items"/>
+      <exclusiveGateway id="sg1" name="In Stock?"/>
+      <serviceTask id="st2" name="Ship Box"/>
+      <endEvent id="se1" name="Shipped"/>
+      <sequenceFlow id="sf1" sourceRef="ss1" targetRef="st1"/>
+      <sequenceFlow id="sf2" sourceRef="st1" targetRef="sg1"/>
+      <sequenceFlow id="sf3" name="Yes" sourceRef="sg1" targetRef="st2"/>
+      <sequenceFlow id="sf4" sourceRef="st2" targetRef="se1"/>
+    </subProcess>
+    <transaction id="tx_1" name="Process Payment">
+      <startEvent id="ts1" name="Pay"/>
+      <serviceTask id="tt1" name="Charge Card"/>
+      <endEvent id="te1" name="Paid"/>
+      <sequenceFlow id="tf1" sourceRef="ts1" targetRef="tt1"/>
+      <sequenceFlow id="tf2" sourceRef="tt1" targetRef="te1"/>
+    </transaction>
+    <boundaryEvent id="bc_1" name="Cancelled" attachedToRef="tx_1">
+      <cancelEventDefinition/>
+    </boundaryEvent>
+    <adHocSubProcess id="ah_1" name="Handle Exceptions">
+      <userTask id="at1" name="Call Customer"/>
+      <serviceTask id="at2" name="Retry Payment"/>
+    </adHocSubProcess>
+    <subProcess id="ev_1" name="Urgent Escalation" triggeredByEvent="true">
+      <startEvent id="es1" name="Alert" isInterrupting="false"><messageEventDefinition/></startEvent>
+      <userTask id="et1" name="Notify Lead"/>
+      <endEvent id="ee1" name="Done"/>
+      <sequenceFlow id="ef1" sourceRef="es1" targetRef="et1"/>
+      <sequenceFlow id="ef2" sourceRef="et1" targetRef="ee1"/>
+    </subProcess>
+    <endEvent id="e0" name="Done"/>
+    <endEvent id="e_cancel" name="Aborted"/>
+    <sequenceFlow id="f1" sourceRef="s0" targetRef="sub_exp"/>
+    <sequenceFlow id="f2" sourceRef="sub_exp" targetRef="tx_1"/>
+    <sequenceFlow id="f3" sourceRef="tx_1" targetRef="ah_1"/>
+    <sequenceFlow id="f4" sourceRef="ah_1" targetRef="e0"/>
+    <sequenceFlow id="fc" sourceRef="bc_1" targetRef="e_cancel"/>
+  </process>
+</definitions>`).data;
+  const p7 = run(p7Model);
+  inBounds(p7, 'phase7');
+  const g = p7.geo;
+  for (const id of ['sub_exp', 'tx_1', 'ah_1', 'ev_1']) {
+    const box = g.nodes[id];
+    const inner = g.inners?.[id];
+    assert.ok(box && box.w >= 220 && box.h >= 140, `phase7: ${id} expanded size >= 220x140`);
+    assert.ok(inner && Object.keys(inner.nodes).length >= 2, `phase7: ${id} inner geometry populated`);
+    for (const [nid, nbox] of Object.entries(inner.nodes)) {
+      assert.ok(nbox.x >= box.x + 23 && nbox.x + nbox.w <= box.x + box.w - 23, `phase7: ${id}.${nid} horizontal padding >= 24`);
+      assert.ok(nbox.y >= box.y + 35 && nbox.y + nbox.h <= box.y + box.h - 31, `phase7: ${id}.${nid} vertical padding >= 36 top / 32 bottom`);
+    }
+  }
+  assert.equal(g.inners.ah_1.nodes.at1.y, g.inners.ah_1.nodes.at2.y, 'phase7: adHoc tasks aligned horizontally');
+  assert.ok(g.inners.ah_1.nodes.at2.x >= g.inners.ah_1.nodes.at1.x + g.inners.ah_1.nodes.at1.w + 24, 'phase7: adHoc tasks spaced cleanly');
+  drawn.push(['phase7', p7]);
+}
+
 // Geometry: no arrow through a box, no overlap, every step in its lane
 const audit = `from audit_bpmn import check_geometry
 print(json.dumps([[name, *check_geometry(data)] for name, data in json.load(sys.stdin)]))`;

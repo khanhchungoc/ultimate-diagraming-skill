@@ -492,4 +492,82 @@ for (const [name, filePath] of mainFiles) {
   assert.deepEqual(back.data, stripLayout(base), 'phase6 export: round-trip preserves exact laneGroups and lanes');
 }
 
+// 10. Phase 7 expanded subprocesses, event subprocesses, transactions, and ad-hoc subprocesses round-trip cleanly
+{
+  const phase7Xml = `<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="${BPMN_MODEL_NS}" id="defs">
+  <process id="proc_1" name="Phase 7 Subprocesses" isExecutable="false">
+    <startEvent id="s0" name="Start"/>
+    <subProcess id="sub_exp" name="Fulfill Order">
+      <startEvent id="ss1" name="Begin"/>
+      <userTask id="st1" name="Pick Items"/>
+      <endEvent id="se1" name="Packed"/>
+      <sequenceFlow id="sf1" sourceRef="ss1" targetRef="st1"/>
+      <sequenceFlow id="sf2" sourceRef="st1" targetRef="se1"/>
+    </subProcess>
+    <subProcess id="sub_col" name="Collapsed Sub"/>
+    <transaction id="tx_1" name="Process Payment">
+      <startEvent id="ts1" name="Start"/>
+      <serviceTask id="tt1" name="Charge Card"/>
+      <endEvent id="te1" name="Charged"/>
+      <sequenceFlow id="tf1" sourceRef="ts1" targetRef="tt1"/>
+      <sequenceFlow id="tf2" sourceRef="tt1" targetRef="te1"/>
+    </transaction>
+    <boundaryEvent id="bc_1" name="Cancelled" attachedToRef="tx_1">
+      <cancelEventDefinition id="bc_1_def"/>
+    </boundaryEvent>
+    <adHocSubProcess id="ah_1" name="Handle Exceptions">
+      <userTask id="at1" name="Call Customer"/>
+      <serviceTask id="at2" name="Retry API"/>
+    </adHocSubProcess>
+    <subProcess id="ev_1" name="Urgent Escalation" triggeredByEvent="true">
+      <startEvent id="es1" name="Alert" isInterrupting="false">
+        <messageEventDefinition id="es1_def"/>
+      </startEvent>
+      <userTask id="et1" name="Notify Manager"/>
+      <endEvent id="ee1" name="Notified"/>
+      <sequenceFlow id="ef1" sourceRef="es1" targetRef="et1"/>
+      <sequenceFlow id="ef2" sourceRef="et1" targetRef="ee1"/>
+    </subProcess>
+    <endEvent id="e0" name="Done"/>
+    <endEvent id="e_cancel" name="Aborted"/>
+    <sequenceFlow id="f1" sourceRef="s0" targetRef="sub_exp"/>
+    <sequenceFlow id="f2" sourceRef="sub_exp" targetRef="sub_col"/>
+    <sequenceFlow id="f3" sourceRef="sub_col" targetRef="tx_1"/>
+    <sequenceFlow id="f4" sourceRef="tx_1" targetRef="ah_1"/>
+    <sequenceFlow id="f5" sourceRef="ah_1" targetRef="e0"/>
+    <sequenceFlow id="f_cancel" sourceRef="bc_1" targetRef="e_cancel"/>
+  </process>
+</definitions>`;
+  const base = readBpmn(phase7Xml).data;
+  const laid = layoutCopy(base);
+  const xml = writeBpmn(laid);
+  for (const snippet of [
+    '<subProcess id="sub_exp"',
+    '<subProcess id="sub_col"',
+    'triggeredByEvent="true"',
+    'isInterrupting="false"',
+    '<transaction id="tx_1"',
+    '<adHocSubProcess id="ah_1"',
+    'isExpanded="true"',
+    'isExpanded="false"',
+  ]) {
+    assert.ok(xml.includes(snippet), `phase7 export includes ${snippet}`);
+  }
+  const root = parseXml(xml);
+  const plane = kids(kids(root, BPMNDI_NS, 'BPMNDiagram')[0], BPMNDI_NS, 'BPMNPlane')[0];
+  const shapeIds = new Set(kids(plane, BPMNDI_NS, 'BPMNShape').map((s) => s.attrs.get('bpmnElement')));
+  const edgeIds = new Set(kids(plane, BPMNDI_NS, 'BPMNEdge').map((e) => e.attrs.get('bpmnElement')));
+  for (const sid of ['sub_exp', 'ss1', 'st1', 'tx_1', 'tt1', 'ah_1', 'at1', 'at2', 'ev_1', 'es1', 'et1']) {
+    assert.ok(shapeIds.has(sid), `phase7 BPMNDI has shape ${sid}`);
+  }
+  for (const eid of ['sf1', 'tf1', 'ef1', 'f_cancel']) {
+    assert.ok(edgeIds.has(eid), `phase7 BPMNDI has edge ${eid}`);
+  }
+  const back = readBpmn(xml);
+  assert.deepEqual(back.warnings, [], 'phase7 export: round-trip zero warnings');
+  assert.deepEqual(back.data.unsupported, [], 'phase7 export: zero unsupported');
+  assert.deepEqual(back.data, stripLayout(base), 'phase7 export: round-trip preserves expanded subprocesses');
+}
+
 console.log('[PASS] bpmn export: all checks passed');

@@ -155,6 +155,40 @@
     }
     .bpmn-task.type-callActivity { --ring-w: var(--ring-lg); }
     .bpmn-task.has-side-event { padding-left: var(--space-24); padding-right: var(--space-24); }   /* an event icon on a side border */
+    .bpmn-layer > .bpmn-node.is-expanded { z-index: 10; }
+    .bpmn-task.is-expanded {
+      display: block;
+      padding: 0;
+      text-align: left;
+      background: var(--bg-page);
+      border: var(--ring-thin) solid var(--node-border);
+      box-shadow: var(--shadow-sm);
+    }
+    .bpmn-task.is-expanded.is-event-subprocess { border-style: dashed; }
+    .bpmn-task.type-transaction { border: var(--ring-thin) solid var(--node-border); box-shadow: var(--shadow-sm); }
+    .bpmn-task.type-transaction::after {
+      content: '';
+      position: absolute;
+      inset: var(--space-4);
+      border: var(--ring-thin) solid var(--node-border);
+      border-radius: var(--radius-sm);
+      pointer-events: none;
+    }
+    .bpmn-sub-title {
+      position: absolute;
+      left: var(--space-12);
+      top: var(--space-8);
+      max-width: calc(100% - var(--space-24));
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      font-size: var(--text-lg);
+      font-weight: var(--weight-semibold);
+      line-height: var(--leading-tight);
+      color: var(--text-main);
+    }
+    .bpmn-task.type-transaction > .bpmn-sub-title { left: var(--space-16); top: var(--space-12); max-width: calc(100% - var(--space-32)); }
+    .bpmn-task.type-transaction > .bpmn-markers { bottom: var(--space-8); }
     .bpmn-task-icon { position: absolute; left: var(--space-8); top: var(--space-8); display: inline-flex; color: var(--text-soft); }
     .bpmn-node-title {
       width: 100%;

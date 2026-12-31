@@ -8,12 +8,13 @@
 // Usage:
 //   node dev/tests/e2e/e2e_bpmn.mjs [--browser <chrome>] [--page <claim.html>] [--complex <complex.html>] [--section <s1,s2>] [--noanim]
 // Exit codes: 0 all passed, 1 setup error, 2 a check failed.
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { argOf, findBrowser, launch, sleep } from './cdp.mjs';
+import { buildBpmnE2eFixtures } from './bpmn_fixtures.mjs';
 
 const browser = findBrowser(argOf('browser'));
 if (!browser) {
@@ -40,193 +41,16 @@ function buildPageFromPath(srcPath, outName) {
 }
 const buildPage = (srcRel, outName) => buildPageFromPath(join(root, srcRel), outName);
 
-const allTasksSrc = join(work, 'all-tasks.bpmn');
-writeFileSync(allTasksSrc, `<?xml version="1.0" encoding="UTF-8"?>
-<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" id="defs">
-  <process id="p" name="All Task Types" isExecutable="false">
-    <startEvent id="s"/>
-    <task id="t_plain" name="Plain Task"/>
-    <userTask id="t_user" name="User Task"/>
-    <serviceTask id="t_service" name="Service Task"/>
-    <manualTask id="t_manual" name="Manual Task"/>
-    <sendTask id="t_send" name="Send Task"/>
-    <receiveTask id="t_recv" name="Receive Task"/>
-    <scriptTask id="t_script" name="Script Task"/>
-    <businessRuleTask id="t_rule" name="Rule Task"/>
-    <subProcess id="t_sub" name="Sub Process"/>
-    <callActivity id="t_call" name="Call Activity"/>
-    <endEvent id="e"/>
-    <sequenceFlow id="f1" sourceRef="s" targetRef="t_plain"/>
-    <sequenceFlow id="f2" sourceRef="t_plain" targetRef="t_user"/>
-    <sequenceFlow id="f3" sourceRef="t_user" targetRef="t_service"/>
-    <sequenceFlow id="f4" sourceRef="t_service" targetRef="t_manual"/>
-    <sequenceFlow id="f5" sourceRef="t_manual" targetRef="t_send"/>
-    <sequenceFlow id="f6" sourceRef="t_send" targetRef="t_recv"/>
-    <sequenceFlow id="f7" sourceRef="t_recv" targetRef="t_script"/>
-    <sequenceFlow id="f8" sourceRef="t_script" targetRef="t_rule"/>
-    <sequenceFlow id="f9" sourceRef="t_rule" targetRef="t_sub"/>
-    <sequenceFlow id="f10" sourceRef="t_sub" targetRef="t_call"/>
-    <sequenceFlow id="f11" sourceRef="t_call" targetRef="e"/>
-  </process>
-</definitions>`);
-
-const allEventsSrc = join(work, 'all-events.bpmn');
-writeFileSync(allEventsSrc, `<?xml version="1.0" encoding="UTF-8"?>
-<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" id="defs">
-  <process id="p" name="All Event Triggers" isExecutable="false">
-    <startEvent id="s_sig" name="Signal Start"><signalEventDefinition id="d1"/></startEvent>
-    <startEvent id="s_cond" name="Cond Start"><conditionalEventDefinition id="d2"/></startEvent>
-    <startEvent id="s_pmult" name="Parallel Start" parallelMultiple="true"><messageEventDefinition id="d3"/><timerEventDefinition id="d4"/></startEvent>
-    <task id="t1" name="Run Step"/>
-    <intermediateCatchEvent id="c_link" name="Link Catch"><linkEventDefinition id="d5"/></intermediateCatchEvent>
-    <intermediateThrowEvent id="th_link" name="Link Throw"><linkEventDefinition id="d6"/></intermediateThrowEvent>
-    <intermediateCatchEvent id="c_esc" name="Esc Catch"><escalationEventDefinition id="d7"/></intermediateCatchEvent>
-    <intermediateThrowEvent id="th_esc" name="Esc Throw"><escalationEventDefinition id="d8"/></intermediateThrowEvent>
-    <intermediateCatchEvent id="c_mult" name="Multi Catch"><signalEventDefinition id="d9"/><timerEventDefinition id="d10"/></intermediateCatchEvent>
-    <intermediateThrowEvent id="th_comp" name="Comp Throw"><compensateEventDefinition id="d11"/></intermediateThrowEvent>
-    <boundaryEvent id="b_cancel" name="Cancel Bound" attachedToRef="t1"><cancelEventDefinition id="d12"/></boundaryEvent>
-    <boundaryEvent id="b_comp" name="Comp Bound" attachedToRef="t1"><compensateEventDefinition id="d13"/></boundaryEvent>
-    <endEvent id="e_term" name="Terminate"><terminateEventDefinition id="d14"/></endEvent>
-    <endEvent id="e_cancel" name="Cancel End"><cancelEventDefinition id="d15"/></endEvent>
-    <endEvent id="e_mult" name="Multi End"><errorEventDefinition id="d16"/><signalEventDefinition id="d17"/></endEvent>
-    <sequenceFlow id="f1" sourceRef="s_sig" targetRef="t1"/>
-    <sequenceFlow id="f2" sourceRef="s_cond" targetRef="t1"/>
-    <sequenceFlow id="f3" sourceRef="s_pmult" targetRef="t1"/>
-    <sequenceFlow id="f4" sourceRef="t1" targetRef="c_link"/>
-    <sequenceFlow id="f5" sourceRef="c_link" targetRef="th_link"/>
-    <sequenceFlow id="f6" sourceRef="th_link" targetRef="c_esc"/>
-    <sequenceFlow id="f7" sourceRef="c_esc" targetRef="th_esc"/>
-    <sequenceFlow id="f8" sourceRef="th_esc" targetRef="c_mult"/>
-    <sequenceFlow id="f9" sourceRef="c_mult" targetRef="th_comp"/>
-    <sequenceFlow id="f10" sourceRef="th_comp" targetRef="e_term"/>
-    <sequenceFlow id="f11" sourceRef="b_cancel" targetRef="e_cancel"/>
-    <sequenceFlow id="f12" sourceRef="b_comp" targetRef="e_mult"/>
-  </process>
-</definitions>`);
-
-const phase4Src = join(work, 'phase4-markers.bpmn');
-writeFileSync(phase4Src, `<?xml version="1.0" encoding="UTF-8"?>
-<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" id="defs">
-  <process id="p" name="Phase 4 Notations" isExecutable="false">
-    <startEvent id="s" name="Start"/>
-    <task id="t_loop" name="Retry Step" default="f_def"><standardLoopCharacteristics/></task>
-    <userTask id="t_par" name="Parallel Review"><multiInstanceLoopCharacteristics/></userTask>
-    <serviceTask id="t_seq" name="Seq Batch"><multiInstanceLoopCharacteristics isSequential="true"/></serviceTask>
-    <task id="t_comp" name="Undo Charge" isForCompensation="true"/>
-    <subProcess id="sub_comb" name="Batch Subprocess" isForCompensation="true"><multiInstanceLoopCharacteristics/></subProcess>
-    <boundaryEvent id="b_err" name="Sub Error" attachedToRef="sub_comb"><errorEventDefinition id="d_err"/></boundaryEvent>
-    <callActivity id="call_seq" name="Call Batch"><multiInstanceLoopCharacteristics isSequential="true"/></callActivity>
-    <complexGateway id="gw_cx" name="Complex" default="f_cx_def"/>
-    <eventBasedGateway id="gw_peb" name="Wait Both" eventGatewayType="Parallel" instantiate="true"/>
-    <eventBasedGateway id="gw_eb" name="Wait One"/>
-    <intermediateCatchEvent id="c1" name="Msg"><messageEventDefinition id="d1"/></intermediateCatchEvent>
-    <intermediateCatchEvent id="c2" name="Timer"><timerEventDefinition id="d2"/></intermediateCatchEvent>
-    <endEvent id="e" name="Done"/>
-    <endEvent id="e_err" name="Failed"/>
-    <sequenceFlow id="f1" sourceRef="s" targetRef="t_loop"/>
-    <sequenceFlow id="f_cond" name="If needed" sourceRef="t_loop" targetRef="t_par"><conditionExpression xsi:type="tFormalExpression">needed</conditionExpression></sequenceFlow>
-    <sequenceFlow id="f_def" sourceRef="t_loop" targetRef="t_seq"/>
-    <sequenceFlow id="f2" sourceRef="t_par" targetRef="gw_cx"/>
-    <sequenceFlow id="f3" sourceRef="t_seq" targetRef="gw_cx"/>
-    <sequenceFlow id="f_cx_cond" name="Extra" sourceRef="gw_cx" targetRef="sub_comb"><conditionExpression>extra</conditionExpression></sequenceFlow>
-    <sequenceFlow id="f_cx_def" sourceRef="gw_cx" targetRef="call_seq"/>
-    <sequenceFlow id="f4" sourceRef="sub_comb" targetRef="t_comp"/>
-    <sequenceFlow id="f5" sourceRef="t_comp" targetRef="gw_peb"/>
-    <sequenceFlow id="f6" sourceRef="call_seq" targetRef="gw_eb"/>
-    <sequenceFlow id="f7" sourceRef="gw_peb" targetRef="c1"/>
-    <sequenceFlow id="f8" sourceRef="gw_peb" targetRef="c2"/>
-    <sequenceFlow id="f9" sourceRef="gw_eb" targetRef="c1"/>
-    <sequenceFlow id="f10" sourceRef="c1" targetRef="e"/>
-    <sequenceFlow id="f11" sourceRef="c2" targetRef="e"/>
-    <sequenceFlow id="f12" sourceRef="b_err" targetRef="e_err"/>
-  </process>
-</definitions>`);
+const { allTasksSrc, allEventsSrc, phase4Src, phase5Src, phase6Src, phase7Src } = buildBpmnE2eFixtures(work);
 
 const claimPage = argOf('page') ? resolve(argOf('page')) : buildPage('dev/fixtures/bpmn/claim.bpmn', 'bpmn-claim.html');
 const complexPage = argOf('complex') ? resolve(argOf('complex')) : buildPage('dev/examples/example-bpmn-complex.bpmn', 'bpmn-complex.html');
 const allTasksPage = buildPageFromPath(allTasksSrc, 'bpmn-all-tasks.html');
 const allEventsPage = buildPageFromPath(allEventsSrc, 'bpmn-all-events.html');
 const phase4Page = buildPageFromPath(phase4Src, 'bpmn-phase4.html');
-
-const phase5Src = join(work, 'phase5-data.bpmn');
-writeFileSync(phase5Src, `<?xml version="1.0" encoding="UTF-8"?>
-<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" id="defs">
-  <dataStore id="ds_sp" name="SharePoint"/>
-  <dataStore id="ds_erp" name="ERP Database"/>
-  <category id="cat_1"><categoryValue id="cv_approval" value="Approval Phase"/></category>
-  <process id="p" name="Phase 5 Data &amp; Groups" isExecutable="false">
-    <ioSpecification id="io_1">
-      <dataInput id="din_order" name="Order Request"/>
-      <dataOutput id="dout_inv" name="Invoice PDF"/>
-      <inputSet id="is_1"><dataInputRefs>din_order</dataInputRefs></inputSet>
-      <outputSet id="os_1"><dataOutputRefs>dout_inv</dataOutputRefs></outputSet>
-    </ioSpecification>
-    <startEvent id="s" name="Start"/>
-    <userTask id="t_rev" name="Review Contract">
-      <dataInputAssociation id="da_1"><sourceRef>din_order</sourceRef></dataInputAssociation>
-      <dataInputAssociation id="da_2"><sourceRef>dsr_sp</sourceRef></dataInputAssociation>
-      <dataOutputAssociation id="da_3"><targetRef>dor_contract</targetRef></dataOutputAssociation>
-    </userTask>
-    <serviceTask id="t_post" name="Post Invoice">
-      <dataInputAssociation id="da_4"><sourceRef>dor_items</sourceRef></dataInputAssociation>
-      <dataOutputAssociation id="da_5"><targetRef>dsr_erp</targetRef></dataOutputAssociation>
-      <dataOutputAssociation id="da_6"><targetRef>dout_inv</targetRef></dataOutputAssociation>
-    </serviceTask>
-    <endEvent id="e" name="Done"/>
-    <dataStoreReference id="dsr_sp" dataStoreRef="ds_sp"/>
-    <dataStoreReference id="dsr_erp" dataStoreRef="ds_erp"/>
-    <dataObject id="do_contract"/>
-    <dataObjectReference id="dor_contract" name="Contract" dataObjectRef="do_contract"><dataState id="st_1" name="Signed"/></dataObjectReference>
-    <dataObject id="do_items" isCollection="true"/>
-    <dataObjectReference id="dor_items" name="Line Items" dataObjectRef="do_items"/>
-    <group id="grp_approval" categoryValueRef="cv_approval"/>
-    <association id="ga_1" sourceRef="grp_approval" targetRef="t_rev"/>
-    <association id="ga_2" sourceRef="grp_approval" targetRef="t_post"/>
-    <sequenceFlow id="f1" sourceRef="s" targetRef="t_rev"/>
-    <sequenceFlow id="f2" sourceRef="t_rev" targetRef="t_post"/>
-    <sequenceFlow id="f3" sourceRef="t_post" targetRef="e"/>
-  </process>
-</definitions>`);
 const phase5Page = buildPageFromPath(phase5Src, 'bpmn-phase5.html');
-
-const phase6Src = join(work, 'phase6-sublanes.bpmn');
-writeFileSync(phase6Src, `<?xml version="1.0" encoding="UTF-8"?>
-<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" id="defs">
-  <collaboration id="c" name="Enterprise Operations">
-    <participant id="pool_ops" name="Enterprise Ops" processRef="p"/>
-  </collaboration>
-  <process id="p" isExecutable="false">
-    <laneSet id="ls">
-      <lane id="lg_ops" name="Operations">
-        <childLaneSet id="cls_ops">
-          <lane id="l_in" name="Intake"><flowNodeRef>s</flowNodeRef><flowNodeRef>t_in</flowNodeRef></lane>
-          <lane id="l_ful" name="Fulfillment"><flowNodeRef>t_ful</flowNodeRef></lane>
-        </childLaneSet>
-      </lane>
-      <lane id="lg_fin" name="Finance">
-        <childLaneSet id="cls_fin">
-          <lane id="l_bill" name="Billing"><flowNodeRef>t_bill</flowNodeRef></lane>
-          <lane id="l_col" name="Collections"><flowNodeRef>t_col</flowNodeRef></lane>
-        </childLaneSet>
-      </lane>
-      <lane id="l_audit" name="Audit"><flowNodeRef>t_aud</flowNodeRef><flowNodeRef>e</flowNodeRef></lane>
-    </laneSet>
-    <startEvent id="s" name="Start"/>
-    <userTask id="t_in" name="Log Request"/>
-    <serviceTask id="t_ful" name="Ship Order"/>
-    <serviceTask id="t_bill" name="Issue Invoice"/>
-    <userTask id="t_col" name="Collect Payment"/>
-    <manualTask id="t_aud" name="Audit Trail"/>
-    <endEvent id="e" name="Done"/>
-    <sequenceFlow id="f1" sourceRef="s" targetRef="t_in"/>
-    <sequenceFlow id="f2" sourceRef="t_in" targetRef="t_ful"/>
-    <sequenceFlow id="f3" sourceRef="t_ful" targetRef="t_bill"/>
-    <sequenceFlow id="f4" sourceRef="t_bill" targetRef="t_col"/>
-    <sequenceFlow id="f5" sourceRef="t_col" targetRef="t_aud"/>
-    <sequenceFlow id="f6" sourceRef="t_aud" targetRef="e"/>
-  </process>
-</definitions>`);
 const phase6Page = buildPageFromPath(phase6Src, 'bpmn-phase6.html');
+const phase7Page = buildPageFromPath(phase7Src, 'bpmn-phase7.html');
 
 const t = await launch(browser).catch((e) => {
   console.error('[ERROR]', e.message);
@@ -490,6 +314,44 @@ try {
       J(p6Spec)
     );
     checkNoErrors('render-phase6');
+
+    await t.open(phase7Page);
+    const p7Spec = await t.ev(`(() => {
+      const vis = (el) => {
+        if (!el) return false;
+        const cs = getComputedStyle(el);
+        const r = el.getBoundingClientRect();
+        return cs.display !== 'none' && cs.visibility !== 'hidden' && r.width > 0 && r.height > 0;
+      };
+      const expanded = [...document.querySelectorAll('.bpmn-task.is-expanded')];
+      const evSub = document.querySelector('.bpmn-node[data-node-id="ev_1"]');
+      const tx = document.querySelector('.bpmn-node[data-node-id="tx_1"]');
+      const ahMark = document.querySelector('.bpmn-node[data-node-id="ah_1"] .bpmn-adhoc-mark');
+      const nonIntRing = document.querySelector('.bpmn-node[data-node-id="es1"] .bpmn-ring');
+      const innerNodes = ['ss1', 'st1', 'sg1', 'st2', 'se1', 'ts1', 'tt1', 'te1', 'at1', 'at2', 'es1', 'et1', 'ee1']
+        .map((id) => document.querySelector(\`.bpmn-node[data-node-id="\${id}"]\`));
+      return {
+        expandedCount: expanded.length,
+        allExpandedVis: expanded.length === 4 && expanded.every(vis),
+        titlesCount: document.querySelectorAll('.bpmn-task.is-expanded .bpmn-sub-title').length,
+        evDashed: !!evSub && getComputedStyle(evSub).borderStyle === 'dashed',
+        txDouble: !!tx && getComputedStyle(tx, '::after').borderStyle === 'solid',
+        ahMarkVis: vis(ahMark),
+        nonIntDashed: !!nonIntRing && getComputedStyle(nonIntRing).strokeDasharray !== 'none',
+        nonIntGreen: !!document.querySelector('.bpmn-node[data-node-id="es1"].bpmn-event.is-start.is-non-interrupting'),
+        innerCount: innerNodes.filter(vis).length,
+        cancelAttached: vis(document.querySelector('.bpmn-attached[data-event-id="bc_1"]')),
+        noticeHidden: document.getElementById('bpmn-notice')?.hidden === true,
+      };
+    })()`);
+    t.check(
+      'render (phase 7 subprocesses): expanded subprocess, dashed event subprocess, double-border transaction, ad-hoc tilde, non-interrupting start, and inner flows render with zero unsupported notice',
+      p7Spec.allExpandedVis && p7Spec.titlesCount === 4 && p7Spec.evDashed && p7Spec.txDouble
+        && p7Spec.ahMarkVis && p7Spec.nonIntDashed && p7Spec.nonIntGreen
+        && p7Spec.innerCount === 13 && p7Spec.cancelAttached && p7Spec.noticeHidden,
+      J(p7Spec)
+    );
+    checkNoErrors('render-phase7');
   });
 
   // ---------------------------------------------------------------------------

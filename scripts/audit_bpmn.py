@@ -15,7 +15,7 @@ MAX_TASK_WORDS = 7
 ACTIVITIES = (
     "task", "userTask", "serviceTask", "manualTask",
     "sendTask", "receiveTask", "scriptTask", "businessRuleTask",
-    "subprocess", "callActivity",
+    "subprocess", "transaction", "adHocSubprocess", "callActivity",
 )
 
 
@@ -34,6 +34,61 @@ def _through(points: List[List[float]], box: Dict[str, float]) -> bool:
     return False
 
 
+def _inside_box(inner: Dict[str, float], outer: Dict[str, float]) -> bool:
+    return (outer["x"] - 1 <= inner["x"] and inner["x"] + inner["w"] <= outer["x"] + outer["w"] + 1
+            and outer["y"] - 1 <= inner["y"] and inner["y"] + inner["h"] <= outer["y"] + outer["h"] + 1)
+
+
+def _check_scope_geometry(
+    scope_data: Dict[str, Any],
+    scope_geo: Dict[str, Any],
+    parent_box: Optional[Dict[str, float]],
+    errors: List[str],
+    warnings: List[str],
+) -> None:
+    host_of = {e["id"]: e["host"] for e in scope_data.get("events") or []}
+    shapes = {**(scope_geo.get("nodes") or {}), **(scope_geo.get("events") or {}), **(scope_geo.get("dataItems") or {})}
+    keys = list(shapes)
+    for i, a in enumerate(keys):
+        for b in keys[i + 1:]:
+            if host_of.get(a) != b and host_of.get(b) != a and _overlap(shapes[a], shapes[b]):
+                errors.append(f"'{a}' and '{b}' overlap.")
+    if parent_box:
+        for k, box in shapes.items():
+            if not _inside_box(box, parent_box):
+                errors.append(f"Step '{k}' lies outside its subprocess.")
+    else:
+        for node in scope_data.get("nodes") or []:
+            box, lane = scope_geo["nodes"].get(node["id"]), scope_geo["lanes"].get(node["laneId"])
+            if box and lane and not _inside_box(box, lane):
+                errors.append(f"Step '{node['id']}' lies outside its lane.")
+    pills: List[Tuple[str, Dict[str, float]]] = []
+    list_keys = ("edges",) if parent_box else ("edges", "messages")
+    participants = {} if parent_box else (scope_geo.get("participants") or {})
+    for list_key in list_keys:
+        for item in scope_data.get(list_key) or []:
+            line = (scope_geo.get(list_key) or {}).get(item["id"])
+            if not line:
+                continue
+            ends = (item["from"], item["to"])
+            errors.extend(f"Arrow '{item['id']}' crosses '{k}'."
+                          for k, box in {**shapes, **participants}.items()
+                          if k not in ends and _through(line["points"], box))
+            if line["label"]:
+                pills.append((f"label of '{item['id']}'", {"x": line["midX"] - line["lw"] / 2, "y": line["midY"] - line["lh"] / 2,
+                                                          "w": line["lw"], "h": line["lh"]}))
+    pills.extend((f"label of '{k}'", box) for k, box in (scope_geo.get("labels") or {}).items())
+    for i, (name, box) in enumerate(pills):
+        hit = next((f"'{k}'" for k, shape in shapes.items() if _overlap(box, shape, 2)), None) \
+            or next((other for other, b in pills[i + 1:] if _overlap(box, b, 2)), None)
+        if hit:
+            warnings.append(f"Label overlap: {name} and {hit}.")
+    inners = scope_geo.get("inners") or {}
+    for node in scope_data.get("nodes") or []:
+        if node.get("expanded") and node.get("inner") and node["id"] in inners:
+            _check_scope_geometry(node["inner"], inners[node["id"]], scope_geo["nodes"].get(node["id"]), errors, warnings)
+
+
 def check_geometry(data: Dict[str, Any]) -> Tuple[List[str], List[str]]:
     """(errors, label warnings) of the drawing: arrows through shapes, shapes on each other or outside their lane."""
     geo = data.get("geo")
@@ -41,37 +96,7 @@ def check_geometry(data: Dict[str, Any]) -> Tuple[List[str], List[str]]:
     warnings: List[str] = []
     if not geo:
         return errors, warnings
-    host_of = {e["id"]: e["host"] for e in data.get("events") or []}
-    shapes = {**geo["nodes"], **geo["events"], **(geo.get("dataItems") or {})}
-    keys = list(shapes)
-    for i, a in enumerate(keys):
-        for b in keys[i + 1:]:
-            if host_of.get(a) != b and host_of.get(b) != a and _overlap(shapes[a], shapes[b]):
-                errors.append(f"'{a}' and '{b}' overlap.")
-    for node in data.get("nodes") or []:
-        box, lane = geo["nodes"].get(node["id"]), geo["lanes"].get(node["laneId"])
-        if box and lane and not (lane["x"] - 1 <= box["x"] and box["x"] + box["w"] <= lane["x"] + lane["w"] + 1
-                                 and lane["y"] - 1 <= box["y"] and box["y"] + box["h"] <= lane["y"] + lane["h"] + 1):
-            errors.append(f"Step '{node['id']}' lies outside its lane.")
-    pills: List[Tuple[str, Dict[str, float]]] = []
-    for list_key in ("edges", "messages"):
-        for item in data.get(list_key) or []:
-            line = geo[list_key].get(item["id"])
-            if not line:
-                continue
-            ends = (item["from"], item["to"])
-            errors.extend(f"Arrow '{item['id']}' crosses '{k}'."
-                          for k, box in {**shapes, **geo["participants"]}.items()
-                          if k not in ends and _through(line["points"], box))
-            if line["label"]:
-                pills.append((f"label of '{item['id']}'", {"x": line["midX"] - line["lw"] / 2, "y": line["midY"] - line["lh"] / 2,
-                                                          "w": line["lw"], "h": line["lh"]}))
-    pills.extend((f"label of '{k}'", box) for k, box in geo["labels"].items())
-    for i, (name, box) in enumerate(pills):
-        hit = next((f"'{k}'" for k, shape in shapes.items() if _overlap(box, shape, 2)), None) \
-            or next((other for other, b in pills[i + 1:] if _overlap(box, b, 2)), None)
-        if hit:
-            warnings.append(f"Label overlap: {name} and {hit}.")
+    _check_scope_geometry(data, geo, None, errors, warnings)
     return errors, warnings
 
 
@@ -88,23 +113,22 @@ class BpmnAudit:
             else ""
         )
 
-    def verify_collisions(self) -> Dict[str, Any]:
-        errors: List[str] = []
-        budget: List[str] = []
-        lanes = self.data.get("lanes") or []
-        nodes = self.data.get("nodes") or []
-        events = self.data.get("events") or []
-        edges = self.data.get("edges") or []
-        messages = self.data.get("messages") or []
-        data_items = self.data.get("dataItems") or []
-        data_links = self.data.get("dataLinks") or []
+    def _audit_scope(
+        self,
+        scope: Dict[str, Any],
+        errors: List[str],
+        budget: List[str],
+        lane_ids: Optional[set] = None,
+        skip_connectivity: bool = False,
+    ) -> int:
+        nodes = scope.get("nodes") or []
+        events = scope.get("events") or []
+        edges = scope.get("edges") or []
+        data_items = scope.get("dataItems") or []
+        data_links = scope.get("dataLinks") or []
         nmap = {n["id"]: n for n in nodes}
         host_of = {e["id"]: e["host"] for e in events}
         data_ids = {d["id"] for d in data_items}
-        lane_ids = {lane["id"] for lane in lanes}
-        pool_id = (self.data.get("pool") or {}).get("id")
-        main_pool = set(nmap) | set(host_of) | ({pool_id} if pool_id else set())
-        closed = {p["id"] for p in self.data.get("participants") or []}
 
         outgoing: Dict[str, List[Dict[str, Any]]] = {}
         dangling = 0
@@ -120,45 +144,41 @@ class BpmnAudit:
             if nmap.get(e["from"], {}).get("type") == "end":
                 errors.append(f"End event '{e['from']}' cannot have an outgoing flow ('{e['id']}').")
 
-        for m in messages:
-            missing = [m[end] for end in ("from", "to") if m[end] not in main_pool and m[end] not in closed]
-            dangling += len(missing)
-            errors.extend(f"Message '{m['id']}' references unknown element '{x}'." for x in missing)
-            a, b = ("" if m[end] in main_pool else m[end] for end in ("from", "to"))
-            if not missing and a == b:
-                errors.append(f"Message '{m['id']}' stays inside one pool: use a sequence flow.")
-
         valid_data_ends = set(nmap) | set(host_of) | data_ids
         for dl in data_links:
             missing = [dl[end] for end in ("from", "to") if dl[end] not in valid_data_ends]
             dangling += len(missing)
             errors.extend(f"Data association '{dl['id']}' references unknown element '{x}'." for x in missing)
 
-        for n in nodes:
-            if n["laneId"] not in lane_ids:
-                errors.append(f"Step '{n['id']}' references unknown lane '{n['laneId']}'.")
+        if lane_ids is not None:
+            for n in nodes:
+                if n["laneId"] not in lane_ids:
+                    errors.append(f"Step '{n['id']}' references unknown lane '{n['laneId']}'.")
 
         kinds = {n["type"] for n in nodes}
-        for kind in ("start", "end"):
-            if kind not in kinds:
-                budget.append(f"The process has no {kind} event.")
-
-        if "start" in kinds:
-            attached: Dict[str, List[str]] = {}
-            for eid, host in host_of.items():
-                attached.setdefault(host, []).append(eid)
-            queue = [n["id"] for n in nodes if n["type"] == "start"]
-            reached = set(queue)
-            for cur in queue:  # grows while it is read
-                for nxt in [e["to"] for e in outgoing.get(cur, ())] + attached.get(cur, []):
-                    if nxt not in reached:
-                        reached.add(nxt)
-                        queue.append(nxt)
-            budget.extend(f"Step '{i}' cannot be reached from a start event." for i in nmap if i not in reached)
+        if not skip_connectivity:
+            for kind in ("start", "end"):
+                if kind not in kinds:
+                    budget.append(f"The process has no {kind} event.")
+            if "start" in kinds:
+                attached: Dict[str, List[str]] = {}
+                for eid, host in host_of.items():
+                    attached.setdefault(host, []).append(eid)
+                queue = [n["id"] for n in nodes if n["type"] == "start"]
+                reached = set(queue)
+                for cur in queue:  # grows while it is read
+                    for nxt in [e["to"] for e in outgoing.get(cur, ())] + attached.get(cur, []):
+                        if nxt not in reached:
+                            reached.add(nxt)
+                            queue.append(nxt)
+                budget.extend(
+                    f"Step '{i}' cannot be reached from a start event."
+                    for i, n in nmap.items() if i not in reached and not n.get("eventSubprocess")
+                )
 
         for n in nodes:
             nid, kind, out = n["id"], n["type"], outgoing.get(n["id"], [])
-            if not out and kind != "end":
+            if not skip_connectivity and not out and kind != "end" and not n.get("eventSubprocess"):
                 budget.append(f"Step '{nid}' has no outgoing flow and is not an end event.")
             if kind in ACTIVITIES:
                 if not n["label"]:
@@ -177,7 +197,37 @@ class BpmnAudit:
                     for e in out
                     if nmap.get(e["to"], {}).get("type") != "catch"
                 )
+            if n.get("expanded") and n.get("inner"):
+                dangling += self._audit_scope(
+                    n["inner"], errors, budget,
+                    skip_connectivity=(kind == "adHocSubprocess"),
+                )
         budget.extend(f"Attached event '{i}' has no outgoing flow." for i in host_of if i not in outgoing)
+        return dangling
+
+    def verify_collisions(self) -> Dict[str, Any]:
+        errors: List[str] = []
+        budget: List[str] = []
+        lanes = self.data.get("lanes") or []
+        nodes = self.data.get("nodes") or []
+        events = self.data.get("events") or []
+        edges = self.data.get("edges") or []
+        messages = self.data.get("messages") or []
+        nmap = {n["id"]: n for n in nodes}
+        host_of = {e["id"]: e["host"] for e in events}
+        lane_ids = {lane["id"] for lane in lanes}
+        pool_id = (self.data.get("pool") or {}).get("id")
+        main_pool = set(nmap) | set(host_of) | ({pool_id} if pool_id else set())
+        closed = {p["id"] for p in self.data.get("participants") or []}
+
+        dangling = self._audit_scope(self.data, errors, budget, lane_ids=lane_ids)
+        for m in messages:
+            missing = [m[end] for end in ("from", "to") if m[end] not in main_pool and m[end] not in closed]
+            dangling += len(missing)
+            errors.extend(f"Message '{m['id']}' references unknown element '{x}'." for x in missing)
+            a, b = ("" if m[end] in main_pool else m[end] for end in ("from", "to"))
+            if not missing and a == b:
+                errors.append(f"Message '{m['id']}' stays inside one pool: use a sequence flow.")
 
         steps = sum(n["type"] not in ("start", "end") for n in nodes)
         if steps > STEP_LIMIT:

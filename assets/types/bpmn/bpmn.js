@@ -3,7 +3,6 @@
 
   // Read-only BPMN page. Everything is drawn from data.geo (engine.js): px positions, no DOM measuring for layout.
   const canvas = document.getElementById('bpmn-canvas');
-  const SVG_NS = 'http://www.w3.org/2000/svg';
   const view = { icons: true, notes: true, colors: true };   // session only, never saved
   const TASK_ICONS = {
     userTask: 'user',
@@ -24,6 +23,8 @@
     scriptTask: 'Script task',
     businessRuleTask: 'Business rule task',
     subprocess: 'Subprocess',
+    transaction: 'Transaction',
+    adHocSubprocess: 'Ad-hoc subprocess',
     callActivity: 'Call activity',
     start: 'Start event',
     end: 'End event',
@@ -56,147 +57,9 @@
   };
   const list = (v) => (Array.isArray(v) ? v : []);
   const str = (v) => String(v == null ? '' : v);
-
-  function el(tag, cls, parent, text) {
-    const n = document.createElement(tag);
-    if (cls) n.className = cls;
-    if (text != null) n.textContent = text;
-    if (parent) parent.appendChild(n);
-    return n;
-  }
-  function svg(tag, attrs, parent) {
-    const n = document.createElementNS(SVG_NS, tag);
-    for (const k in attrs) n.setAttribute(k, attrs[k]);
-    if (parent) parent.appendChild(n);
-    return n;
-  }
+  const el = bpmnEl;
+  const svg = bpmnSvg;
   const place = (n, r) => Object.assign(n.style, { left: `${r.x}px`, top: `${r.y}px`, width: `${r.w}px`, height: `${r.h}px` });
-
-  // --- SYMBOLS ---
-  function ring(g, c, r, cls, dashed) {
-    const circle = svg('circle', { cx: c, cy: c, r, class: cls }, g);
-    if (dashed) { circle.setAttribute('pathLength', 32); circle.setAttribute('stroke-dasharray', '1.25 0.75'); }   // 16 even dashes
-    return circle;
-  }
-  // The glyph inside an event: c the centre, r the room inside the inner ring, filled for a throwing event
-  function glyph(g, kind, c, r, filled, faceDrawn) {
-    const line = (x1, y1, x2, y2, cls) => svg('line', { x1: c + x1, y1: c + y1, x2: c + x2, y2: c + y2, class: cls }, g);
-    const pts = (arr, k = r) => arr.map(([x, y]) => `${c + x * k},${c + y * k}`).join(' ');
-    const cls = (fill) => (fill ? 'bpmn-glyph is-filled' : 'bpmn-glyph');
-    if (kind === 'timer') {
-      const R = faceDrawn ? r : r - (r < 13 ? 2.5 : 3);
-      if (!faceDrawn) svg('circle', { cx: c, cy: c, r: R, class: 'bpmn-glyph' }, g);
-      [[0, -1], [1, 0], [0, 1], [-1, 0]].forEach(([x, y]) => line(x * (R - 0.5), y * (R - 0.5), x * (R - 3), y * (R - 3), 'bpmn-glyph'));
-      line(0, 0, 0, -(R - 3.5), 'bpmn-hand');
-      line(0, 0, (R - 3.5) * 0.7, (R - 3.5) * 0.4, 'bpmn-hand');
-    } else if (kind === 'message') {
-      const w = r * 0.72, h = r * 0.5;
-      svg('rect', { x: c - w, y: c - h, width: 2 * w, height: 2 * h, class: cls(filled) }, g);
-      svg('path', { d: `M ${c - w} ${c - h} L ${c} ${c + h * 0.25} L ${c + w} ${c - h}`, class: filled ? 'bpmn-glyph is-cut' : 'bpmn-glyph' }, g);
-    } else if (kind === 'error') {
-      svg('polygon', { points: pts([[-7, 7], [-3, -7], [1.5, 0], [7, -7], [3, 7], [-1.5, 0]], r / 11), class: cls(filled) }, g);
-    } else if (kind === 'terminate') {
-      svg('circle', { cx: c, cy: c, r: r * 0.54, class: 'bpmn-glyph is-filled' }, g);
-    } else if (kind === 'signal') {
-      svg('polygon', { points: pts([[0, -0.686], [0.675, 0.484], [-0.675, 0.484]]), class: cls(filled) }, g);
-    } else if (kind === 'escalation') {
-      svg('polygon', { points: pts([[0, -0.72], [0.56, 0.60], [0, 0.16], [-0.56, 0.60]]), class: cls(filled) }, g);
-    } else if (kind === 'conditional') {
-      const w = r * 0.52, h = r * 0.64, lx = w * 0.58;
-      svg('rect', { x: c - w, y: c - h, width: 2 * w, height: 2 * h, class: 'bpmn-glyph' }, g);
-      [-h * 0.45, 0, h * 0.45].forEach((y) => line(-lx, y, lx, y, 'bpmn-glyph'));
-    } else if (kind === 'link') {
-      svg('polygon', { points: pts([[-0.68, -0.26], [0.08, -0.26], [0.08, -0.56], [0.68, 0], [0.08, 0.56], [0.08, 0.26], [-0.68, 0.26]]), class: cls(filled) }, g);
-    } else if (kind === 'compensation') {
-      svg('polygon', { points: pts([[-0.68, 0], [0, -0.46], [0, 0.46]]), class: cls(filled) }, g);
-      svg('polygon', { points: pts([[0, 0], [0.68, -0.46], [0.68, 0.46]]), class: cls(filled) }, g);
-    } else if (kind === 'cancel') {
-      const A = 0.665, B = 0.410, C = 0.255;
-      svg('polygon', { points: pts([[-B, -A], [0, -C], [B, -A], [A, -B], [C, 0], [A, B], [B, A], [0, C], [-B, A], [-A, B], [-C, 0], [-A, -B]]), class: cls(filled) }, g);
-    } else if (kind === 'multiple') {
-      const R = r * 0.72;
-      const pent = [0, 1, 2, 3, 4].map((i) => `${c + R * Math.sin(i * 0.4 * Math.PI)},${c - R * Math.cos(i * 0.4 * Math.PI)}`).join(' ');
-      svg('polygon', { points: pent, class: cls(filled) }, g);
-    } else if (kind === 'parallelMultiple') {
-      const L = 0.74, w = 0.20;
-      svg('polygon', { points: pts([[-w, -L], [w, -L], [w, -w], [L, -w], [L, w], [w, w], [w, L], [-w, L], [-w, w], [-L, w], [-L, -w], [-w, -w]]), class: 'bpmn-glyph' }, g);
-    }
-  }
-  // An event's picture; size is its box (44 on the flow, 40 on a task border)
-  function eventSvg(type, kind, size, interrupting) {
-    const c = size / 2, attached = type === 'attached';
-    const attrs = { width: size, height: size, viewBox: `0 0 ${size} ${size}`, class: `bpmn-symbol is-${type}`, 'aria-hidden': 'true' };
-    if (kind) attrs['data-event'] = kind;
-    const root = svg('svg', attrs);
-    const dashed = attached && interrupting === false;
-    const outer = attached ? c - 0.75 : type === 'end' ? c - 2 : c - 1;
-    ring(root, c, outer, 'bpmn-ring item-shape', dashed);
-    const double = attached || type === 'catch' || type === 'throw';
-    const inner = double ? outer - 3.5 : outer - (type === 'end' ? 3 : 2);
-    if (double) ring(root, c, inner, 'bpmn-ring is-inner', dashed);
-    if (kind) glyph(root, kind, c, attached ? inner : inner - 4 + (kind === 'timer' ? 0 : 1), type === 'throw' || type === 'end', attached && !dashed);   // a dashed ring is no clock face
-    return root;
-  }
-  function gatewaySvg(type, size) {
-    const c = size / 2, root = svg('svg', { width: size, height: size, viewBox: `0 0 ${size} ${size}`, class: 'bpmn-symbol is-gateway', 'aria-hidden': 'true' });
-    svg('polygon', { points: `${c},0.75 ${size - 0.75},${c} ${c},${size - 0.75} 0.75,${c}`, class: 'bpmn-diamond item-shape' }, root);
-    const a = 9, mark = (d, cls = 'bpmn-mark') => svg('path', { d, class: cls }, root);
-    if (type === 'exclusive') mark(`M ${c - a} ${c - a} L ${c + a} ${c + a} M ${c + a} ${c - a} L ${c - a} ${c + a}`);
-    else if (type === 'parallel') mark(`M ${c} ${c - 12} V ${c + 12} M ${c - 12} ${c} H ${c + 12}`);
-    else if (type === 'inclusive') svg('circle', { cx: c, cy: c, r: 11, class: 'bpmn-mark' }, root);
-    else if (type === 'complex') {
-      mark(`M ${c} ${c - 12.5} V ${c + 12.5} M ${c - 12.5} ${c} H ${c + 12.5} M ${c - a} ${c - a} L ${c + a} ${c + a} M ${c + a} ${c - a} L ${c - a} ${c + a}`, 'bpmn-mark is-complex');
-    } else if (type === 'parallelEventBased') {
-      svg('circle', { cx: c, cy: c, r: 14, class: 'bpmn-glyph' }, root);
-      const L = 8.5, w = 2.4;
-      const pts = [[-w, -L], [w, -L], [w, -w], [L, -w], [L, w], [w, w], [w, L], [-w, L], [-w, w], [-L, w], [-L, -w], [-w, -w]]
-        .map(([x, y]) => `${c + x},${c + y}`).join(' ');
-      svg('polygon', { points: pts, class: 'bpmn-glyph' }, root);
-    } else {
-      svg('circle', { cx: c, cy: c, r: 14, class: 'bpmn-glyph' }, root);
-      svg('circle', { cx: c, cy: c, r: 11, class: 'bpmn-glyph' }, root);
-      const pts = [0, 1, 2, 3, 4].map((i) => `${c + 6.5 * Math.sin(i * 0.4 * Math.PI)},${c - 6.5 * Math.cos(i * 0.4 * Math.PI)}`).join(' ');
-      svg('polygon', { points: pts, class: 'bpmn-glyph' }, root);
-    }
-    return root;
-  }
-
-  function drawTaskMarkers(wrap, n) {
-    const hasSub = n.type === 'subprocess' || n.type === 'callActivity';
-    if (!n.loop && !n.compensation && !hasSub) return;
-    const strip = el('div', 'bpmn-markers', wrap);
-    const add = (cls, d) => {
-      const m = svg('svg', { class: `bpmn-marker ${cls}`, width: 16, height: 16, viewBox: '0 0 16 16', 'aria-hidden': 'true' }, strip);
-      svg('path', { d }, m);
-    };
-    if (n.loop === 'standard') add('bpmn-loop-mark', 'M 5 11.5 A 5 5 0 1 1 11 11.5 M 14 11.5 L 11 11.5 L 11.5 8.5');
-    else if (n.loop === 'parallel') add('bpmn-mi-parallel-mark', 'M 4.5 2.5 V 13.5 M 8 2.5 V 13.5 M 11.5 2.5 V 13.5');
-    else if (n.loop === 'sequential') add('bpmn-mi-sequential-mark', 'M 2.5 4.5 H 13.5 M 2.5 8 H 13.5 M 2.5 11.5 H 13.5');
-    if (n.compensation) add('bpmn-comp-mark', 'M 2 8 L 8 4 V 12 Z M 8 8 L 14 4 V 12 Z');
-    if (hasSub) add('bpmn-sub-mark', 'M 1 1 H 15 V 15 H 1 Z M 8 4 V 12 M 4 8 H 12');
-  }
-
-  function dataItemSvg(d) {
-    if (d.kind === 'dataStore') {
-      const root = svg('svg', { width: 50, height: 44, viewBox: '0 0 50 44', class: 'bpmn-symbol is-data-store', 'aria-hidden': 'true' });
-      svg('path', { d: 'M 2 9 C 2 4.5, 48 4.5, 48 9 V 36 C 48 40.5, 2 40.5, 2 36 Z', class: 'bpmn-data-shape item-shape' }, root);
-      svg('path', { d: 'M 2 9 C 2 13.5, 48 13.5, 48 9 M 2 13.5 C 2 18, 48 18, 48 13.5 M 2 18 C 2 22.5, 48 22.5, 48 18', class: 'bpmn-data-detail' }, root);
-      return root;
-    }
-    const root = svg('svg', { width: 36, height: 44, viewBox: '0 0 36 44', class: `bpmn-symbol is-data-object is-${d.kind}`, 'aria-hidden': 'true' });
-    svg('path', { d: 'M 1 1 H 25 L 35 11 V 43 H 1 Z', class: 'bpmn-data-shape item-shape' }, root);
-    svg('path', { d: 'M 25 1 V 11 H 35', class: 'bpmn-data-detail' }, root);
-    if (d.kind === 'dataInput' || d.kind === 'dataOutput') {
-      svg('polygon', {
-        points: '5,8.5 11,8.5 11,6 16,10 11,14 11,11.5 5,11.5',
-        class: d.kind === 'dataOutput' ? 'bpmn-glyph is-filled' : 'bpmn-glyph',
-      }, root);
-    }
-    if (d.collection) {
-      svg('path', { d: 'M 14.5 33 V 40 M 18 33 V 40 M 21.5 33 V 40', class: 'bpmn-data-coll' }, root);
-    }
-    return root;
-  }
 
   // --- NOTICE: what the reader simplified or left out ---
   const notice = document.getElementById('bpmn-notice');
@@ -230,10 +93,21 @@
   }
 
   // --- THE VIEW MODEL: chartData with the display options applied, then the engine. chartData is never changed ---
+  function clearInnerNotes(nodes) {
+    list(nodes).forEach((n) => {
+      if (n && n.inner) {
+        n.inner.notes = [];
+        clearInnerNotes(n.inner.nodes);
+      }
+    });
+  }
   function viewData() {
     const d = JSON.parse(JSON.stringify(chartData));
     delete d.geo;
-    if (!view.notes) d.notes = [];
+    if (!view.notes) {
+      d.notes = [];
+      clearInnerNotes(d.nodes);
+    }
     routeDiagram(d);
     return d;
   }
@@ -312,7 +186,7 @@
     return d.replace(/ L -?\d+(?:\.\d+)? -?\d+(?:\.\d+)?$/, ` L ${at(0)} ${at(1)}`);
   }
 
-  function drawLine(layer, labels, geo, e, kind, from, to, aria, laneIndexAt, showConditional) {
+  function drawLine(layer, labels, geo, e, kind, from, to, aria, laneIndexAt, showConditional, labelBg) {
     const message = kind === 'message';
     const path = svg('path', { d: message ? geo.path : trimEnd(geo.path, geo.points), class: `edge-line${message ? ' is-message' : ''}`,
       'data-edge-id': e.id, role: 'img', 'aria-label': aria }, layer);
@@ -345,9 +219,13 @@
     pill.title = geo.label;
     Object.assign(pill.style, { left: `${geo.midX}px`, top: `${geo.midY}px` });
     pill.style.setProperty('--edge-label-max-w', `${geo.lw + 12}px`);   // the engine's estimate is for a tighter pill
-    const laneIdx = laneIndexAt(geo.midX, geo.midY);
-    pill.style.setProperty('--label-lane-bg', laneIdx < 0 ? 'var(--bg-viewport)' : laneIdx % 2 ? 'var(--lane-alt-bg)' : 'var(--bg-panel)');
-    edgeLabels.push({ pill, laneIdx });
+    if (labelBg) {
+      pill.style.setProperty('--label-lane-bg', labelBg);
+    } else {
+      const laneIdx = laneIndexAt(geo.midX, geo.midY);
+      pill.style.setProperty('--label-lane-bg', laneIdx < 0 ? 'var(--bg-viewport)' : laneIdx % 2 ? 'var(--lane-alt-bg)' : 'var(--bg-panel)');
+      edgeLabels.push({ pill, laneIdx });
+    }
     el('span', 'bpmn-edge-text', pill, geo.label);
     pill.addEventListener('pointerenter', enter);
     pill.addEventListener('pointerleave', leave);
@@ -496,7 +374,7 @@
       const colSuffix = itemData.collection ? ', collection' : '';
       wrap.setAttribute('aria-label', fullLabel ? `${kind}${colSuffix}: ${fullLabel}` : `${kind}${colSuffix}`);
       if (fullLabel) wrap.title = fullLabel;
-      wrap.appendChild(dataItemSvg(itemData));
+      wrap.appendChild(bpmnDataItemSvg(itemData));
       hoverable(wrap, new Set([itemData.id]));
       if (fullLabel) item(`data:${itemData.id}`, fullLabel, wrap);
       addLabel(itemData.id, itemData.id, true);
@@ -518,6 +396,108 @@
     const hit = svg('path', { d: geo.path, class: 'edge-hit' }, layer);
     hit.addEventListener('pointerenter', () => path.classList.add('hl-out'));
     hit.addEventListener('pointerleave', () => highlight(null));
+  }
+
+  function renderScope(scopeData, scopeGeo, ctx, depth) {
+    const { edgeLayer, nodeLayer, labelLayer, laneIndexAt, name } = ctx;
+    const nodes = list(scopeData.nodes).filter((n) => scopeGeo.nodes[n.id]).sort((a, b) => {
+      const p = scopeGeo.nodes[a.id], q = scopeGeo.nodes[b.id];
+      return p.x - q.x || p.y - q.y;
+    });
+    nodes.forEach((n) => name.set(n.id, str(n.label) || KIND_NAMES[n.type] || 'Step'));
+    const events = list(scopeData.events).filter((v) => scopeGeo.events[v.id]);
+    events.forEach((v) => name.set(v.id, str(v.label) || `${EVENT_NAMES[v.event] || ''} event`.trim()));
+    const addLabel = (id, nodeId, skipSearch) => {
+      const r = scopeGeo.labels && scopeGeo.labels[id];
+      if (!r) return;
+      const label = el('div', 'bpmn-label', labelLayer);
+      label.dataset.labelId = id;
+      place(label, r);
+      label.style.textAlign = r.align;
+      el('span', 'bpmn-label-text', label, r.text);
+      label.title = r.text;
+      label.setAttribute('aria-hidden', 'true');   // the symbol's own name says it
+      if (!skipSearch) item(`label:${nodeId}`, r.text, label);
+    };
+
+    nodes.forEach((n) => {
+      const r = scopeGeo.nodes[n.id];
+      const task = bpmnKind(n) === 'task';
+      const isExpanded = task && !!n.expanded;
+      const evCls = !task && !BPMN_GATEWAYS.has(n.type)
+        ? ` bpmn-event is-${n.type}${n.interrupting === false ? ' is-non-interrupting' : ''}` : '';
+      const taskCls = task ? ` bpmn-task type-${n.type}${isExpanded ? ' is-expanded' : ''}${n.eventSubprocess ? ' is-event-subprocess' : ''}` : '';
+      const wrap = el('div', `bpmn-node${taskCls}${evCls}`, nodeLayer);
+      wrap.dataset.nodeId = n.id;
+      place(wrap, r);
+      if (isExpanded && depth > 0) wrap.style.zIndex = String(10 + Math.min(depth, 4));
+      wrap.setAttribute('role', 'img');
+      const baseKind = n.eventSubprocess ? 'Event subprocess' : (KIND_NAMES[n.type] || 'Step');
+      const kind = n.event && EVENT_NAMES[n.event] ? `${EVENT_NAMES[n.event]} ${baseKind.toLowerCase()}` : baseKind;
+      const prefix = !task && n.type === 'start' && n.interrupting === false ? `Non-interrupting ${kind.toLowerCase()}` : kind;
+      wrap.setAttribute('aria-label', n.label ? `${prefix}: ${n.label}` : prefix);
+      if (isExpanded) {
+        wrap.dataset.item = '';
+        el('div', 'bpmn-sub-title', wrap, str(n.label));
+        bpmnDrawTaskMarkers(wrap, n);
+        item(`node:${n.id}`, n.label, wrap);
+      } else if (task) {
+        wrap.dataset.item = '';
+        if (events.some((v) => v.host === n.id && /left|right/.test(scopeGeo.events[v.id].side))) wrap.classList.add('has-side-event');
+        const icon = view.icons && TASK_ICONS[n.type];
+        if (icon) { el('span', 'bpmn-task-icon', wrap).appendChild(ui.iconEl(icon, { size: 'lg' })); }
+        el('div', 'bpmn-node-title', wrap, str(n.label));
+        bpmnDrawTaskMarkers(wrap, n);
+        item(`node:${n.id}`, n.label, wrap);
+      } else if (BPMN_GATEWAYS.has(n.type)) wrap.appendChild(bpmnGatewaySvg(n.type, r.w));
+      else wrap.appendChild(bpmnEventSvg(n.type, n.event, r.w, n.interrupting !== false));
+      const own = new Set([n.id, ...events.filter((v) => v.host === n.id).map((v) => v.id)]);
+      hoverable(wrap, own);
+      if (!task) addLabel(n.id, n.id);
+
+      events.filter((v) => v.host === n.id).forEach((v) => {
+        const e = scopeGeo.events[v.id];
+        const ev = el('div', 'bpmn-node bpmn-attached', nodeLayer);
+        ev.dataset.eventId = v.id;
+        place(ev, e);
+        ev.setAttribute('role', 'img');
+        const what = `${EVENT_NAMES[v.event] ? `${EVENT_NAMES[v.event]} event` : 'Event'}, ${v.interrupting === false ? 'not interrupting' : 'interrupting'}, on ${name.get(n.id)}`;
+        ev.setAttribute('aria-label', v.label ? `${what}: ${v.label}` : what);
+        ev.title = v.label ? `${what}: ${v.label}` : what;
+        ev.appendChild(bpmnEventSvg('attached', v.event, e.w, v.interrupting));
+        hoverable(ev, new Set([v.id]));
+        addLabel(v.id, v.id);
+      });
+
+      if (isExpanded && n.inner && scopeGeo.inners && scopeGeo.inners[n.id]) {
+        renderScope(n.inner, scopeGeo.inners[n.id], ctx, depth + 1);
+      }
+    });
+
+    renderDataItems(scopeData, scopeGeo, nodeLayer, addLabel, name);
+    const actIds = new Set(nodes.filter((n) => bpmnKind(n) === 'task').map((n) => n.id));
+    const labelBg = depth > 0 ? 'var(--bg-page)' : null;
+    list(scopeData.edges).forEach((e) => {
+      const g = scopeGeo.edges && scopeGeo.edges[e.id];
+      if (!g) return;
+      drawLine(edgeLayer, labelLayer, g, e, 'flow', e.from, e.to,
+        `Flow from ${name.get(e.from)} to ${name.get(e.to)}${g.label ? `: ${g.label}` : ''}`,
+        laneIndexAt, !!e.conditional && actIds.has(e.from), labelBg);
+    });
+    list(scopeData.dataLinks).forEach((dl) => {
+      const g = scopeGeo.dataLinks && scopeGeo.dataLinks[dl.id];
+      if (g) drawDataLink(edgeLayer, g, dl, name);
+    });
+    list(scopeData.notes).forEach((note) => {
+      const r = scopeGeo.notes && scopeGeo.notes[note.id];
+      if (!r) return;
+      const { card } = ui.noteCard({ id: note.id, text: r.text }, {});
+      place(card, { x: r.x, y: r.y, w: r.w });   // as tall as its text; the engine reserves a little more
+      labelLayer.appendChild(card);
+      item(`note:${note.id}`, r.text, card);
+      // from the card's middle (hidden under the card) to the target
+      if (r.link) svg('line', { x1: r.x + r.w / 2, y1: r.y + card.offsetHeight / 2, x2: r.link[1][0], y2: r.link[1][1], class: 'note-leader show', 'data-note-id': note.id }, edgeLayer);
+    });
   }
 
   function render() {
@@ -601,103 +581,21 @@
 
     renderGroups(d, geo, groupLayer);
 
-    // Nodes in reading order along the horizontal flow, each followed by the events on its border
-    const nodes = list(d.nodes).filter((n) => geo.nodes[n.id]).sort((a, b) => {
-      const p = geo.nodes[a.id], q = geo.nodes[b.id];
-      return p.x - q.x || p.y - q.y;
-    });
-    const name = new Map(nodes.map((n) => [n.id, str(n.label) || KIND_NAMES[n.type] || 'Step']));
-    const events = list(d.events).filter((v) => geo.events[v.id]);
-    events.forEach((v) => name.set(v.id, str(v.label) || `${EVENT_NAMES[v.event] || ''} event`.trim()));
+    const name = new Map();
     list(d.participants).forEach((p) => name.set(p.id, str(p.name)));
     if (d.pool) name.set(d.pool.id, str(d.pool.name));
-
-    const addLabel = (id, nodeId, skipSearch) => {
-      const r = geo.labels[id];
-      if (!r) return;
-      const label = el('div', 'bpmn-label', labelLayer);
-      label.dataset.labelId = id;
-      place(label, r);
-      label.style.textAlign = r.align;
-      el('span', 'bpmn-label-text', label, r.text);
-      label.title = r.text;
-      label.setAttribute('aria-hidden', 'true');   // the symbol's own name says it
-      if (!skipSearch) item(`label:${nodeId}`, r.text, label);
-    };
-
-    nodes.forEach((n) => {
-      const r = geo.nodes[n.id];
-      const task = !!geo.nodes[n.id] && r.w > 60;
-      const wrap = el('div', `bpmn-node${task ? ` bpmn-task type-${n.type}` : ''}`, nodeLayer);
-      wrap.dataset.nodeId = n.id;
-      place(wrap, r);
-      wrap.setAttribute('role', 'img');
-      const kind = n.event && EVENT_NAMES[n.event] ? `${EVENT_NAMES[n.event]} ${KIND_NAMES[n.type].toLowerCase()}` : KIND_NAMES[n.type] || 'Step';
-      wrap.setAttribute('aria-label', n.label ? `${kind}: ${n.label}` : kind);
-      if (task) {
-        wrap.dataset.item = '';
-        if (events.some((v) => v.host === n.id && /left|right/.test(geo.events[v.id].side))) wrap.classList.add('has-side-event');
-        const icon = view.icons && TASK_ICONS[n.type];
-        if (icon) { el('span', 'bpmn-task-icon', wrap).appendChild(ui.iconEl(icon, { size: 'lg' })); }
-        el('div', 'bpmn-node-title', wrap, str(n.label));
-        drawTaskMarkers(wrap, n);
-        item(`node:${n.id}`, n.label, wrap);
-      } else if (BPMN_GATEWAYS.has(n.type)) wrap.appendChild(gatewaySvg(n.type, r.w));
-      else wrap.appendChild(eventSvg(n.type, n.event, r.w, true));
-      const own = new Set([n.id, ...events.filter((v) => v.host === n.id).map((v) => v.id)]);
-      hoverable(wrap, own);
-      if (!task) addLabel(n.id, n.id);
-
-      events.filter((v) => v.host === n.id).forEach((v) => {
-        const e = geo.events[v.id];
-        const ev = el('div', 'bpmn-node bpmn-attached', nodeLayer);
-        ev.dataset.eventId = v.id;
-        place(ev, e);
-        ev.setAttribute('role', 'img');
-        const what = `${EVENT_NAMES[v.event] ? `${EVENT_NAMES[v.event]} event` : 'Event'}, ${v.interrupting === false ? 'not interrupting' : 'interrupting'}, on ${name.get(n.id)}`;
-        ev.setAttribute('aria-label', v.label ? `${what}: ${v.label}` : what);
-        ev.title = v.label ? `${what}: ${v.label}` : what;
-        ev.appendChild(eventSvg('attached', v.event, e.w, v.interrupting));
-        hoverable(ev, new Set([v.id]));
-        addLabel(v.id, v.id);
-      });
-    });
-
-    renderDataItems(d, geo, nodeLayer, addLabel, name);
-
-    // A label on a line takes the colour of what is behind it
     const laneIndexAt = (x, y) => lanes.findIndex((l) => {
       const r = geo.lanes[l.id];
       return r && x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h;
     });
-    const actIds = new Set(nodes.filter((n) => bpmnKind(n) === 'task').map((n) => n.id));
-    list(d.edges).forEach((e) => {
-      const g = geo.edges[e.id];
-      if (!g) return;
-      drawLine(edgeLayer, labelLayer, g, e, 'flow', e.from, e.to,
-        `Flow from ${name.get(e.from)} to ${name.get(e.to)}${g.label ? `: ${g.label}` : ''}`,
-        laneIndexAt, !!e.conditional && actIds.has(e.from));
-    });
+
+    renderScope(d, geo, { edgeLayer, nodeLayer, labelLayer, laneIndexAt, name }, 0);
+
     list(d.messages).forEach((m) => {
       const g = geo.messages[m.id];
       if (!g) return;
       drawLine(edgeLayer, labelLayer, g, m, 'message', m.from, m.to,
         `Message from ${name.get(m.from)} to ${name.get(m.to)}${g.label ? `: ${g.label}` : ''}`, laneIndexAt);
-    });
-    list(d.dataLinks).forEach((dl) => {
-      const g = geo.dataLinks && geo.dataLinks[dl.id];
-      if (g) drawDataLink(edgeLayer, g, dl, name);
-    });
-
-    list(d.notes).forEach((note) => {
-      const r = geo.notes[note.id];
-      if (!r) return;
-      const { card } = ui.noteCard({ id: note.id, text: r.text }, {});
-      place(card, { x: r.x, y: r.y, w: r.w });   // as tall as its text; the engine reserves a little more
-      labelLayer.appendChild(card);
-      item(`note:${note.id}`, r.text, card);
-      // from the card's middle (hidden under the card) to the target
-      if (r.link) svg('line', { x1: r.x + r.w / 2, y1: r.y + card.offsetHeight / 2, x2: r.link[1][0], y2: r.link[1][1], class: 'note-leader show', 'data-note-id': note.id }, edgeLayer);
     });
 
     fitNodeLabels([...canvas.querySelectorAll('.bpmn-node-title')]);

@@ -150,19 +150,21 @@ WARNINGS.forEach(([name, , expect], i) => {
   check('utf-16 input', eq(readBpmn(utf16leBom(claimRaw.toString('utf8').replace('UTF-8', 'UTF-16'))).data, data));
 }
 
-// foreign.bpmn: mapping of what we do not draw
+// foreign.bpmn: expanded subprocess + data objects parsed cleanly
 {
   const { data, infos, warnings } = foreignRes;
   const rep = reports[foreignRes._auditIdx];
-  check('foreign: no errors, only mapping warnings', !rep.issues.length && !rep.budget_warnings.length && warnings.length === 1, { rep, warnings });
-  check('foreign: unsupported list', eq(data.unsupported.map((u) => [u.element, u.drawnAs]),
-    [['subProcess', 'subprocess']]), data.unsupported);
+  const sub = data.nodes.find((n) => n.id === 'Sub_1');
+  check('foreign: no errors and zero mapping warnings', !rep.issues.length && warnings.length === 0, { rep, warnings });
+  check('foreign: unsupported list empty', eq(data.unsupported, []), data.unsupported);
   check('foreign: data object and association parsed', eq(data.dataItems, [{ id: 'DataRef_1', kind: 'dataObject', label: 'Invoice' }])
     && eq(data.dataLinks, [{ id: 'DOA_1', from: 'Script_1', to: 'DataRef_1' }]), { items: data.dataItems, links: data.dataLinks });
   check('foreign: title, label, single lane', data.title === 'Order fulfilment' && !('pool' in data)
     && eq(data.lanes, [{ id: 'Process_1', name: 'Order fulfilment' }])
     && data.nodes[1].label === 'Compute totals' && data.nodes[0].event === 'signal', data);
-  check('foreign: subprocess content left out', eq(data.nodes.map((n) => n.id), ['Start_1', 'Script_1', 'Sub_1', 'End_1']) && data.edges.length === 3);
+  check('foreign: subprocess expanded with inner steps', eq(data.nodes.map((n) => n.id), ['Start_1', 'Script_1', 'Sub_1', 'End_1'])
+    && data.edges.length === 3 && sub?.expanded === true
+    && eq(sub.inner?.nodes.map((n) => n.id), ['SubStart', 'SubTask']) && sub.inner?.edges.length === 1, sub);
   check('foreign: infos', infos.some((i) => i.includes('positions')) && infos.some((i) => i.includes('2 documentation')), infos);
 }
 
@@ -181,7 +183,9 @@ WARNINGS.forEach(([name, , expect], i) => {
   const inner = OK.replace('<task id="t" name="Do"/>', '<transaction id="t" name="Do"><task id="in"/></transaction>');
   res = readBpmn(doc(inner, '<collaboration id="c"><participant id="a" processRef="p"/><participant id="b"/>'
     + '<messageFlow id="m" sourceRef="b" targetRef="in"/></collaboration>')).data;
-  check('message into left-out content goes to the subprocess', res.messages[0].to === 't', res.messages);
+  check('transaction expanded and message into inner content goes to subprocess',
+    res.nodes.find((n) => n.id === 't')?.type === 'transaction' && res.nodes.find((n) => n.id === 't')?.expanded === true && res.messages[0].to === 't',
+    res);
 
   const nested = readBpmn(doc('<laneSet><lane id="a" name="Ops"><childLaneSet><lane id="a1" name="Night">'
     + '<flowNodeRef>s</flowNodeRef></lane></childLaneSet></lane></laneSet>' + OK));
@@ -403,6 +407,67 @@ WARNINGS.forEach(([name, , expect], i) => {
 
   const p6Audit = auditBatch([phase6.data, p6MixedDirect.data]);
   check('phase 6 audit clean', p6Audit.every((r) => r.issues.length === 0 && r.budget_warnings.length === 0), p6Audit);
+}
+
+// Phase 7: expanded subprocesses, event subprocesses, transactions, ad-hoc subprocesses, non-interrupting start
+{
+  const phase7Xml = doc(`
+    <startEvent id="s0" name="Start"/>
+    <subProcess id="sub_exp" name="Fulfill Order">
+      <startEvent id="ss1" name="Begin"/>
+      <userTask id="st1" name="Pick Items"/>
+      <endEvent id="se1" name="Packed"/>
+      <sequenceFlow id="sf1" sourceRef="ss1" targetRef="st1"/>
+      <sequenceFlow id="sf2" sourceRef="st1" targetRef="se1"/>
+    </subProcess>
+    <subProcess id="sub_col" name="Collapsed Sub"/>
+    <transaction id="tx_1" name="Process Payment">
+      <startEvent id="ts1" name="Pay"/>
+      <serviceTask id="tt1" name="Charge Card"/>
+      <endEvent id="te1" name="Charged"/>
+      <sequenceFlow id="tf1" sourceRef="ts1" targetRef="tt1"/>
+      <sequenceFlow id="tf2" sourceRef="tt1" targetRef="te1"/>
+    </transaction>
+    <boundaryEvent id="bc_1" name="Payment Cancelled" attachedToRef="tx_1">
+      <cancelEventDefinition/>
+    </boundaryEvent>
+    <adHocSubProcess id="ah_1" name="Handle Exceptions">
+      <userTask id="at1" name="Call Customer"/>
+      <serviceTask id="at2" name="Retry API"/>
+    </adHocSubProcess>
+    <subProcess id="ev_1" name="Urgent Escalation" triggeredByEvent="true">
+      <startEvent id="es1" name="Alert" isInterrupting="false"><messageEventDefinition/></startEvent>
+      <userTask id="et1" name="Notify Lead"/>
+      <endEvent id="ee1" name="Notified"/>
+      <sequenceFlow id="ef1" sourceRef="es1" targetRef="et1"/>
+      <sequenceFlow id="ef2" sourceRef="et1" targetRef="ee1"/>
+    </subProcess>
+    <endEvent id="e0" name="Done"/>
+    <endEvent id="e_cancel" name="Aborted"/>
+    <sequenceFlow id="f1" sourceRef="s0" targetRef="sub_exp"/>
+    <sequenceFlow id="f2" sourceRef="sub_exp" targetRef="sub_col"/>
+    <sequenceFlow id="f3" sourceRef="sub_col" targetRef="tx_1"/>
+    <sequenceFlow id="f4" sourceRef="tx_1" targetRef="ah_1"/>
+    <sequenceFlow id="f5" sourceRef="ah_1" targetRef="e0"/>
+    <sequenceFlow id="fc" sourceRef="bc_1" targetRef="e_cancel"/>
+  `);
+  const phase7 = readBpmn(phase7Xml);
+  check('phase 7 reads with zero warnings and zero unsupported',
+    phase7.warnings.length === 0 && phase7.data.unsupported.length === 0, phase7);
+  const byId = Object.fromEntries(phase7.data.nodes.map((n) => [n.id, n]));
+  check('phase 7 collapsed vs expanded subprocess',
+    !byId.sub_col.expanded && !byId.sub_col.inner && byId.sub_exp.expanded === true && byId.sub_exp.inner.nodes.length === 3, byId);
+  check('phase 7 event subprocess and non-interrupting start',
+    byId.ev_1.eventSubprocess === true && byId.ev_1.expanded === true
+    && byId.ev_1.inner.nodes.find((n) => n.id === 'es1')?.interrupting === false, byId.ev_1);
+  check('phase 7 transaction + Cancel boundary event + adHocSubProcess',
+    byId.tx_1.type === 'transaction' && byId.tx_1.expanded === true
+    && phase7.data.events.find((e) => e.id === 'bc_1')?.event === 'cancel'
+    && byId.ah_1.type === 'adHocSubprocess' && byId.ah_1.expanded === true && byId.ah_1.inner.edges.length === 0,
+    { tx: byId.tx_1, ah: byId.ah_1, events: phase7.data.events });
+  const p7Audit = auditBatch([phase7.data]);
+  check('phase 7 audit clean (eventSubprocess and adHocSubProcess exempt from flow warnings)',
+    p7Audit[0].issues.length === 0 && p7Audit[0].budget_warnings.length === 0, p7Audit);
 }
 
 // Unsafe XML & parser edge checks

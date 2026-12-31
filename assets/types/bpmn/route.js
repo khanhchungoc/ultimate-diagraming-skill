@@ -468,3 +468,72 @@
           });
         return attachedFinish(routed, segs, solid, labels.concat(borders), labelMaxW, gapSpots);
       }
+
+      // The router's path (M, L, Q: x y pairs; A: only its end is a position) moved by dx, dy
+      const bpmnMovePath = (path, dx, dy) => path.replace(/([MLQA])([^MLQA]*)/g, (m, cmd, args) => {
+        const v = args.trim().split(/\s+/).map(Number);
+        for (let i = cmd === 'A' ? 5 : 0; i < v.length; i += 2) {
+          v[i] = Math.round((v[i] + dx) * 10) / 10;
+          v[i + 1] = Math.round((v[i + 1] + dy) * 10) / 10;
+        }
+        return `${cmd} ${v.join(' ')} `;
+      }).trim();
+
+      function bpmnInnerBounds(geo) {
+        const rects = [];
+        for (const k of ['nodes', 'events', 'labels', 'dataItems', 'notes']) {
+          Object.values(geo[k] || {}).forEach(r => rects.push(r));
+        }
+        Object.values(geo.edges || {}).forEach(e => {
+          e.points.forEach(([x, y]) => rects.push({ x, y, w: 0, h: 0 }));
+          if (e.label) rects.push({ x: e.midX - e.lw / 2, y: e.midY - e.lh / 2, w: e.lw, h: e.lh });
+        });
+        Object.values(geo.dataLinks || {}).forEach(dl => {
+          dl.points.forEach(([x, y]) => rects.push({ x, y, w: 0, h: 0 }));
+        });
+        if (!rects.length) return { x0: 0, y0: 0, x1: 0, y1: 0 };
+        return {
+          x0: Math.min(...rects.map(r => r.x)),
+          y0: Math.min(...rects.map(r => r.y)),
+          x1: Math.max(...rects.map(r => r.x + r.w)),
+          y1: Math.max(...rects.map(r => r.y + r.h)),
+        };
+      }
+
+      function bpmnShiftGeo(geo, dx, dy) {
+        const mvBox = r => ({ ...r, x: r.x + dx, y: r.y + dy });
+        const mvMap = obj => {
+          const out = Object.create(null);
+          for (const k of Object.keys(obj || {})) out[k] = mvBox(obj[k]);
+          return out;
+        };
+        const edges = Object.create(null);
+        for (const k of Object.keys(geo.edges || {})) {
+          const e = geo.edges[k];
+          edges[k] = { ...e, path: bpmnMovePath(e.path, dx, dy), points: e.points.map(([x, y]) => [x + dx, y + dy]), midX: e.midX + dx, midY: e.midY + dy };
+        }
+        const dataLinks = Object.create(null);
+        for (const k of Object.keys(geo.dataLinks || {})) {
+          const dl = geo.dataLinks[k];
+          dataLinks[k] = { ...dl, path: bpmnMovePath(dl.path, dx, dy), points: dl.points.map(([x, y]) => [x + dx, y + dy]) };
+        }
+        const notes = mvMap(geo.notes);
+        for (const k of Object.keys(notes)) {
+          if (notes[k].link) notes[k].link = notes[k].link.map(([x, y]) => [x + dx, y + dy]);
+        }
+        const out = {
+          nodes: mvMap(geo.nodes),
+          events: mvMap(geo.events),
+          dataItems: mvMap(geo.dataItems),
+          labels: mvMap(geo.labels),
+          notes,
+          edges,
+          dataLinks,
+        };
+        if (geo.inners && Object.keys(geo.inners).length) {
+          out.inners = Object.create(null);
+          for (const k of Object.keys(geo.inners)) out.inners[k] = bpmnShiftGeo(geo.inners[k], dx, dy);
+        }
+        return out;
+      }
+
