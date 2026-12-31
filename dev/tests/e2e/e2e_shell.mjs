@@ -544,6 +544,29 @@ try {
   const counts = laneNames.map(n => svgText.split('>' + esc(n) + '<').length - 1);
   const pillMoves = [...svgText.matchAll(/matrix\(1, 0, 0, 1, ([\d.]+), ([\d.]+)\)/g)].filter(m => +m[1] === 12 && +m[2] === 12).length;
   t.check("SVG export names every lane once, with pills at the lanes' own top-left", counts.every(c => c === 1) && pillMoves === laneCount, `counts=${counts} pillsAtLaneCorner=${pillMoves}/${laneCount}`);
+  const exportBoxes = await t.ev(`(() => {
+    const svg = ${JSON.stringify(svgText)};
+    const doc = new DOMParser().parseFromString(svg, 'image/svg+xml');
+    const exRoot = doc.querySelector('foreignObject > div > *'), live = document.getElementById('stage').firstElementChild;
+    const kept = (n) => !n.matches('#drag-edge, .snap-guide, #lane-drop-line, #seq-drop-line, [data-export-skip]') && (n.namespaceURI === 'http://www.w3.org/2000/svg' || getComputedStyle(n).display !== 'none');
+    const pathOf = (el) => { const p = []; for (let n = el; n !== live; n = n.parentElement) p.unshift([...n.parentElement.children].filter(kept).indexOf(n)); return p; };
+    const twin = (el) => pathOf(el).reduce((n, i) => n && n.children[i], exRoot);
+    const hasPxSize = (st) => /(?:^|;)\\s*(?:width|height|inline-size|block-size)\\s*:\\s*[^;]*px\\b/i.test(st || '');
+    const propVal = (st, p) => { const m = new RegExp('(?:^|;)' + p + ':([^;]*)').exec(st || ''); return m ? m[1].trim() : ''; };
+    const labels = [...document.querySelectorAll('.edge-label.has-label')];
+    const labelBad = labels.flatMap(el => [el, el.querySelector('.edge-label-text')].filter(Boolean))
+      .map(el => ({ text: el.textContent, st: twin(el)?.getAttribute('style') || '' }))
+      .filter(r => !r.st || hasPxSize(r.st));
+    const tasks = [...document.querySelectorAll('.flow-node.type-task')];
+    const taskOk = tasks.length > 0 && tasks.every(el => {
+      const st = twin(el)?.getAttribute('style') || '';
+      return /px$/.test(propVal(st, 'width')) && /px$/.test(propVal(st, 'height'));
+    });
+    return { labelCount: labels.length, labelBad, taskCount: tasks.length, taskOk };
+  })()`);
+  t.check('SVG export leaves shrink-to-fit edge labels unsized (no frozen px) while keeping fixed px dimensions on task nodes',
+    exportBoxes.labelCount > 0 && exportBoxes.labelBad.length === 0 && exportBoxes.taskOk,
+    JSON.stringify(exportBoxes));
   await t.ev(`document.getElementById('btn-zoom-reset').click()`);
   await sleep(280);
   const afterFit = await t.ev(pills);

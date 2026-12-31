@@ -5944,21 +5944,34 @@ c.map[key] = o;
 }
 return c.map[key];
 }
+const BOX_SIZE_PROPS = new Set(['width', 'height', 'inline-size', 'block-size']);
+function isIntrinsicBoxSize(v) {
+return v === 'auto' || v === 'max-content' || v === 'min-content' || v === 'fit-content' || v.startsWith('fit-content(');
+}
 function inlineStyles(src, dst) {
 const cs = getComputedStyle(src), def = defaultStyleFor(src);
+const spec = dst instanceof HTMLElement ? getComputedStyle(dst) : null;
 let css = '';
 for (let i = 0; i < cs.length; i++) {
-const prop = cs[i], v = cs.getPropertyValue(prop);
+const prop = cs[i];
+let v = cs.getPropertyValue(prop);
+if (spec && BOX_SIZE_PROPS.has(prop) && !src.style.getPropertyValue(prop)) {
+const sv = spec.getPropertyValue(prop);
+if (isIntrinsicBoxSize(sv)) {
+if (sv === 'auto') continue;
+v = sv;
+}
+}
 if (def[prop] !== v) css += prop + ':' + v + ';';
 }
 css = css.replace(/url\("?#arrowhead-(selected|in|out)"?\)/g, 'url("#arrowhead")');
-dst.setAttribute('style', css);
-dst.removeAttribute('class');
 const sk = Array.from(src.children), dk = Array.from(dst.children);
 for (let i = 0; i < sk.length; i++) {
 if (sk[i].matches(SKIP_SELECTOR) || (sk[i].namespaceURI !== EXPORT_SVG_NS && getComputedStyle(sk[i]).display === 'none')) { dk[i].remove(); continue; }
 inlineStyles(sk[i], dk[i]);
 }
+dst.setAttribute('style', css);
+dst.removeAttribute('class');
 }
 function buildExportSvg() {
 const root = stage.firstElementChild;
@@ -5982,7 +5995,15 @@ maxX = Math.max(maxX, (r.right - rr.left) / scale); maxY = Math.max(maxY, (r.bot
 });
 const w = Math.ceil(maxX - minX + pad * 2), h = Math.ceil(maxY - minY + pad * 2);
 const clone = root.cloneNode(true);
+const host = document.createElement('div');
+host.style.display = 'none';
+host.appendChild(clone);
+root.parentNode.appendChild(host);
+try {
 inlineStyles(root, clone);
+} finally {
+host.remove();
+}
 clone.style.transform = 'none';
 clone.style.position = 'absolute';
 clone.style.left = (pad - minX) + 'px';

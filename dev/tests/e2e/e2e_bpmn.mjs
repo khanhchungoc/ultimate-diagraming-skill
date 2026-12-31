@@ -705,6 +705,37 @@ try {
       exportedFile ? `len=${xml.length}` : 'no .bpmn download'
     );
 
+    await t.open(complexPage);
+    const bpmnSvgExport = await t.ev(`(async () => {
+      const svgText = await new Promise((res) => {
+        const orig = URL.createObjectURL;
+        URL.createObjectURL = (b) => { URL.createObjectURL = orig; b.text().then(res); return 'blob:x'; };
+        document.querySelector('[data-export="svg"]').click();
+      });
+      const doc = new DOMParser().parseFromString(svgText, 'image/svg+xml');
+      const exRoot = doc.querySelector('foreignObject > div > *'), live = document.getElementById('stage').firstElementChild;
+      const kept = (n) => !n.matches('#drag-edge, .snap-guide, #lane-drop-line, #seq-drop-line, [data-export-skip]') && (n.namespaceURI === 'http://www.w3.org/2000/svg' || getComputedStyle(n).display !== 'none');
+      const pathOf = (el) => { const p = []; for (let n = el; n !== live; n = n.parentElement) p.unshift([...n.parentElement.children].filter(kept).indexOf(n)); return p; };
+      const twin = (el) => pathOf(el).reduce((n, i) => n && n.children[i], exRoot);
+      const hasPxSize = (st) => /(?:^|;)\\s*(?:width|height|inline-size|block-size)\\s*:\\s*[^;]*px\\b/i.test(st || '');
+      const propVal = (st, p) => { const m = new RegExp('(?:^|;)' + p + ':([^;]*)').exec(st || ''); return m ? m[1].trim() : ''; };
+      const labels = [...document.querySelectorAll('.edge-label')];
+      const labelBad = labels.flatMap((el) => [el, el.querySelector('.bpmn-edge-text')].filter(Boolean))
+        .map((el) => ({ text: el.textContent, st: twin(el)?.getAttribute('style') || '' }))
+        .filter((r) => !r.st || hasPxSize(r.st));
+      const tasks = [...document.querySelectorAll('.bpmn-task')];
+      const taskOk = tasks.length > 0 && tasks.every((el) => {
+        const st = twin(el)?.getAttribute('style') || '';
+        return /px$/.test(propVal(st, 'width')) && /px$/.test(propVal(st, 'height'));
+      });
+      return { labelCount: labels.length, labelBad, taskCount: tasks.length, taskOk };
+    })()`);
+    t.check(
+      'export (SVG): shrink-to-fit .edge-label and .bpmn-edge-text do not freeze px width/height while .bpmn-task keeps fixed px dimensions',
+      bpmnSvgExport.labelCount > 0 && bpmnSvgExport.labelBad.length === 0 && bpmnSvgExport.taskOk,
+      J(bpmnSvgExport)
+    );
+
     checkNoErrors('export');
   });
 
