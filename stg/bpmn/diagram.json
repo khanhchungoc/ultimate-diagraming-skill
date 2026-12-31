@@ -1,5 +1,5 @@
 {
-  "_readme": "How to read this model: A read-only BPMN process: \"lanes\" of one pool hold \"nodes\" (events, tasks, gateways); \"events\" sit on a task's border (\"host\"); \"edges\" are the flow (from a node or an attached event), \"messages\" go to closed pools (\"participants\"), \"notes\" point at their \"targets\". \"layout\" is display-only (positions) and can be skipped.",
+  "_readme": "How to read this model: A read-only BPMN process: \"lanes\" of a pool hold \"nodes\" (events, tasks, gateways); \"events\" sit on a task's border (\"host\"); \"edges\" are the flow (from a node or an attached event), \"extraPools\" hold additional open pools, \"messages\" cross between open/closed pools (\"participants\"), \"notes\" point at their \"targets\". \"layout\" is display-only (positions) and can be skipped.",
   "diagramType": "bpmn",
   "schemaVersion": 1,
   "title": "Insurance Claim Handling",
