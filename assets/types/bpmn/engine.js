@@ -12,6 +12,7 @@
       // Input ids are only used as Map keys and as keys of prototype-less objects: any string is safe.
       const BPMN = {
         TASK_W: 144, TASK_H: 96, EVENT: 44, GATEWAY: 60,
+        DATA_OBJ_W: 36, DATA_OBJ_H: 44, DATA_STORE_W: 50, DATA_STORE_H: 44, GROUP_PAD: 16, GROUP_TOP_PAD: 32,
         LANE_GUTTER: 12, LANE_PILL_PAD: 48, LANE_PILL_MAX: 260, LANE_PILL_H: 32, POOL_HEADER: 36, BAR: 56, BAR_GAP: 72, BAR_STACK: 16,
         LABEL_W: 140, LABEL_LINES: 3, LABEL_LINE_H: 18, ROOM_LR: 80, NOTE_W: 160, NOTE_PAD: 8, TASK_ICON: 18, SUB_MARK: 16, MARGIN: 8, END_PAD: 48,
       };
@@ -334,7 +335,7 @@
           pills.push({ x: r.x + 12, y: r.y + 12, w: bpmnPillW(l.src.name), h: BPMN.LANE_PILL_H });
         });
 
-        bpmnGeo(data, model, { nameplates: pills, along, pool, laneRect, participants, boxes, icons, labels, routes, attached: attached.out, messages });
+        bpmnGeo(data, model, { nameplates: pills, along, pool, laneRect, laneDividers, participants, boxes, icons, labels, routes, attached: attached.out, messages });
       }
 
       // Thin boxes on the pool's outline: a message's label does not straddle it
@@ -416,8 +417,11 @@
             box = { x: Math.max(0, target ? target.x : 0), y: strip, w, h };
             for (let moved = true; moved;) {
               moved = false;
-              used.forEach(u => {
-                if (bpmnOverlap(box, u)) { box.x = u.x + u.w + 8; moved = true; }
+              used.concat(taken).forEach(u => {
+                if (bpmnOverlap(box, u)) {
+                  const nextX = Math.round(u.x + u.w + 8);
+                  if (nextX > box.x) { box.x = nextX; moved = true; }
+                }
               });
             }
           }
@@ -426,6 +430,140 @@
           used.push(box);
           taken.push(box);
           out.set(note.id, box);
+        });
+        return out;
+      }
+
+      const bpmnDataLabel = item => {
+        const name = bpmnText(item.label), st = bpmnText(item.state);
+        return name && st ? `${name} [${st}]` : name || (st ? `[${st}]` : '');
+      };
+
+      const bpmnSegClear = (p, q, shapes, skipA, skipB) => ![...shapes.values()].some(o => o !== skipA && o !== skipB
+        && [0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9].some(t => {
+          const x = p[0] + (q[0] - p[0]) * t, y = p[1] + (q[1] - p[1]) * t;
+          return x > o.x && x < o.x + o.w && y > o.y && y < o.y + o.h;
+        }));
+
+      function bpmnDataItems(data, shapes, taken, poolBox, bounds, lanes, pool, laneDividers) {
+        const out = new Map(), dataLabels = new Map();
+        const items = (data.dataItems || []).filter(Boolean);
+        if (!items.length) return { dataItems: out, dataLabels };
+        const links = (data.dataLinks || []).filter(Boolean);
+        const minX = pool && pool.header ? pool.header.x + pool.header.w + 8 : poolBox.x + 4;
+        const dividers = laneDividers.map(y => ({ x: poolBox.x, y: y - 2, w: poolBox.w, h: 4 }));
+        const strip = bounds.y1 + 28;
+        const used = [];
+        items.forEach(item => {
+          const w = item.kind === 'dataStore' ? BPMN.DATA_STORE_W : BPMN.DATA_OBJ_W;
+          const h = item.kind === 'dataStore' ? BPMN.DATA_STORE_H : BPMN.DATA_OBJ_H;
+          const text = bpmnDataLabel(item), lSize = text ? bpmnWrap(text) : null;
+          const labelOf = b => lSize ? { x: b.x + w / 2 - lSize.w / 2, y: b.y + h + 4, w: lSize.w, h: lSize.h, align: 'center', text } : null;
+          const inLinks = links.filter(l => l.from === item.id && shapes.has(l.to));
+          const outLinks = links.filter(l => l.to === item.id && shapes.has(l.from));
+          const targets = [...inLinks.map(l => shapes.get(l.to)), ...outLinks.map(l => shapes.get(l.from))];
+          const target = targets[0] || null;
+          const anchorX = targets.length ? targets.reduce((s, t) => s + t.x + t.w / 2, 0) / targets.length : minX;
+          const preferIn = item.kind === 'dataInput' || (inLinks.length > 0 && outLinks.length === 0);
+          const allTaken = taken.concat(dividers, used);
+          const inside = (b, lb) => {
+            const boxOk = b.x >= minX && b.y >= poolBox.y + 4 && b.x + w <= poolBox.x + poolBox.w - 4 && b.y + h <= poolBox.y + poolBox.h - 4;
+            if (!boxOk || !lb) return boxOk;
+            return lb.x >= minX && lb.x + lb.w <= poolBox.x + poolBox.w - 4 && lb.y + lb.h <= poolBox.y + poolBox.h - 4;
+          };
+          const free = (b, lb) => inside(b, lb) && !allTaken.some(t => bpmnOverlap(b, t) || (lb && bpmnOverlap(lb, t)));
+          let box = null;
+          if (target) {
+            const cx = target.x + target.w / 2, cy = target.y + target.h / 2;
+            const tLane = [...lanes.values()].find(l => target.y >= l.y && target.y + target.h <= l.y + l.h) || null;
+            const cands = [];
+            for (const gap of [20, 44, 72, 108]) {
+              for (const [sx, sy] of [[-1, 0], [1, 0], [0, -1], [0, 1], [-1, -1], [1, -1], [-1, 1], [1, 1], [-0.5, -1], [0.5, -1], [-0.5, 1], [0.5, 1]]) {
+                const bx = Math.round(cx + sx * (target.w / 2 + gap + w / 2) - w / 2);
+                const by = Math.round(cy + sy * (target.h / 2 + gap + h / 2) - h / 2);
+                const cand = { x: bx, y: by, w, h }, lb = labelOf(cand);
+                if (!free(cand, lb)) continue;
+                const link = bpmnLink(cand, target);
+                if (!bpmnSegClear(link[0], link[1], shapes, cand, target)) continue;
+                const bot = lb ? lb.y + lb.h : cand.y + h;
+                const outLane = tLane && (cand.y < tLane.y + 4 || bot > tLane.y + tLane.h - 4) ? 5000 : 0;
+                const dirPen = (preferIn && sx > 0) || (!preferIn && sx < 0) ? 40 : 0;
+                const dist = Math.hypot(cand.x + w / 2 - cx, cand.y + h / 2 - cy);
+                cands.push({ cand, score: outLane + dirPen + dist });
+              }
+            }
+            cands.sort((a, b) => a.score - b.score);
+            if (cands.length) box = cands[0].cand;
+          }
+          if (!box) {
+            const overhang = lSize ? Math.ceil(Math.max(0, (lSize.w - w) / 2)) : 0;
+            box = { x: Math.max(minX + overhang, Math.round(anchorX - w / 2)), y: strip, w, h };
+            for (let moved = true; moved;) {
+              moved = false;
+              const lb = labelOf(box);
+              taken.concat(used).forEach(u => {
+                if (bpmnOverlap(box, u) || (lb && bpmnOverlap(lb, u))) {
+                  const nextX = Math.round(u.x + u.w + 16 + overhang);
+                  if (nextX > box.x) { box.x = nextX; moved = true; }
+                }
+              });
+            }
+          }
+          const lb = labelOf(box);
+          out.set(item.id, box);
+          shapes.set(item.id, { ...box, round: 'data' });
+          used.push(box);
+          taken.push(box);
+          if (lb) { dataLabels.set(item.id, lb); used.push(lb); taken.push(lb); }
+        });
+        return { dataItems: out, dataLabels };
+      }
+
+      function bpmnDataLinks(data, shapes, taken, corridorY) {
+        const out = new Map();
+        const r1 = v => Math.round(v * 10) / 10;
+        (data.dataLinks || []).forEach(dl => {
+          if (!dl) return;
+          const a = shapes.get(dl.from), b = shapes.get(dl.to);
+          if (!a || !b) return;
+          const [p0, p1] = bpmnLink(a, b);
+          let pts = [p0, p1];
+          if (!bpmnSegClear(p0, p1, shapes, a, b)) {
+            const c1 = [p1[0], p0[1]], c2 = [p0[0], p1[1]];
+            if (bpmnSegClear(p0, c1, shapes, a, b) && bpmnSegClear(c1, p1, shapes, a, b)) pts = [p0, c1, p1];
+            else if (bpmnSegClear(p0, c2, shapes, a, b) && bpmnSegClear(c2, p1, shapes, a, b)) pts = [p0, c2, p1];
+            else if (Number.isFinite(corridorY)) {
+              const s0 = [a.x + a.w / 2, corridorY > a.y + a.h / 2 ? a.y + a.h : a.y];
+              const e0 = [b.x + b.w / 2, corridorY > b.y + b.h / 2 ? b.y + b.h : b.y];
+              const u1 = [s0[0], corridorY], u2 = [e0[0], corridorY];
+              if (bpmnSegClear(s0, u1, shapes, a, b) && bpmnSegClear(u1, u2, shapes, a, b) && bpmnSegClear(u2, e0, shapes, a, b)) {
+                pts = [s0, u1, u2, e0];
+              }
+            }
+          }
+          const path = 'M ' + pts.map(([x, y]) => `${r1(x)} ${r1(y)}`).join(' L ');
+          out.set(dl.id, { from: dl.from, to: dl.to, points: pts, path });
+          taken.push(...bpmnLegs([{ points: pts }]));
+        });
+        return out;
+      }
+
+      function bpmnGroups(data, shapes, labels) {
+        const out = new Map();
+        (data.groups || []).forEach(gr => {
+          if (!gr) return;
+          const rects = [];
+          (gr.targets || []).forEach(id => {
+            if (shapes.has(id)) rects.push(shapes.get(id));
+            if (labels.has(id)) rects.push(labels.get(id));
+          });
+          if (!rects.length) return;
+          const label = bpmnText(gr.label);
+          const x0 = Math.min(...rects.map(r => r.x)) - BPMN.GROUP_PAD;
+          const y0 = Math.min(...rects.map(r => r.y)) - (label ? BPMN.GROUP_TOP_PAD : BPMN.GROUP_PAD);
+          const x1 = Math.max(...rects.map(r => r.x + r.w)) + BPMN.GROUP_PAD;
+          const y1 = Math.max(...rects.map(r => r.y + r.h)) + BPMN.GROUP_PAD;
+          out.set(gr.id, { x: x0, y: y0, w: x1 - x0, h: y1 - y0, label });
         });
         return out;
       }
@@ -459,8 +597,7 @@
         (data.messages || []).forEach(m => { const r = m && g.messages.get(m.id); if (r) messages.set(m.id, line(r, bpmnText(m.label))); });
         const lines = [...edges.values(), ...messages.values()];
         const pills = lines.filter(e => e.label).map(e => ({ x: e.midX - e.lw / 2, y: e.midY - e.lh / 2, w: e.lw, h: e.lh }));
-        const solid = [...lanes.values(), ...g.participants.values(), ...(pool ? [pool] : []), ...labels.values()];
-        solid.push(...pills);
+        const solid = [...lanes.values(), ...g.participants.values(), ...(pool ? [pool] : []), ...labels.values(), ...pills];
         lines.forEach(e => e.points.forEach(([x, y]) => solid.push({ x, y, w: 0, h: 0 })));
         const extent = list => ({ x0: Math.min(...list.map(r => r.x)), y0: Math.min(...list.map(r => r.y)),
           x1: Math.max(...list.map(r => r.x + r.w)), y1: Math.max(...list.map(r => r.y + r.h)) });
@@ -470,8 +607,16 @@
         const taken = [...nodes.values(), ...events.values(), ...labels.values(), ...g.participants.values(), ...g.nameplates,
           ...bpmnLegs(lines), ...pills];
         if (pool) taken.push(pool.header);
+        const pe = extent([...lanes.values()]);
+        const poolBox = pool || { x: pe.x0, y: pe.y0, w: pe.x1 - pe.x0, h: pe.y1 - pe.y0 };
+        const solidExt = extent(solid);
+        const { dataItems, dataLabels } = bpmnDataItems(data, shapes, taken, poolBox, solidExt, lanes, pool, g.laneDividers || []);
+        dataLabels.forEach((lb, id) => labels.set(id, lb));
+        const dataLinks = bpmnDataLinks(data, shapes, taken, solidExt.y1 + 14);
         const notes = bpmnNotes(data, shapes, taken, extent(solid));
-        const all = extent(solid.concat([...notes.values()]));
+        const groups = bpmnGroups(data, shapes, labels);
+        const extraPts = [...dataLinks.values()].flatMap(dl => dl.points.map(([x, y]) => ({ x, y, w: 0, h: 0 })));
+        const all = extent(solid.concat([...dataItems.values(), ...dataLabels.values(), ...notes.values(), ...groups.values()], extraPts));
 
         const dx = BPMN.MARGIN - Math.min(0, all.x0), dy = BPMN.MARGIN - Math.min(0, all.y0);
         const move = r => ({ ...r, x: r.x + dx, y: r.y + dy });
@@ -488,12 +633,22 @@
           });
           return out;
         };
+        const moveDataLinks = map => {
+          const out = Object.create(null);
+          map.forEach((e, id) => {
+            const points = e.points.map(([x, y]) => [x + dx, y + dy]);
+            out[id] = { ...e, path: bpmnMovePath(e.path, dx, dy), points };
+          });
+          return out;
+        };
         const notesOut = moveAll(notes);
         Object.values(notesOut).forEach(n => { if (n.link) n.link = n.link.map(([x, y]) => [x + dx, y + dy]); });
         data.geo = {
           w: all.x1 + dx + BPMN.MARGIN, h: all.y1 + dy + BPMN.MARGIN, tb: false,
           pool: pool ? { ...move(pool), header: move(pool.header) } : null,
           lanes: moveAll(lanes), participants: moveAll(g.participants), nodes: moveAll(nodes), events: moveAll(events),
+          dataItems: moveAll(dataItems), groups: moveAll(groups),
           labels: moveAll(labels), notes: notesOut, edges: moveLines(edges), messages: moveLines(messages),
+          dataLinks: moveDataLinks(dataLinks),
         };
       }

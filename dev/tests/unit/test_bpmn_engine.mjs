@@ -75,11 +75,11 @@ const run = (model) => {
 function inBounds(data, name) {
   const { geo } = data;
   const fits = (x, y) => x >= 0 && y >= 0 && x <= geo.w + 0.5 && y <= geo.h + 0.5;
-  for (const key of ['lanes', 'participants', 'nodes', 'events', 'labels', 'notes']) {
-    for (const [id, r] of Object.entries(geo[key])) assert.ok(fits(r.x, r.y) && fits(r.x + r.w, r.y + r.h), `${name}: ${key} ${id} inside the drawing`);
+  for (const key of ['lanes', 'participants', 'nodes', 'events', 'dataItems', 'groups', 'labels', 'notes']) {
+    for (const [id, r] of Object.entries(geo[key] || {})) assert.ok(fits(r.x, r.y) && fits(r.x + r.w, r.y + r.h), `${name}: ${key} ${id} inside the drawing`);
   }
-  for (const key of ['edges', 'messages']) {
-    for (const [id, e] of Object.entries(geo[key])) {
+  for (const key of ['edges', 'messages', 'dataLinks']) {
+    for (const [id, e] of Object.entries(geo[key] || {})) {
       assert.ok(e.points.every(([x, y]) => fits(x, y)) && !/NaN|undefined/.test(e.path), `${name}: ${key} ${id} inside the drawing`);
     }
   }
@@ -227,6 +227,56 @@ drawn.push(['stress 60', big]);
   const overlapsKeep = ev.x < keepBand.x + keepBand.w && ev.x + ev.w > keepBand.x && ev.y < keepBand.y + keepBand.h && ev.y + ev.h > keepBand.y;
   assert.ok(!overlapsKeep, 'phase4: boundary event avoids bottom-center 3-marker band');
   drawn.push(['phase4', p4]);
+}
+
+{
+  const p5Model = readBpmn(`<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL">
+  <dataStore id="ds_sp" name="SharePoint"/>
+  <category id="cat_1"><categoryValue id="cv_1" value="Approval Phase"/></category>
+  <process id="p">
+    <ioSpecification id="io_1">
+      <dataInput id="din_1" name="Order Request"/>
+      <dataOutput id="dout_1" name="Invoice PDF"/>
+      <inputSet id="is_1"><dataInputRefs>din_1</dataInputRefs></inputSet>
+      <outputSet id="os_1"><dataOutputRefs>dout_1</dataOutputRefs></outputSet>
+    </ioSpecification>
+    <startEvent id="s"/>
+    <userTask id="t1" name="Review Contract">
+      <dataInputAssociation id="da_1"><sourceRef>din_1</sourceRef></dataInputAssociation>
+      <dataOutputAssociation id="da_2"><targetRef>dor_1</targetRef></dataOutputAssociation>
+    </userTask>
+    <serviceTask id="t2" name="Post Invoice">
+      <dataInputAssociation id="da_3"><sourceRef>dor_2</sourceRef></dataInputAssociation>
+      <dataOutputAssociation id="da_4"><targetRef>dsr_1</targetRef></dataOutputAssociation>
+      <dataOutputAssociation id="da_5"><targetRef>dout_1</targetRef></dataOutputAssociation>
+    </serviceTask>
+    <endEvent id="e"/>
+    <dataStoreReference id="dsr_1" name="ERP Database" dataStoreRef="ds_sp"/>
+    <dataObject id="do_1"/>
+    <dataObjectReference id="dor_1" name="Contract" dataObjectRef="do_1"><dataState name="Signed"/></dataObjectReference>
+    <dataObject id="do_2" isCollection="true"/>
+    <dataObjectReference id="dor_2" name="Line Items" dataObjectRef="do_2"/>
+    <group id="grp_1" categoryValueRef="cv_1"/>
+    <group id="grp_empty" name="Empty"/>
+    <association id="ga_1" sourceRef="grp_1" targetRef="t1"/>
+    <association id="ga_2" sourceRef="grp_1" targetRef="t2"/>
+    <sequenceFlow id="f1" sourceRef="s" targetRef="t1"/>
+    <sequenceFlow id="f2" sourceRef="t1" targetRef="t2"/>
+    <sequenceFlow id="f3" sourceRef="t2" targetRef="e"/>
+  </process>
+</definitions>`).data;
+  const p5 = run(p5Model);
+  inBounds(p5, 'phase5');
+  assert.equal(Object.keys(p5.geo.dataItems).length, 5, 'phase5: all 5 data items placed');
+  assert.equal(Object.keys(p5.geo.dataLinks).length, 5, 'phase5: all 5 data links routed');
+  assert.ok(p5.geo.groups.grp_1 && !p5.geo.groups.grp_empty, 'phase5: group with targets placed, empty group skipped');
+  assert.ok(p5.geo.groups.grp_1.x < p5.geo.nodes.t1.x && p5.geo.groups.grp_1.x + p5.geo.groups.grp_1.w > p5.geo.nodes.t2.x + p5.geo.nodes.t2.w,
+    'phase5: group wraps t1 and t2');
+  assert.equal(p5.geo.dataItems.dsr_1.w, 50, 'phase5: dataStore width 50');
+  assert.equal(p5.geo.dataItems.dor_1.w, 36, 'phase5: dataObject width 36');
+  assert.equal(p5.geo.labels.dor_1.text, 'Contract [Signed]', 'phase5: dataObject state label');
+  drawn.push(['phase5', p5]);
 }
 
 // Geometry: no arrow through a box, no overlap, every step in its lane

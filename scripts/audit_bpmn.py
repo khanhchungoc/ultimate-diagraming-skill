@@ -42,7 +42,7 @@ def check_geometry(data: Dict[str, Any]) -> Tuple[List[str], List[str]]:
     if not geo:
         return errors, warnings
     host_of = {e["id"]: e["host"] for e in data.get("events") or []}
-    shapes = {**geo["nodes"], **geo["events"]}
+    shapes = {**geo["nodes"], **geo["events"], **(geo.get("dataItems") or {})}
     keys = list(shapes)
     for i, a in enumerate(keys):
         for b in keys[i + 1:]:
@@ -96,8 +96,11 @@ class BpmnAudit:
         events = self.data.get("events") or []
         edges = self.data.get("edges") or []
         messages = self.data.get("messages") or []
+        data_items = self.data.get("dataItems") or []
+        data_links = self.data.get("dataLinks") or []
         nmap = {n["id"]: n for n in nodes}
         host_of = {e["id"]: e["host"] for e in events}
+        data_ids = {d["id"] for d in data_items}
         lane_ids = {lane["id"] for lane in lanes}
         pool_id = (self.data.get("pool") or {}).get("id")
         main_pool = set(nmap) | set(host_of) | ({pool_id} if pool_id else set())
@@ -124,6 +127,12 @@ class BpmnAudit:
             a, b = ("" if m[end] in main_pool else m[end] for end in ("from", "to"))
             if not missing and a == b:
                 errors.append(f"Message '{m['id']}' stays inside one pool: use a sequence flow.")
+
+        valid_data_ends = set(nmap) | set(host_of) | data_ids
+        for dl in data_links:
+            missing = [dl[end] for end in ("from", "to") if dl[end] not in valid_data_ends]
+            dangling += len(missing)
+            errors.extend(f"Data association '{dl['id']}' references unknown element '{x}'." for x in missing)
 
         for n in nodes:
             if n["laneId"] not in lane_ids:

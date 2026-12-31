@@ -144,11 +144,19 @@ function bpmnExportAllocateIds(data, alloc) {
     events: new Map(),
     edges: new Map(),
     messages: new Map(),
+    dataItems: new Map(),
+    dataStores: new Map(),
+    dataObjects: new Map(),
+    dataLinks: new Map(),
+    groups: new Map(),
+    categoryValues: new Map(),
     notes: new Map(),
     defs: null,
     collab: null,
     process: null,
     laneSet: null,
+    ioSpec: null,
+    category: null,
     diagram: null,
     plane: null,
   };
@@ -159,11 +167,25 @@ function bpmnExportAllocateIds(data, alloc) {
   for (const v of list(data.events)) ids.events.set(v.id, alloc(v.id, 'BoundaryEvent'));
   for (const e of list(data.edges)) ids.edges.set(e.id, alloc(e.id, 'Flow'));
   for (const m of list(data.messages)) ids.messages.set(m.id, alloc(m.id, 'MessageFlow'));
+  const dItems = list(data.dataItems);
+  for (const d of dItems) ids.dataItems.set(d.id, alloc(d.id, d.kind === 'dataStore' ? 'DataStoreRef' : 'DataItem'));
+  for (const d of dItems) {
+    if (d.kind === 'dataStore') ids.dataStores.set(d.id, alloc(`${ids.dataItems.get(d.id)}_store`, 'DataStore'));
+    else if (d.kind === 'dataObject') ids.dataObjects.set(d.id, alloc(`${ids.dataItems.get(d.id)}_obj`, 'DataObject'));
+  }
+  for (const dl of list(data.dataLinks)) ids.dataLinks.set(dl.id, alloc(dl.id, 'DataAssoc'));
+  const groups = list(data.groups);
+  for (const g of groups) ids.groups.set(g.id, alloc(g.id, 'Group'));
+  for (const g of groups) ids.categoryValues.set(g.id, alloc(`${ids.groups.get(g.id)}_cv`, 'CategoryValue'));
   for (const n of list(data.notes)) ids.notes.set(n.id, alloc(n.id, 'TextAnnotation'));
   ids.defs = alloc('Definitions_1', 'Definitions');
   if (ids.pool || ids.parts.size > 0) ids.collab = alloc('Collaboration_1', 'Collaboration');
   ids.process = alloc('Process_1', 'Process');
   ids.laneSet = alloc('LaneSet_1', 'LaneSet');
+  if (dItems.some((d) => d.kind === 'dataInput' || d.kind === 'dataOutput')) {
+    ids.ioSpec = alloc('IoSpecification_1', 'IoSpecification');
+  }
+  if (groups.length > 0) ids.category = alloc('Category_1', 'Category');
   ids.diagram = alloc('BPMNDiagram_1', 'BPMNDiagram');
   ids.plane = alloc('BPMNPlane_1', 'BPMNPlane');
   return ids;
@@ -174,6 +196,8 @@ function bpmnExportBuildNotes(data, ids, alloc) {
   const resolveEnd = (rawId) => {
     if (ids.nodes.has(rawId)) return { xmlId: ids.nodes.get(rawId), inCollab: false };
     if (ids.events.has(rawId)) return { xmlId: ids.events.get(rawId), inCollab: false };
+    if (ids.dataItems.has(rawId)) return { xmlId: ids.dataItems.get(rawId), inCollab: false };
+    if (ids.groups.has(rawId)) return { xmlId: ids.groups.get(rawId), inCollab: false };
     if (ids.parts.has(rawId)) return { xmlId: ids.parts.get(rawId), inCollab: true };
     if (data.pool && rawId === data.pool.id && ids.pool) return { xmlId: ids.pool, inCollab: true };
     return null;
@@ -276,7 +300,110 @@ function bpmnExportActivityChildren(item) {
   return undefined;
 }
 
-function bpmnExportBuildProcess(data, ids, alloc, procNotes) {
+function bpmnExportRootExtras(data, ids) {
+  const out = [];
+  for (const d of Array.isArray(data.dataItems) ? data.dataItems : []) {
+    if (!d || d.kind !== 'dataStore' || !ids.dataStores.has(d.id)) continue;
+    const name = bpmnExportLabel(d.label);
+    out.push(bpmnExportTag('  ', 'dataStore', [['id', ids.dataStores.get(d.id)], ['name', name || undefined]]));
+  }
+  if (ids.category) {
+    const cvs = [];
+    for (const g of Array.isArray(data.groups) ? data.groups : []) {
+      if (!g || !ids.categoryValues.has(g.id)) continue;
+      const val = bpmnExportLabel(g.label);
+      cvs.push(bpmnExportTag('    ', 'categoryValue', [['id', ids.categoryValues.get(g.id)], ['value', val || undefined]]));
+    }
+    if (cvs.length) out.push(bpmnExportTag('  ', 'category', [['id', ids.category]], cvs));
+  }
+  return out;
+}
+
+function bpmnExportBuildDataAndGroups(data, ids, alloc) {
+  const dItems = Array.isArray(data.dataItems) ? data.dataItems.filter((d) => d && typeof d === 'object') : [];
+  const dLinks = Array.isArray(data.dataLinks) ? data.dataLinks.filter((dl) => dl && typeof dl === 'object') : [];
+  const groups = Array.isArray(data.groups) ? data.groups.filter((g) => g && typeof g === 'object') : [];
+  const ioLines = [];
+  const dataLines = [];
+  const groupLines = [];
+  const groupAssocs = [];
+  const stateTag = (d, did) => {
+    const st = bpmnExportLabel(d.state);
+    return st ? [bpmnExportTag('      ', 'dataState', [['id', alloc(`${did}_state`, 'DataState')], ['name', st]])] : undefined;
+  };
+  if (ids.ioSpec) {
+    const ioBody = [];
+    const inIds = [], outIds = [];
+    for (const d of dItems) {
+      if (d.kind !== 'dataInput' && d.kind !== 'dataOutput') continue;
+      const did = ids.dataItems.get(d.id);
+      if (!did) continue;
+      const name = bpmnExportLabel(d.label);
+      const attrs = [['id', did], ['name', name || undefined], ['isCollection', d.collection ? 'true' : undefined]];
+      ioBody.push(bpmnExportTag('      ', d.kind, attrs, stateTag(d, did)));
+      if (d.kind === 'dataInput') inIds.push(did);
+      else outIds.push(did);
+    }
+    ioBody.push(bpmnExportTag('      ', 'inputSet', [['id', alloc('InputSet_1', 'InputSet')]],
+      inIds.map((id) => `        <dataInputRefs>${bpmnExportText(id)}</dataInputRefs>`)));
+    ioBody.push(bpmnExportTag('      ', 'outputSet', [['id', alloc('OutputSet_1', 'OutputSet')]],
+      outIds.map((id) => `        <dataOutputRefs>${bpmnExportText(id)}</dataOutputRefs>`)));
+    ioLines.push(bpmnExportTag('    ', 'ioSpecification', [['id', ids.ioSpec]], ioBody));
+  }
+  for (const d of dItems) {
+    const did = ids.dataItems.get(d.id);
+    if (!did) continue;
+    const name = bpmnExportLabel(d.label);
+    if (d.kind === 'dataStore') {
+      dataLines.push(bpmnExportTag('    ', 'dataStoreReference', [
+        ['id', did], ['name', name || undefined], ['dataStoreRef', ids.dataStores.get(d.id)],
+      ], stateTag(d, did)));
+    } else if (d.kind === 'dataObject') {
+      const objId = ids.dataObjects.get(d.id);
+      dataLines.push(bpmnExportTag('    ', 'dataObject', [['id', objId], ['isCollection', d.collection ? 'true' : undefined]]));
+      dataLines.push(bpmnExportTag('    ', 'dataObjectReference', [
+        ['id', did], ['name', name || undefined], ['dataObjectRef', objId],
+      ], stateTag(d, did)));
+    }
+  }
+  const stepDataLinks = new Map();
+  const pushStepLink = (stepId, key, line) => {
+    let entry = stepDataLinks.get(stepId);
+    if (!entry) { entry = { inLines: [], outLines: [] }; stepDataLinks.set(stepId, entry); }
+    entry[key].push(line);
+  };
+  for (const dl of dLinks) {
+    const lid = ids.dataLinks.get(dl.id);
+    if (!lid) continue;
+    if (ids.dataItems.has(dl.from) && (ids.nodes.has(dl.to) || ids.events.has(dl.to))) {
+      pushStepLink(dl.to, 'inLines', bpmnExportTag('      ', 'dataInputAssociation', [['id', lid]], [
+        `        <sourceRef>${bpmnExportText(ids.dataItems.get(dl.from))}</sourceRef>`,
+      ]));
+    } else if ((ids.nodes.has(dl.from) || ids.events.has(dl.from)) && ids.dataItems.has(dl.to)) {
+      pushStepLink(dl.from, 'outLines', bpmnExportTag('      ', 'dataOutputAssociation', [['id', lid]], [
+        `        <targetRef>${bpmnExportText(ids.dataItems.get(dl.to))}</targetRef>`,
+      ]));
+    }
+  }
+  const targetXmlOf = (tid) => (ids.nodes.has(tid) ? ids.nodes.get(tid) : ids.events.has(tid) ? ids.events.get(tid) : ids.dataItems.has(tid) ? ids.dataItems.get(tid) : null);
+  for (const g of groups) {
+    const gid = ids.groups.get(g.id);
+    if (!gid) continue;
+    groupLines.push(bpmnExportTag('    ', 'group', [['id', gid], ['categoryValueRef', ids.categoryValues.get(g.id)]]));
+    const seen = new Set();
+    for (const tid of Array.isArray(g.targets) ? g.targets : []) {
+      const targetXml = targetXmlOf(tid);
+      if (!targetXml || seen.has(targetXml)) continue;
+      seen.add(targetXml);
+      const assocXmlId = alloc(`${gid}_assoc`, 'Association');
+      groupLines.push(bpmnExportTag('    ', 'association', [['id', assocXmlId], ['sourceRef', gid], ['targetRef', targetXml]]));
+      groupAssocs.push({ assocXmlId, groupId: g.id, targetId: tid });
+    }
+  }
+  return { ioLines, dataLines, groupLines, stepDataLinks, groupAssocs };
+}
+
+function bpmnExportBuildProcess(data, ids, alloc, procNotes, built) {
   const lanes = Array.isArray(data.lanes) ? data.lanes.filter((l) => l && typeof l === 'object') : [];
   const nodes = Array.isArray(data.nodes) ? data.nodes.filter((n) => n && typeof n === 'object') : [];
   const events = Array.isArray(data.events) ? data.events.filter((v) => v && typeof v === 'object') : [];
@@ -298,6 +425,7 @@ function bpmnExportBuildProcess(data, ids, alloc, procNotes) {
     });
     body.push(bpmnExportTag('    ', 'laneSet', [['id', ids.laneSet]], laneLines));
   }
+  body.push(...built.ioLines);
 
   const defaultOf = new Map();
   for (const e of edges) {
@@ -319,8 +447,10 @@ function bpmnExportBuildProcess(data, ids, alloc, procNotes) {
     if (isEvent && n.event === 'parallelMultiple') attrs.push(['parallelMultiple', 'true']);
     if (n.type === 'parallelEventBased') attrs.push(['eventGatewayType', 'Parallel'], ['instantiate', 'true']);
     if (isActivity && n.compensation === true) attrs.push(['isForCompensation', 'true']);
-    const children = isEvent ? bpmnExportEventChildren(n, nid, alloc) : isActivity ? bpmnExportActivityChildren(n) : undefined;
-    body.push(bpmnExportTag('    ', tag, attrs, children));
+    const baseKids = (isEvent ? bpmnExportEventChildren(n, nid, alloc) : isActivity ? bpmnExportActivityChildren(n) : undefined) || [];
+    const dlKids = built.stepDataLinks.get(n.id);
+    const allKids = dlKids ? [...baseKids, ...dlKids.inLines, ...dlKids.outLines] : baseKids;
+    body.push(bpmnExportTag('    ', tag, attrs, allKids.length ? allKids : undefined));
   }
 
   for (const v of events) {
@@ -329,15 +459,18 @@ function bpmnExportBuildProcess(data, ids, alloc, procNotes) {
     if (!vid || !hostXmlId) continue;
     const name = bpmnExportLabel(v.label);
     const parallelAttr = v.event === 'parallelMultiple' ? 'true' : undefined;
-    const children = bpmnExportEventChildren(v, vid, alloc);
+    const baseKids = bpmnExportEventChildren(v, vid, alloc) || [];
+    const dlKids = built.stepDataLinks.get(v.id);
+    const allKids = dlKids ? [...baseKids, ...dlKids.inLines, ...dlKids.outLines] : baseKids;
     body.push(bpmnExportTag('    ', 'boundaryEvent', [
       ['id', vid],
       ['name', name || undefined],
       ['attachedToRef', hostXmlId],
       ['cancelActivity', v.interrupting === false ? 'false' : 'true'],
       ['parallelMultiple', parallelAttr],
-    ], children));
+    ], allKids.length ? allKids : undefined));
   }
+  body.push(...built.dataLines);
 
   const stepRef = (id) => (ids.nodes.has(id) ? ids.nodes.get(id) : ids.events.has(id) ? ids.events.get(id) : null);
   for (const e of edges) {
@@ -357,7 +490,7 @@ function bpmnExportBuildProcess(data, ids, alloc, procNotes) {
     ], children));
   }
 
-  body.push(...procNotes);
+  body.push(...procNotes, ...built.groupLines);
   const procName = ids.collab ? undefined : (bpmnExportLabel(data.title) || undefined);
   return bpmnExportTag('  ', 'process', [['id', ids.process], ['name', procName], ['isExecutable', 'false']], body);
 }
@@ -420,12 +553,14 @@ function bpmnExportRectOf(rawId, data, geo) {
   if (!geo) return null;
   return bpmnExportOwn(geo.nodes, rawId)
     || bpmnExportOwn(geo.events, rawId)
+    || bpmnExportOwn(geo.dataItems, rawId)
+    || bpmnExportOwn(geo.groups, rawId)
     || bpmnExportOwn(geo.participants, rawId)
     || (data.pool && rawId === data.pool.id ? geo.pool : null)
     || bpmnExportOwn(geo.notes, rawId);
 }
 
-function bpmnExportBuildDiagram(data, ids, alloc, assocs) {
+function bpmnExportBuildDiagram(data, ids, alloc, assocs, groupAssocs) {
   const geo = data.geo;
   if (!geo || typeof geo !== 'object') return '';
   const horiz = 'true';
@@ -456,6 +591,14 @@ function bpmnExportBuildDiagram(data, ids, alloc, assocs) {
     const r = v && ids.events.has(v.id) ? bpmnExportOwn(geo.events, v.id) : null;
     if (r) pushShape(ids.events.get(v.id), r, [], bpmnExportOwn(geo.labels, v.id));
   }
+  for (const d of Array.isArray(data.dataItems) ? data.dataItems : []) {
+    const r = d && ids.dataItems.has(d.id) ? bpmnExportOwn(geo.dataItems, d.id) : null;
+    if (r) pushShape(ids.dataItems.get(d.id), r, [], bpmnExportOwn(geo.labels, d.id));
+  }
+  for (const g of Array.isArray(data.groups) ? data.groups : []) {
+    const r = g && ids.groups.has(g.id) ? bpmnExportOwn(geo.groups, g.id) : null;
+    if (r) pushShape(ids.groups.get(g.id), r);
+  }
   for (const n of Array.isArray(data.notes) ? data.notes : []) {
     const r = n && ids.notes.has(n.id) ? bpmnExportOwn(geo.notes, n.id) : null;
     if (r) pushShape(ids.notes.get(n.id), r);
@@ -481,12 +624,24 @@ function bpmnExportBuildDiagram(data, ids, alloc, assocs) {
       : bpmnExportFallbackPoints(bpmnExportRectOf(m.from, data, geo), bpmnExportRectOf(m.to, data, geo));
     pushEdge(ids.messages.get(m.id), pts, g);
   }
+  for (const dl of Array.isArray(data.dataLinks) ? data.dataLinks : []) {
+    if (!dl || !ids.dataLinks.has(dl.id)) continue;
+    const g = bpmnExportOwn(geo.dataLinks, dl.id);
+    const pts = g && Array.isArray(g.points) && g.points.length >= 2
+      ? g.points
+      : bpmnExportFallbackPoints(bpmnExportRectOf(dl.from, data, geo), bpmnExportRectOf(dl.to, data, geo));
+    pushEdge(ids.dataLinks.get(dl.id), pts);
+  }
   for (const a of assocs) {
     const noteGeo = bpmnExportOwn(geo.notes, a.noteId);
     const pts = a.isPrimary && noteGeo && Array.isArray(noteGeo.link) && noteGeo.link.length >= 2
       ? [noteGeo.link[1], noteGeo.link[0]]
       : bpmnExportFallbackPoints(bpmnExportRectOf(a.targetId, data, geo), noteGeo);
     pushEdge(a.assocXmlId, pts);
+  }
+  for (const ga of groupAssocs) {
+    const pts = bpmnExportFallbackPoints(bpmnExportOwn(geo.groups, ga.groupId), bpmnExportRectOf(ga.targetId, data, geo));
+    pushEdge(ga.assocXmlId, pts);
   }
 
   const plane = bpmnExportTag('    ', 'bpmndi:BPMNPlane', [
@@ -501,11 +656,12 @@ function writeBpmn(data) {
   const alloc = bpmnExportIdMaker();
   const ids = bpmnExportAllocateIds(data, alloc);
   const { procLines, collabLines, assocs } = bpmnExportBuildNotes(data, ids, alloc);
-  const sections = [];
+  const built = bpmnExportBuildDataAndGroups(data, ids, alloc);
+  const sections = bpmnExportRootExtras(data, ids);
   const collab = bpmnExportBuildCollab(data, ids, collabLines);
   if (collab) sections.push(collab);
-  sections.push(bpmnExportBuildProcess(data, ids, alloc, procLines));
-  const diagram = bpmnExportBuildDiagram(data, ids, alloc, assocs);
+  sections.push(bpmnExportBuildProcess(data, ids, alloc, procLines, built));
+  const diagram = bpmnExportBuildDiagram(data, ids, alloc, assocs, built.groupAssocs);
   if (diagram) sections.push(diagram);
 
   const root = bpmnExportTag('', 'definitions', [

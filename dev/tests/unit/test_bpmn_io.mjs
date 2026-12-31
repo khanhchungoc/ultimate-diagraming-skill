@@ -154,9 +154,11 @@ WARNINGS.forEach(([name, , expect], i) => {
 {
   const { data, infos, warnings } = foreignRes;
   const rep = reports[foreignRes._auditIdx];
-  check('foreign: no errors, only mapping warnings', !rep.issues.length && !rep.budget_warnings.length && warnings.length === 2, { rep, warnings });
+  check('foreign: no errors, only mapping warnings', !rep.issues.length && !rep.budget_warnings.length && warnings.length === 1, { rep, warnings });
   check('foreign: unsupported list', eq(data.unsupported.map((u) => [u.element, u.drawnAs]),
-    [['dataObjectReference', ''], ['subProcess', 'subprocess']]), data.unsupported);
+    [['subProcess', 'subprocess']]), data.unsupported);
+  check('foreign: data object and association parsed', eq(data.dataItems, [{ id: 'DataRef_1', kind: 'dataObject', label: 'Invoice' }])
+    && eq(data.dataLinks, [{ id: 'DOA_1', from: 'Script_1', to: 'DataRef_1' }]), { items: data.dataItems, links: data.dataLinks });
   check('foreign: title, label, single lane', data.title === 'Order fulfilment' && !('pool' in data)
     && eq(data.lanes, [{ id: 'Process_1', name: 'Order fulfilment' }])
     && data.nodes[1].label === 'Compute totals' && data.nodes[0].event === 'signal', data);
@@ -293,6 +295,67 @@ WARNINGS.forEach(([name, , expect], i) => {
   check('phase 4 zero unsupported warnings', eq(phase4.data.unsupported, []) && phase4.warnings.length === 0, phase4);
   const p4Audit = auditBatch([phase4.data])[0];
   check('phase 4 audit clean', p4Audit.issues.length === 0 && p4Audit.budget_warnings.length === 0, p4Audit);
+
+  const phase5Xml = `<definitions xmlns="${BPMN_MODEL_NS}">`
+    + '<dataStore id="ds_sharepoint" name="SharePoint"/>'
+    + '<dataStore id="ds_erp" name="ERP Raw"/>'
+    + '<category id="cat_1"><categoryValue id="cv_approval" value="Approval Phase"/></category>'
+    + '<process id="p">'
+    + '<ioSpecification id="io_1">'
+    + '<dataInput id="din_order" name="Order Request" isCollection="true"/>'
+    + '<dataOutput id="dout_inv" name="Invoice PDF"/>'
+    + '<inputSet id="is_1"><dataInputRefs>din_order</dataInputRefs></inputSet>'
+    + '<outputSet id="os_1"><dataOutputRefs>dout_inv</dataOutputRefs></outputSet>'
+    + '</ioSpecification>'
+    + '<startEvent id="s" name="Start"/>'
+    + '<userTask id="t_rev" name="Review Contract">'
+    + '<dataInputAssociation id="da_in_1"><sourceRef>din_order</sourceRef></dataInputAssociation>'
+    + '<dataInputAssociation><sourceRef>do_standalone</sourceRef></dataInputAssociation>'
+    + '<dataOutputAssociation id="da_out_1"><targetRef>dor_contract</targetRef></dataOutputAssociation>'
+    + '</userTask>'
+    + '<serviceTask id="t_post" name="Post Invoice" categoryValueRef="cv_inline">'
+    + '<dataInputAssociation id="da_in_2"><sourceRef>dsr_sp</sourceRef></dataInputAssociation>'
+    + '<dataOutputAssociation id="da_out_2"><targetRef>dsr_erp</targetRef></dataOutputAssociation>'
+    + '<dataOutputAssociation id="da_out_3"><targetRef>dout_inv</targetRef></dataOutputAssociation>'
+    + '<dataOutputAssociation id="da_out_4"><targetRef>dor_items</targetRef></dataOutputAssociation>'
+    + '</serviceTask>'
+    + '<endEvent id="e" name="Done"/>'
+    + '<dataStoreReference id="dsr_sp" dataStoreRef="ds_sharepoint"/>'
+    + '<dataStoreReference id="dsr_erp" name="ERP Database" dataStoreRef="ds_erp"/>'
+    + '<dataObject id="do_contract" isCollection="false"/>'
+    + '<dataObjectReference id="dor_contract" name="Contract" dataObjectRef="do_contract"><dataState id="st_1" name="Signed"/></dataObjectReference>'
+    + '<dataObject id="do_items" isCollection="true"/>'
+    + '<dataObjectReference id="dor_items" name="Line Items" dataObjectRef="do_items"/>'
+    + '<dataObject id="do_standalone" name="Raw Input"/>'
+    + '<dataObject id="do_unused" name="Unused"/>'
+    + '<group id="grp_approval" categoryValueRef="cv_approval"/>'
+    + '<group id="grp_inline" name="Inline Group" categoryValueRef="cv_inline"/>'
+    + '<association id="ga_1" sourceRef="grp_approval" targetRef="t_rev"/>'
+    + '<association id="ga_2" sourceRef="grp_approval" targetRef="t_post"/>'
+    + '<sequenceFlow id="f1" sourceRef="s" targetRef="t_rev"/>'
+    + '<sequenceFlow id="f2" sourceRef="t_rev" targetRef="t_post"/>'
+    + '<sequenceFlow id="f3" sourceRef="t_post" targetRef="e"/>'
+    + '</process></definitions>';
+  const phase5 = readBpmn(phase5Xml);
+  const p5Items = Object.fromEntries(phase5.data.dataItems.map((d) => [d.id, d]));
+  const p5Groups = Object.fromEntries(phase5.data.groups.map((g) => [g.id, g]));
+  check('phase 5 dataItems', eq(p5Items.dsr_sp, { id: 'dsr_sp', kind: 'dataStore', label: 'SharePoint' })
+    && eq(p5Items.dsr_erp, { id: 'dsr_erp', kind: 'dataStore', label: 'ERP Database' })
+    && eq(p5Items.dor_contract, { id: 'dor_contract', kind: 'dataObject', label: 'Contract', state: 'Signed' })
+    && eq(p5Items.dor_items, { id: 'dor_items', kind: 'dataObject', label: 'Line Items', collection: true })
+    && eq(p5Items.din_order, { id: 'din_order', kind: 'dataInput', label: 'Order Request', collection: true })
+    && eq(p5Items.dout_inv, { id: 'dout_inv', kind: 'dataOutput', label: 'Invoice PDF' })
+    && eq(p5Items.do_standalone, { id: 'do_standalone', kind: 'dataObject', label: 'Raw Input' })
+    && !p5Items.do_unused, p5Items);
+  check('phase 5 dataLinks', phase5.data.dataLinks.length === 7
+    && eq(phase5.data.dataLinks[0], { id: 'da_in_1', from: 'din_order', to: 't_rev' })
+    && phase5.data.dataLinks[1].from === 'do_standalone' && phase5.data.dataLinks[1].to === 't_rev'
+    && eq(phase5.data.dataLinks[2], { id: 'da_out_1', from: 't_rev', to: 'dor_contract' }), phase5.data.dataLinks);
+  check('phase 5 groups', eq(p5Groups.grp_approval, { id: 'grp_approval', label: 'Approval Phase', targets: ['t_rev', 't_post'] })
+    && eq(p5Groups.grp_inline, { id: 'grp_inline', label: 'Inline Group', targets: ['t_post'] }), p5Groups);
+  check('phase 5 zero unsupported warnings', eq(phase5.data.unsupported, []) && phase5.warnings.length === 0, phase5);
+  const p5Audit = auditBatch([phase5.data])[0];
+  check('phase 5 audit clean', p5Audit.issues.length === 0 && p5Audit.budget_warnings.length === 0, p5Audit);
 }
 
 // Unsafe XML & parser edge checks

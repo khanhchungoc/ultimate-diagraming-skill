@@ -189,6 +189,17 @@ Add child event definitions (or `<eventDefinitionRef>`) inside an event to show 
 | Multiple | Two or more `*EventDefinition` children | Pentagon (outline for catch, filled for throw or end) |
 | Parallel multiple | Two or more `*EventDefinition` children with `parallelMultiple="true"` | Hollow plus `+` (outline) |
 
+### Data items, data associations, and groups
+
+| Concept | XML element | Visual mark |
+|---|---|---|
+| Data object | `<dataObjectReference id="..." name="..." dataObjectRef="...">` (plus optional `<dataObject id="..." isCollection="true"/>` and `<dataState name="..."/>`) | Folded-corner page (`36x44`) with label (`name [state]`) below and `\|\|\|` when `isCollection="true"` |
+| Data input | `<ioSpecification><dataInput id="..." name="..." isCollection="..."/></ioSpecification>` | Folded-corner page with outline right arrow in top-left corner |
+| Data output | `<ioSpecification><dataOutput id="..." name="..." isCollection="..."/></ioSpecification>` | Folded-corner page with filled right arrow in top-left corner |
+| Data store | `<dataStoreReference id="..." name="..." dataStoreRef="..."/>` (optional top-level `<dataStore id="..." name="..."/>`) | Database cylinder (`50x44`) with label below |
+| Data association | `<dataInputAssociation><sourceRef>...</sourceRef></dataInputAssociation>` or `<dataOutputAssociation><targetRef>...</targetRef></dataOutputAssociation>` inside an activity or event | Dotted line with open V arrowhead |
+| Group | `<group id="..." categoryValueRef="..."/>` with `<category><categoryValue id="..." value="..."/></category>` and `<association>` (or `categoryValueRef`) targets | Dash-dot rounded box rendered behind nodes with label at top |
+
 ## Unsupported elements and simplifications
 
 | Input element | Tool action | Output tag |
@@ -199,7 +210,6 @@ Add child event definitions (or `<eventDefinitionRef>`) inside an event to show 
 | Multiple open pools or processes | Opens only the largest process and draws others as closed pools | `[WARN]` |
 | Expanded `<subProcess>` with inner steps | Draws a collapsed box and omits inner steps | `[WARN]` |
 | `<transaction>` or `<adHocSubProcess>` | Draws a collapsed `<subProcess>` | `[WARN]` |
-| `<dataObjectReference>`, `<dataStoreReference>`, `<group>` | Omitted from the diagram | `[WARN]` |
 
 ## Hard limits and audit rules
 

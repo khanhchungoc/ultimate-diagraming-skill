@@ -35,6 +35,10 @@
     eventBased: 'Event-based gateway',
     parallelEventBased: 'Parallel event-based gateway',
     complex: 'Complex gateway',
+    dataStore: 'Data store',
+    dataObject: 'Data object',
+    dataInput: 'Data input',
+    dataOutput: 'Data output',
   };
   const EVENT_NAMES = {
     timer: 'Timer',
@@ -172,6 +176,28 @@
     if (hasSub) add('bpmn-sub-mark', 'M 1 1 H 15 V 15 H 1 Z M 8 4 V 12 M 4 8 H 12');
   }
 
+  function dataItemSvg(d) {
+    if (d.kind === 'dataStore') {
+      const root = svg('svg', { width: 50, height: 44, viewBox: '0 0 50 44', class: 'bpmn-symbol is-data-store', 'aria-hidden': 'true' });
+      svg('path', { d: 'M 2 9 C 2 4.5, 48 4.5, 48 9 V 36 C 48 40.5, 2 40.5, 2 36 Z', class: 'bpmn-data-shape item-shape' }, root);
+      svg('path', { d: 'M 2 9 C 2 13.5, 48 13.5, 48 9 M 2 13.5 C 2 18, 48 18, 48 13.5 M 2 18 C 2 22.5, 48 22.5, 48 18', class: 'bpmn-data-detail' }, root);
+      return root;
+    }
+    const root = svg('svg', { width: 36, height: 44, viewBox: '0 0 36 44', class: `bpmn-symbol is-data-object is-${d.kind}`, 'aria-hidden': 'true' });
+    svg('path', { d: 'M 1 1 H 25 L 35 11 V 43 H 1 Z', class: 'bpmn-data-shape item-shape' }, root);
+    svg('path', { d: 'M 25 1 V 11 H 35', class: 'bpmn-data-detail' }, root);
+    if (d.kind === 'dataInput' || d.kind === 'dataOutput') {
+      svg('polygon', {
+        points: '5,8.5 11,8.5 11,6 16,10 11,14 11,11.5 5,11.5',
+        class: d.kind === 'dataOutput' ? 'bpmn-glyph is-filled' : 'bpmn-glyph',
+      }, root);
+    }
+    if (d.collection) {
+      svg('path', { d: 'M 14.5 33 V 40 M 18 33 V 40 M 21.5 33 V 40', class: 'bpmn-data-coll' }, root);
+    }
+    return root;
+  }
+
   // --- NOTICE: what the reader simplified or left out ---
   const notice = document.getElementById('bpmn-notice');
   const noticeBtn = document.getElementById('btn-bpmn-notice');
@@ -274,6 +300,7 @@
       });
       marker(`bpmn-msg-end${suffix}`, color, 9, (m) => svg('polygon', { points: '1 1.5, 9 5, 1 8.5', class: 'bpmn-open-head' }, m));
       marker(`bpmn-msg-start${suffix}`, color, 1.5, (m) => svg('circle', { cx: 5, cy: 5, r: 3.5, class: 'bpmn-open-head' }, m));
+      marker(`bpmn-data-end${suffix}`, color, 8.5, (m) => svg('polyline', { points: '1.5 1.5, 8.5 5, 1.5 8.5', class: 'bpmn-data-head' }, m));
     });
   }
 
@@ -409,6 +436,65 @@
     });
   }
 
+  function renderGroups(d, geo, groupLayer) {
+    list(d.groups).forEach((g) => {
+      const r = geo.groups && geo.groups[g.id];
+      if (!r) return;
+      const wrap = el('div', 'bpmn-group', groupLayer);
+      wrap.dataset.groupId = g.id;
+      place(wrap, r);
+      wrap.setAttribute('role', 'img');
+      wrap.setAttribute('aria-label', g.label ? `Group: ${g.label}` : 'Group');
+      const boxSvg = svg('svg', { class: 'bpmn-group-svg', width: r.w, height: r.h, viewBox: `0 0 ${r.w} ${r.h}`, 'aria-hidden': 'true' }, wrap);
+      svg('rect', { x: 1, y: 1, width: Math.max(1, r.w - 2), height: Math.max(1, r.h - 2), rx: 8, ry: 8, class: 'bpmn-group-rect' }, boxSvg);
+      if (str(r.label)) {
+        const lbl = el('span', 'bpmn-group-label', wrap, r.label);
+        lbl.title = r.label;
+        item(`group:${g.id}`, r.label, wrap);
+      }
+    });
+  }
+
+  function renderDataItems(d, geo, nodeLayer, addLabel, name) {
+    list(d.dataItems).forEach((itemData) => {
+      const r = geo.dataItems && geo.dataItems[itemData.id];
+      if (!r) return;
+      const kind = KIND_NAMES[itemData.kind] || 'Data object';
+      const label = str(itemData.label);
+      const st = str(itemData.state);
+      const fullLabel = label && st ? `${label} [${st}]` : label || (st ? `[${st}]` : '');
+      name.set(itemData.id, fullLabel || kind);
+      const wrap = el('div', `bpmn-data type-${itemData.kind}`, nodeLayer);
+      wrap.dataset.dataId = itemData.id;
+      place(wrap, r);
+      wrap.setAttribute('role', 'img');
+      const colSuffix = itemData.collection ? ', collection' : '';
+      wrap.setAttribute('aria-label', fullLabel ? `${kind}${colSuffix}: ${fullLabel}` : `${kind}${colSuffix}`);
+      if (fullLabel) wrap.title = fullLabel;
+      wrap.appendChild(dataItemSvg(itemData));
+      hoverable(wrap, new Set([itemData.id]));
+      if (fullLabel) item(`data:${itemData.id}`, fullLabel, wrap);
+      addLabel(itemData.id, itemData.id, true);
+    });
+  }
+
+  function drawDataLink(layer, geo, dl, name) {
+    const aria = `Data association from ${name.get(dl.from) || dl.from} to ${name.get(dl.to) || dl.to}`;
+    const path = svg('path', {
+      d: trimEnd(geo.path, geo.points, 1.5),
+      class: 'bpmn-data-link',
+      'data-data-link-id': dl.id,
+      role: 'img',
+      'aria-label': aria,
+    }, layer);
+    path.setAttribute('marker-end', 'url(#bpmn-data-end)');
+    const rec = { from: dl.from, to: dl.to, path, label: null };
+    lines.push(rec);
+    const hit = svg('path', { d: geo.path, class: 'edge-hit' }, layer);
+    hit.addEventListener('pointerenter', () => path.classList.add('hl-out'));
+    hit.addEventListener('pointerleave', () => highlight(null));
+  }
+
   function render() {
     const d = viewData(), geo = d.geo;
     items = [];
@@ -466,6 +552,7 @@
       pinnedParts.push({ bar, nameEl, r, nw: nameEl.offsetWidth });
     });
 
+    const groupLayer = el('div', 'bpmn-layer is-groups', canvas);
     const root = svg('svg', { class: 'bpmn-lines', width: geo.w, height: geo.h }, canvas);
     markers(svg('defs', {}, root));
     const edgeLayer = svg('g', {}, root);
@@ -484,6 +571,8 @@
     }
     if (laneRows.length) namePlates(laneRows, box, poolInfo);
 
+    renderGroups(d, geo, groupLayer);
+
     // Nodes in reading order along the horizontal flow, each followed by the events on its border
     const nodes = list(d.nodes).filter((n) => geo.nodes[n.id]).sort((a, b) => {
       const p = geo.nodes[a.id], q = geo.nodes[b.id];
@@ -495,7 +584,7 @@
     list(d.participants).forEach((p) => name.set(p.id, str(p.name)));
     if (d.pool) name.set(d.pool.id, str(d.pool.name));
 
-    const addLabel = (id, nodeId) => {
+    const addLabel = (id, nodeId, skipSearch) => {
       const r = geo.labels[id];
       if (!r) return;
       const label = el('div', 'bpmn-label', labelLayer);
@@ -505,7 +594,7 @@
       el('span', 'bpmn-label-text', label, r.text);
       label.title = r.text;
       label.setAttribute('aria-hidden', 'true');   // the symbol's own name says it
-      item(`label:${nodeId}`, r.text, label);
+      if (!skipSearch) item(`label:${nodeId}`, r.text, label);
     };
 
     nodes.forEach((n) => {
@@ -546,6 +635,8 @@
       });
     });
 
+    renderDataItems(d, geo, nodeLayer, addLabel, name);
+
     // A label on a line takes the colour of what is behind it
     const laneIndexAt = (x, y) => lanes.findIndex((l) => {
       const r = geo.lanes[l.id];
@@ -564,6 +655,10 @@
       if (!g) return;
       drawLine(edgeLayer, labelLayer, g, m, 'message', m.from, m.to,
         `Message from ${name.get(m.from)} to ${name.get(m.to)}${g.label ? `: ${g.label}` : ''}`, laneIndexAt);
+    });
+    list(d.dataLinks).forEach((dl) => {
+      const g = geo.dataLinks && geo.dataLinks[dl.id];
+      if (g) drawDataLink(edgeLayer, g, dl, name);
     });
 
     list(d.notes).forEach((note) => {
@@ -587,6 +682,8 @@
     { selector: '.bpmn-surface', key: () => 'surface', mode: 'size' },
     { selector: '.bpmn-node[data-node-id]', key: 'nodeId', mode: 'pos' },
     { selector: '.bpmn-node[data-event-id]', key: 'eventId', mode: 'pos' },
+    { selector: '.bpmn-data[data-data-id]', key: 'dataId', mode: 'pos' },
+    { selector: '.bpmn-group[data-group-id]', key: 'groupId', mode: 'size' },
     { selector: '.edge-label[data-edge-id]', key: 'edgeId', mode: 'pos' },
     { selector: '.bpmn-participant', key: 'participantId', mode: 'size' },
     { selector: '.bpmn-label', key: 'labelId', mode: 'pos' },

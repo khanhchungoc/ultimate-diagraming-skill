@@ -65,7 +65,7 @@ STATE_KINDS = ("state", "composite", "start", "end", "choice", "fork", "join")
 STATE_DERIVED = (("states", ("w", "h")), ("transitions", ("curve", "points", "labelBox", "selfLoop")))
 STATE_OBJECTS = ("states", "transitions", "notes")
 BPMN_KEYS = ("diagramType", "schemaVersion", "title", "direction", "pool", "participants", "lanes", "nodes", "events",
-             "edges", "messages", "notes", "unsupported", "layout")
+             "edges", "messages", "dataItems", "dataLinks", "groups", "notes", "unsupported", "layout")
 NODE_LAYOUT = ("x", "y", "bx", "by")
 LANE_LAYOUT = ("height", "color")
 GENERATED_ID = re.compile(r"^(n|c|e|lane|t|m)_\d{12,}(_\d+)?$")  # editor ids: <prefix>_<Date.now()>[_k]

@@ -26,9 +26,10 @@ const BPMN_EVENT_KINDS = new Map([
   ['compensateEventDefinition', 'compensation'], ['cancelEventDefinition', 'cancel'],
 ]);
 const BPMN_NOT_DRAWN = new Set([
-  'laneSet', 'sequenceFlow', 'textAnnotation', 'association', 'documentation', 'extensionElements',
-  'ioSpecification', 'ioBinding', 'property', 'auditing', 'monitoring', 'correlationSubscription',
-  'resourceRole', 'performer', 'humanPerformer', 'potentialOwner', 'supports',
+  'laneSet', 'sequenceFlow', 'textAnnotation', 'association', 'group', 'category', 'categoryValue',
+  'dataStoreReference', 'dataObjectReference', 'dataObject', 'dataInput', 'dataOutput',
+  'documentation', 'extensionElements', 'ioSpecification', 'ioBinding', 'property', 'auditing',
+  'monitoring', 'correlationSubscription', 'resourceRole', 'performer', 'humanPerformer', 'potentialOwner', 'supports',
 ]);
 const BPMN_NEEDS_ID = new Set([...BPMN_FLOW_NODES, 'process', 'participant', 'lane', 'sequenceFlow', 'messageFlow', 'textAnnotation']);
 
@@ -151,7 +152,7 @@ function bpmnArrows(main, collaboration, defaults, steps, visible, resolve, left
   }
 
   const messages = [];
-  const collabIgnore = new Set(['participant', 'textAnnotation', 'association', 'documentation', 'extensionElements']);
+  const collabIgnore = new Set(['participant', 'textAnnotation', 'association', 'group', 'documentation', 'extensionElements']);
   if (collaboration !== null) {
     for (const elem of bpmnKids(collaboration)) {
       const t = bpmnTag(elem);
@@ -357,6 +358,150 @@ function bpmnReadMainSteps(main, redirect, unsupport, leftOut, eventKind) {
   return { nodes, boundary, defaults };
 }
 
+function bpmnDataState(elem, fallback) {
+  const ds = bpmnKids(elem, 'dataState')[0] || (fallback ? bpmnKids(fallback, 'dataState')[0] : null);
+  return ds ? bpmnLabel(ds.attrs.get('name')) : '';
+}
+
+function bpmnIsCollection(elem, fallback) {
+  const raw = (elem && elem.attrs.get('isCollection')) || (fallback && fallback.attrs.get('isCollection')) || '';
+  return /^(true|1)$/i.test(raw.trim());
+}
+
+function bpmnReadData(root, main, boundary) {
+  const stores = new Map();
+  for (const s of [...bpmnKids(root, 'dataStore'), ...bpmnKids(main, 'dataStore')]) {
+    const sid = s.attrs.get('id');
+    if (sid) stores.set(sid, s);
+  }
+  const objs = new Map();
+  for (const o of bpmnKids(main, 'dataObject')) {
+    const oid = o.attrs.get('id');
+    if (oid) objs.set(oid, o);
+  }
+  const entries = [];
+  const itemIds = new Set();
+  const refObjIds = new Set();
+  const pushItem = (order, id, kind, label, collection, state) => {
+    if (!id || itemIds.has(id)) return;
+    itemIds.add(id);
+    const item = { id, kind, label };
+    if (collection) item.collection = true;
+    if (state) item.state = state;
+    entries.push([order, item]);
+  };
+  for (const elem of bpmnKids(main, 'dataStoreReference')) {
+    const store = stores.get(elem.attrs.get('dataStoreRef'));
+    const label = bpmnLabel(elem.attrs.get('name')) || (store ? bpmnLabel(store.attrs.get('name')) : '');
+    pushItem(elem.order, elem.attrs.get('id'), 'dataStore', label, false, bpmnDataState(elem, store));
+  }
+  for (const elem of bpmnKids(main, 'dataObjectReference')) {
+    const refId = elem.attrs.get('dataObjectRef');
+    if (refId) refObjIds.add(refId);
+    const obj = objs.get(refId);
+    const label = bpmnLabel(elem.attrs.get('name')) || (obj ? bpmnLabel(obj.attrs.get('name')) : '');
+    pushItem(elem.order, elem.attrs.get('id'), 'dataObject', label, bpmnIsCollection(obj, elem), bpmnDataState(elem, obj));
+  }
+  for (const spec of bpmnKids(main, 'ioSpecification')) {
+    for (const elem of bpmnKids(spec, 'dataInput', 'dataOutput')) {
+      pushItem(elem.order, elem.attrs.get('id'), bpmnTag(elem), bpmnLabel(elem.attrs.get('name')),
+        bpmnIsCollection(elem, null), bpmnDataState(elem, null));
+    }
+  }
+  const rawAssocs = [];
+  const steps = [...bpmnKids(main).filter((e) => BPMN_FLOW_NODES.has(bpmnTag(e)) && bpmnTag(e) !== 'boundaryEvent'), ...boundary];
+  for (const step of steps) {
+    const stepId = step.attrs.get('id');
+    if (!stepId) continue;
+    for (const da of bpmnKids(step, 'dataInputAssociation')) {
+      for (const sr of bpmnKids(da, 'sourceRef')) {
+        rawAssocs.push({ da, dir: 'in', stepId, ref: (sr.text || '').trim() });
+      }
+    }
+    for (const da of bpmnKids(step, 'dataOutputAssociation')) {
+      for (const tr of bpmnKids(da, 'targetRef')) {
+        rawAssocs.push({ da, dir: 'out', stepId, ref: (tr.text || '').trim() });
+      }
+    }
+  }
+  for (const { ref } of rawAssocs) {
+    if (!itemIds.has(ref) && !refObjIds.has(ref) && objs.has(ref)) {
+      const obj = objs.get(ref);
+      pushItem(obj.order, ref, 'dataObject', bpmnLabel(obj.attrs.get('name')), bpmnIsCollection(obj, null), bpmnDataState(obj, null));
+    }
+  }
+  const dataItems = entries.sort((a, b) => a[0] - b[0]).map(([, item]) => item);
+  const usedLinkIds = new Set();
+  const dataLinks = [];
+  for (const { da, dir, stepId, ref } of rawAssocs) {
+    if (!itemIds.has(ref)) continue;
+    const base = (da.attrs.get('id') || '').trim() || `da_${dataLinks.length + 1}`;
+    let lid = base;
+    for (let k = 2; usedLinkIds.has(lid); k++) lid = `${base}_${k}`;
+    usedLinkIds.add(lid);
+    dataLinks.push({ id: lid, from: dir === 'in' ? ref : stepId, to: dir === 'in' ? stepId : ref });
+  }
+  return { dataItems, dataLinks, itemIds };
+}
+
+function bpmnReadGroups(root, main, collaboration, resolveTarget) {
+  const holders = collaboration !== null ? [main, collaboration] : [main];
+  const catVals = new Map();
+  for (const h of [root, ...holders]) {
+    for (const cat of bpmnKids(h, 'category')) {
+      for (const cv of bpmnKids(cat, 'categoryValue')) {
+        const cid = cv.attrs.get('id');
+        if (cid) catVals.set(cid, bpmnLabel(cv.attrs.get('value') || cv.attrs.get('name')));
+      }
+    }
+  }
+  const linked = new Map();
+  const addLink = (k, v) => {
+    let list = linked.get(k);
+    if (!list) { list = []; linked.set(k, list); }
+    list.push(v);
+  };
+  for (const h of holders) {
+    for (const a of bpmnKids(h, 'association')) {
+      addLink(a.attrs.get('sourceRef'), a.attrs.get('targetRef'));
+      addLink(a.attrs.get('targetRef'), a.attrs.get('sourceRef'));
+    }
+  }
+  const byCatVal = new Map();
+  for (const elem of bpmnKids(main)) {
+    const eid = elem.attrs.get('id');
+    if (!eid || !BPMN_FLOW_NODES.has(bpmnTag(elem))) continue;
+    const refs = [elem.attrs.get('categoryValueRef'), ...bpmnKids(elem, 'categoryValueRef').map((c) => (c.text || '').trim())].filter(Boolean);
+    for (const r of refs) addLinkToMap(byCatVal, r, eid);
+  }
+  const rawGroups = [];
+  for (const h of holders) {
+    for (const g of bpmnKids(h, 'group')) rawGroups.push(g);
+  }
+  rawGroups.sort((a, b) => a.order - b.order);
+  const groups = [];
+  for (const g of rawGroups) {
+    const gid = (g.attrs.get('id') || '').trim();
+    if (!gid) continue;
+    const cvRef = g.attrs.get('categoryValueRef');
+    const label = (cvRef && catVals.get(cvRef)) || bpmnLabel(g.attrs.get('name')) || '';
+    const seen = new Set();
+    const targets = [];
+    for (const raw of [...(linked.get(gid) || []), ...(cvRef ? byCatVal.get(cvRef) || [] : [])]) {
+      const t = resolveTarget(raw);
+      if (t && !seen.has(t)) { seen.add(t); targets.push(t); }
+    }
+    groups.push({ id: gid, label, targets });
+  }
+  return groups;
+}
+
+function addLinkToMap(map, key, val) {
+  let list = map.get(key);
+  if (!list) { list = []; map.set(key, list); }
+  list.push(val);
+}
+
 function readBpmn(source, opts) {
   const maxBytes = opts && typeof opts.maxBytes === 'number' ? opts.maxBytes : BPMN_MAX_BYTES;
   const text = bpmnDecodeSource(source, maxBytes);
@@ -427,7 +572,18 @@ function readBpmn(source, opts) {
   };
   const steps = new Set([...nodeMap.keys(), ...hostOf.keys()]);
   const { edges, messages } = bpmnArrows(main, collaboration, defaults, steps, visible, resolve, leftOut, errors, warnings);
-  const notes = bpmnNotes(collaboration !== null ? [main, collaboration] : [main], resolve);
+  const { dataItems, dataLinks, itemIds } = bpmnReadData(root, main, boundary);
+  const resolveAll = (ref) => {
+    const key = ref || '';
+    const mapped = redirect.has(key) ? redirect.get(key) : ref;
+    return (visible.has(mapped) || itemIds.has(mapped)) ? mapped : null;
+  };
+  const notes = bpmnNotes(collaboration !== null ? [main, collaboration] : [main], resolveAll);
+  const groups = bpmnReadGroups(root, main, collaboration, (ref) => {
+    const key = ref || '';
+    const mapped = redirect.has(key) ? redirect.get(key) : ref;
+    return (steps.has(mapped) || itemIds.has(mapped)) ? mapped : null;
+  });
   const lanes = bpmnLanes(main, pool, nodes, edges, hostOf, infos, warnings);
 
   if (errors.length) throw new BpmnError(errors.join('\n'));
@@ -449,6 +605,9 @@ function readBpmn(source, opts) {
   data.events = events;
   data.edges = edges;
   data.messages = messages;
+  data.dataItems = dataItems;
+  data.dataLinks = dataLinks;
+  data.groups = groups;
   data.notes = notes;
   data.unsupported = unsupported.sort((a, b) => a[0] - b[0]).map(([, u]) => u);
   return { data, infos, warnings };

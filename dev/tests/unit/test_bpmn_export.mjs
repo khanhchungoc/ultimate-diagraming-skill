@@ -131,13 +131,20 @@ function validateBpmnDi(xml, data, label) {
   }
   for (const n of data.nodes || []) assert.ok(shapeByEl.has(n.id), `${label}: node shape '${n.id}'`);
   for (const v of data.events || []) assert.ok(shapeByEl.has(v.id), `${label}: event shape '${v.id}'`);
+  for (const d of data.dataItems || []) assert.ok(shapeByEl.has(d.id), `${label}: dataItem shape '${d.id}'`);
+  for (const g of data.groups || []) {
+    if ((g.targets || []).length) assert.ok(shapeByEl.has(g.id), `${label}: group shape '${g.id}'`);
+  }
   for (const n of data.notes || []) assert.ok(shapeByEl.has(n.id), `${label}: note shape '${n.id}'`);
 
   for (const e of data.edges || []) assert.ok(edgeByEl.has(e.id), `${label}: sequenceFlow edge '${e.id}'`);
   for (const m of data.messages || []) assert.ok(edgeByEl.has(m.id), `${label}: messageFlow edge '${m.id}'`);
+  for (const dl of data.dataLinks || []) assert.ok(edgeByEl.has(dl.id), `${label}: dataLink edge '${dl.id}'`);
   const assocEls = [];
   walkXml(root, (el) => { if (el.ns === BPMN_MODEL_NS && el.local === 'association') assocEls.push(el); });
-  assert.equal(assocEls.length, (data.notes || []).reduce((n, note) => n + (note.targets || []).length, 0), `${label}: association count`);
+  const expectedAssocs = (data.notes || []).reduce((n, note) => n + (note.targets || []).length, 0)
+    + (data.groups || []).reduce((n, g) => n + (g.targets || []).length, 0);
+  assert.equal(assocEls.length, expectedAssocs, `${label}: association count`);
   for (const a of assocEls) assert.ok(edgeByEl.has(a.attrs.get('id')), `${label}: association edge '${a.attrs.get('id')}'`);
 }
 
@@ -171,6 +178,8 @@ for (const [name, filePath] of mainFiles) {
   assert.deepEqual(back.data.lanes, base.lanes, 'foreign.bpmn: lanes preserved');
   assert.deepEqual(back.data.nodes, base.nodes, 'foreign.bpmn: nodes preserved');
   assert.deepEqual(back.data.edges, base.edges, 'foreign.bpmn: edges preserved');
+  assert.deepEqual(back.data.dataItems, base.dataItems, 'foreign.bpmn: dataItems preserved');
+  assert.deepEqual(back.data.dataLinks, base.dataLinks, 'foreign.bpmn: dataLinks preserved');
   assert.deepEqual(back.data.notes, base.notes, 'foreign.bpmn: notes preserved');
 }
 
@@ -375,6 +384,61 @@ for (const [name, filePath] of mainFiles) {
   assert.deepEqual(back.warnings, [], 'phase4 export: round-trip zero warnings');
   assert.deepEqual(back.data.unsupported, [], 'phase4 export: zero unsupported');
   assert.deepEqual(back.data, stripLayout(base), 'phase4 export: round-trip model matches');
+}
+
+// 8. Phase 5 data stores, data objects/inputs/outputs, data associations, and groups round-trip cleanly
+{
+  const phase5Xml = `<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="${BPMN_MODEL_NS}" id="defs">
+  <dataStore id="ds_1" name="SharePoint"/>
+  <category id="cat_1"><categoryValue id="cv_1" value="Approval Phase"/></category>
+  <process id="p" name="Phase 5 Data &amp; Groups" isExecutable="false">
+    <ioSpecification id="io_1">
+      <dataInput id="din_1" name="Order Request"/>
+      <dataOutput id="dout_1" name="Invoice PDF" isCollection="true"/>
+      <inputSet id="is_1"><dataInputRefs>din_1</dataInputRefs></inputSet>
+      <outputSet id="os_1"><dataOutputRefs>dout_1</dataOutputRefs></outputSet>
+    </ioSpecification>
+    <startEvent id="s" name="Start"/>
+    <userTask id="t1" name="Review Contract">
+      <dataInputAssociation id="da_1"><sourceRef>din_1</sourceRef></dataInputAssociation>
+      <dataOutputAssociation id="da_2"><targetRef>dor_1</targetRef></dataOutputAssociation>
+    </userTask>
+    <serviceTask id="t2" name="Archive &amp; Sync">
+      <dataInputAssociation id="da_3"><sourceRef>dor_2</sourceRef></dataInputAssociation>
+      <dataOutputAssociation id="da_4"><targetRef>dsr_1</targetRef></dataOutputAssociation>
+      <dataOutputAssociation id="da_5"><targetRef>dout_1</targetRef></dataOutputAssociation>
+    </serviceTask>
+    <endEvent id="e" name="Done"/>
+    <dataStoreReference id="dsr_1" name="ERP Database" dataStoreRef="ds_1"/>
+    <dataObject id="do_1"/>
+    <dataObjectReference id="dor_1" name="Contract" dataObjectRef="do_1"><dataState id="st_1" name="Signed"/></dataObjectReference>
+    <dataObject id="do_2" isCollection="true"/>
+    <dataObjectReference id="dor_2" name="Line Items" dataObjectRef="do_2"/>
+    <group id="grp_1" categoryValueRef="cv_1"/>
+    <association id="ga_1" sourceRef="grp_1" targetRef="t1"/>
+    <association id="ga_2" sourceRef="grp_1" targetRef="t2"/>
+    <sequenceFlow id="f1" sourceRef="s" targetRef="t1"/>
+    <sequenceFlow id="f2" sourceRef="t1" targetRef="t2"/>
+    <sequenceFlow id="f3" sourceRef="t2" targetRef="e"/>
+  </process>
+</definitions>`;
+  const base = readBpmn(phase5Xml).data;
+  const laid = layoutCopy(base);
+  const xml = writeBpmn(laid);
+  for (const snippet of [
+    '<dataStore ', '<dataStoreReference ', '<dataObject ', '<dataObjectReference ',
+    'isCollection="true"', '<dataState ', '<ioSpecification ', '<dataInput ', '<dataOutput ',
+    '<dataInputAssociation ', '<dataOutputAssociation ', '<category ', '<categoryValue ',
+    '<group ', '<association ',
+  ]) {
+    assert.ok(xml.includes(snippet), `phase5 export includes ${snippet}`);
+  }
+  validateBpmnDi(xml, laid, 'phase5 data and groups');
+  const back = readBpmn(xml);
+  assert.deepEqual(back.warnings, [], 'phase5 export: round-trip zero warnings');
+  assert.deepEqual(back.data.unsupported, [], 'phase5 export: zero unsupported');
+  assert.deepEqual(back.data, stripLayout(base), 'phase5 export: round-trip model matches');
 }
 
 console.log('[PASS] bpmn export: all checks passed');

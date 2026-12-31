@@ -148,6 +148,47 @@ const allTasksPage = buildPageFromPath(allTasksSrc, 'bpmn-all-tasks.html');
 const allEventsPage = buildPageFromPath(allEventsSrc, 'bpmn-all-events.html');
 const phase4Page = buildPageFromPath(phase4Src, 'bpmn-phase4.html');
 
+const phase5Src = join(work, 'phase5-data.bpmn');
+writeFileSync(phase5Src, `<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" id="defs">
+  <dataStore id="ds_sp" name="SharePoint"/>
+  <dataStore id="ds_erp" name="ERP Database"/>
+  <category id="cat_1"><categoryValue id="cv_approval" value="Approval Phase"/></category>
+  <process id="p" name="Phase 5 Data &amp; Groups" isExecutable="false">
+    <ioSpecification id="io_1">
+      <dataInput id="din_order" name="Order Request"/>
+      <dataOutput id="dout_inv" name="Invoice PDF"/>
+      <inputSet id="is_1"><dataInputRefs>din_order</dataInputRefs></inputSet>
+      <outputSet id="os_1"><dataOutputRefs>dout_inv</dataOutputRefs></outputSet>
+    </ioSpecification>
+    <startEvent id="s" name="Start"/>
+    <userTask id="t_rev" name="Review Contract">
+      <dataInputAssociation id="da_1"><sourceRef>din_order</sourceRef></dataInputAssociation>
+      <dataInputAssociation id="da_2"><sourceRef>dsr_sp</sourceRef></dataInputAssociation>
+      <dataOutputAssociation id="da_3"><targetRef>dor_contract</targetRef></dataOutputAssociation>
+    </userTask>
+    <serviceTask id="t_post" name="Post Invoice">
+      <dataInputAssociation id="da_4"><sourceRef>dor_items</sourceRef></dataInputAssociation>
+      <dataOutputAssociation id="da_5"><targetRef>dsr_erp</targetRef></dataOutputAssociation>
+      <dataOutputAssociation id="da_6"><targetRef>dout_inv</targetRef></dataOutputAssociation>
+    </serviceTask>
+    <endEvent id="e" name="Done"/>
+    <dataStoreReference id="dsr_sp" dataStoreRef="ds_sp"/>
+    <dataStoreReference id="dsr_erp" dataStoreRef="ds_erp"/>
+    <dataObject id="do_contract"/>
+    <dataObjectReference id="dor_contract" name="Contract" dataObjectRef="do_contract"><dataState id="st_1" name="Signed"/></dataObjectReference>
+    <dataObject id="do_items" isCollection="true"/>
+    <dataObjectReference id="dor_items" name="Line Items" dataObjectRef="do_items"/>
+    <group id="grp_approval" categoryValueRef="cv_approval"/>
+    <association id="ga_1" sourceRef="grp_approval" targetRef="t_rev"/>
+    <association id="ga_2" sourceRef="grp_approval" targetRef="t_post"/>
+    <sequenceFlow id="f1" sourceRef="s" targetRef="t_rev"/>
+    <sequenceFlow id="f2" sourceRef="t_rev" targetRef="t_post"/>
+    <sequenceFlow id="f3" sourceRef="t_post" targetRef="e"/>
+  </process>
+</definitions>`);
+const phase5Page = buildPageFromPath(phase5Src, 'bpmn-phase5.html');
+
 const t = await launch(browser).catch((e) => {
   console.error('[ERROR]', e.message);
   rmSync(work, { recursive: true, force: true });
@@ -316,6 +357,62 @@ try {
       J(p4Spec)
     );
     checkNoErrors('render-phase4');
+
+    await t.open(phase5Page);
+    const p5Spec = await t.ev(`(() => {
+      const vis = (el) => {
+        if (!el) return false;
+        const cs = getComputedStyle(el);
+        const r = el.getBoundingClientRect();
+        return cs.display !== 'none' && cs.visibility !== 'hidden' && r.width > 0 && r.height > 0;
+      };
+      const items = [...document.querySelectorAll('.bpmn-data[data-data-id]')];
+      const stores = [...document.querySelectorAll('.bpmn-data.type-dataStore')];
+      const objs = [...document.querySelectorAll('.bpmn-data.type-dataObject')];
+      const ins = [...document.querySelectorAll('.bpmn-data.type-dataInput')];
+      const outs = [...document.querySelectorAll('.bpmn-data.type-dataOutput')];
+      const colls = [...document.querySelectorAll('.bpmn-data-coll')];
+      const links = [...document.querySelectorAll('.bpmn-data-link[data-data-link-id]')];
+      const group = document.querySelector('.bpmn-group[data-group-id="grp_approval"]');
+      const groupRect = group?.querySelector('.bpmn-group-rect');
+      const groupLabel = group?.querySelector('.bpmn-group-label');
+      const inGlyph = document.querySelector('.bpmn-data.type-dataInput .bpmn-glyph');
+      const outGlyph = document.querySelector('.bpmn-data.type-dataOutput .bpmn-glyph');
+      const contractLbl = document.querySelector('.bpmn-label[data-label-id="dor_contract"]')?.textContent?.trim();
+      const gLayerZ = parseInt(getComputedStyle(document.querySelector('.bpmn-layer.is-groups')).zIndex || '0', 10);
+      const linesZ = parseInt(getComputedStyle(document.querySelector('.bpmn-lines')).zIndex || '0', 10);
+      const nodeZ = parseInt(getComputedStyle(document.querySelector('.bpmn-node')).zIndex || '0', 10);
+      const groupPtr = group ? getComputedStyle(group).pointerEvents : '';
+      return {
+        itemCount: items.length,
+        allItemsVis: items.length === 6 && items.every(vis),
+        stores: stores.length,
+        objs: objs.length,
+        ins: ins.length,
+        outs: outs.length,
+        colls: colls.length,
+        inOutline: !!inGlyph && !inGlyph.classList.contains('is-filled'),
+        outFilled: !!outGlyph && outGlyph.classList.contains('is-filled'),
+        contractLbl,
+        linksCount: links.length,
+        allLinksVis: links.length === 6 && links.every((p) => p.getTotalLength() > 0 && getComputedStyle(p).strokeDasharray !== 'none'),
+        groupVis: vis(group) && vis(groupRect) && vis(groupLabel),
+        groupText: groupLabel?.textContent?.trim(),
+        groupDash: groupRect ? getComputedStyle(groupRect).strokeDasharray : '',
+        groupBehind: gLayerZ < linesZ && gLayerZ < nodeZ && groupPtr === 'none',
+        noticeHidden: document.getElementById('bpmn-notice')?.hidden === true,
+      };
+    })()`);
+    t.check(
+      'render (phase 5 data & groups): data stores, objects with state & collection, inputs/outputs, dotted data links, and dashed group render behind nodes with zero unsupported notice',
+      p5Spec.allItemsVis && p5Spec.stores === 2 && p5Spec.objs === 2 && p5Spec.ins === 1 && p5Spec.outs === 1
+        && p5Spec.colls === 1 && p5Spec.inOutline && p5Spec.outFilled
+        && p5Spec.contractLbl === 'Contract [Signed]'
+        && p5Spec.allLinksVis && p5Spec.groupVis && p5Spec.groupText === 'Approval Phase'
+        && p5Spec.groupDash !== 'none' && p5Spec.groupBehind && p5Spec.noticeHidden,
+      J(p5Spec)
+    );
+    checkNoErrors('render-phase5');
   });
 
   // ---------------------------------------------------------------------------

@@ -93,6 +93,8 @@
 
     .bpmn-layer { position: absolute; inset: 0; pointer-events: none; }
     .bpmn-layer > * { pointer-events: auto; }
+    .bpmn-layer.is-groups { z-index: 5; pointer-events: none; }
+    .bpmn-layer.is-groups > * { pointer-events: none; }
     .bpmn-layer.is-labels { z-index: 25; }
     .bpmn-layer.is-pills { z-index: 40; }
     /* A lane's box for its stripe and name pill */
@@ -226,6 +228,32 @@
     /* Notes are the shared card (components/note.css), always open and read-only; the engine reserves this padding (BPMN.NOTE_PAD) */
     #bpmn-canvas .note { padding: var(--space-8); cursor: default; }   /* components-ok: size and cursor of a view-only card */
     .bpmn-lines .note-leader.show { display: inline; }
+
+    /* Data objects, inputs, outputs, stores, dotted associations, and dash-dot groups */
+    .bpmn-data { position: absolute; z-index: 20; }
+    .bpmn-data-shape { fill: var(--node-bg); stroke: var(--node-border); stroke-width: var(--ring-thin); stroke-linejoin: round; }
+    .bpmn-data-detail { fill: none; stroke: var(--node-border); stroke-width: var(--ring-thin); stroke-linejoin: round; }
+    .bpmn-data-coll { fill: none; stroke: currentColor; stroke-width: 1.5px; stroke-linecap: round; }
+    .bpmn-lines .bpmn-data-link { fill: none; stroke: var(--connector); stroke-width: var(--ring-thin); stroke-dasharray: 2 4; stroke-linecap: round; }
+    .bpmn-lines .bpmn-data-link.hl-in { stroke: var(--edge-in); stroke-width: 2.25px; marker-end: url(#bpmn-data-end-in); }
+    .bpmn-lines .bpmn-data-link.hl-out { stroke: var(--edge-out); stroke-width: 2.25px; marker-end: url(#bpmn-data-end-out); }
+    .bpmn-data-head { fill: none; stroke-width: 1.35px; stroke-linecap: round; stroke-linejoin: round; }
+    .bpmn-group { position: absolute; pointer-events: none; }
+    .bpmn-group-svg { display: block; width: 100%; height: 100%; overflow: visible; }
+    .bpmn-group-rect { fill: none; stroke: var(--node-border); stroke-width: var(--ring-thin); stroke-dasharray: 10 4 2 4; stroke-linecap: round; opacity: 0.72; }
+    .bpmn-group-label {
+      position: absolute;
+      left: var(--space-12);
+      top: var(--space-4);
+      max-width: calc(100% - var(--space-24));
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      font-size: var(--text-md);
+      font-weight: var(--weight-semibold);
+      line-height: var(--leading-tight);
+      color: var(--text-soft);
+    }
 
     /* The notice about simplified symbols */
     .bpmn-notice { position: fixed; right: var(--dock-inset); bottom: calc(var(--dock-inset) + env(safe-area-inset-bottom, 0px)); z-index: 160; }
