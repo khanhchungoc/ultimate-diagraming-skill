@@ -6,12 +6,14 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
+const XML_PATH = join(ROOT, 'assets/types/bpmn/xml.js');
 const IO_PATH = join(ROOT, 'assets/types/bpmn/io.js');
 const EXPORT_PATH = join(ROOT, 'assets/types/bpmn/export.js');
 
 export function loadBpmnIO() {
+  if (!existsSync(XML_PATH)) throw new Error(`missing ${XML_PATH}`);
   if (!existsSync(IO_PATH)) throw new Error(`missing ${IO_PATH}`);
-  const src = readFileSync(IO_PATH, 'utf8');
+  const src = `${readFileSync(XML_PATH, 'utf8')}\n${readFileSync(IO_PATH, 'utf8')}`;
   return new Function(`${src}\nreturn { readBpmn, BpmnError, BPMN_MAX_BYTES, BPMN_MODEL_NS };`)();
 }
 

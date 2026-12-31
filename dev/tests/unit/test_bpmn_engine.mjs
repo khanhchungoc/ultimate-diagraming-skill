@@ -197,6 +197,38 @@ const ms = Date.now() - t0;
 assert.ok(ms < 5000, `60 steps in under 5 s (took ${ms} ms)`);
 drawn.push(['stress 60', big]);
 
+{
+  const p4Model = readBpmn(`<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL">
+  <process id="p">
+    <startEvent id="s"/>
+    <subProcess id="sub" name="Sub Batch" isForCompensation="true"><multiInstanceLoopCharacteristics/></subProcess>
+    <boundaryEvent id="b_err" attachedToRef="sub"><errorEventDefinition id="d1"/></boundaryEvent>
+    <complexGateway id="gw_cx" name="Complex"/>
+    <eventBasedGateway id="gw_peb" name="Parallel Event" eventGatewayType="Parallel" instantiate="true"/>
+    <intermediateCatchEvent id="c1"><messageEventDefinition id="d2"/></intermediateCatchEvent>
+    <intermediateCatchEvent id="c2"><timerEventDefinition id="d3"/></intermediateCatchEvent>
+    <endEvent id="e"/>
+    <endEvent id="e_err"/>
+    <sequenceFlow id="f1" sourceRef="s" targetRef="sub"/>
+    <sequenceFlow id="f2" sourceRef="sub" targetRef="gw_cx"/>
+    <sequenceFlow id="f3" sourceRef="gw_cx" targetRef="gw_peb"/>
+    <sequenceFlow id="f4" sourceRef="gw_peb" targetRef="c1"/>
+    <sequenceFlow id="f5" sourceRef="gw_peb" targetRef="c2"/>
+    <sequenceFlow id="f6" sourceRef="c1" targetRef="e"/>
+    <sequenceFlow id="f7" sourceRef="c2" targetRef="e"/>
+    <sequenceFlow id="f8" sourceRef="b_err" targetRef="e_err"/>
+  </process>
+</definitions>`).data;
+  const p4 = run(p4Model);
+  inBounds(p4, 'phase4');
+  const host = p4.geo.nodes.sub, ev = p4.geo.events.b_err;
+  const keepBand = { x: host.x + (host.w - 56) / 2, y: host.y + host.h - 20, w: 56, h: 16 };
+  const overlapsKeep = ev.x < keepBand.x + keepBand.w && ev.x + ev.w > keepBand.x && ev.y < keepBand.y + keepBand.h && ev.y + ev.h > keepBand.y;
+  assert.ok(!overlapsKeep, 'phase4: boundary event avoids bottom-center 3-marker band');
+  drawn.push(['phase4', p4]);
+}
+
 // Geometry: no arrow through a box, no overlap, every step in its lane
 const audit = `from audit_bpmn import check_geometry
 print(json.dumps([[name, *check_geometry(data)] for name, data in json.load(sys.stdin)]))`;

@@ -186,7 +186,8 @@ WARNINGS.forEach(([name, , expect], i) => {
   check('nested lanes', eq(nested.data.lanes, [{ id: 'a1', name: 'Ops / Night' }]) && nested.infos.some((i) => i.includes('Nested')), nested.data.lanes);
 
   const cg = readBpmn(doc(OK + '<complexGateway id="g"/><callActivity id="k"/><task id="u"/>'));
-  check('complex gateway and call activity', eq(cg.data.nodes.slice(-3).map((n) => n.type), ['exclusive', 'callActivity', 'task']) && cg.warnings.length === 1, cg.warnings);
+  check('complex gateway and call activity', eq(cg.data.nodes.slice(-3).map((n) => n.type), ['complex', 'callActivity', 'task'])
+    && cg.warnings.length === 0 && eq(cg.data.unsupported, []), cg);
 
   const phase2 = readBpmn(doc(
     '<startEvent id="s"/>'
@@ -245,6 +246,53 @@ WARNINGS.forEach(([name, , expect], i) => {
     && eq(p3Events.b_pmult.triggers, ['message', 'signal'])
     && p3Nodes.e_mult.event === 'multiple' && eq(p3Nodes.e_mult.triggers, ['error', 'signal']), { p3Nodes, p3Events });
   check('phase 3 zero unsupported warnings', eq(phase3.data.unsupported, []) && phase3.warnings.length === 0, phase3);
+
+  const phase4Xml = `<definitions xmlns="${BPMN_MODEL_NS}" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><process id="p">`
+    + '<startEvent id="s"/>'
+    + '<task id="t_loop" name="Loop Work" default="f_def"><standardLoopCharacteristics/></task>'
+    + '<userTask id="t_par" name="Parallel Review"><multiInstanceLoopCharacteristics/></userTask>'
+    + '<serviceTask id="t_seq" name="Seq Batch"><multiInstanceLoopCharacteristics isSequential="true"/></serviceTask>'
+    + '<task id="t_comp" name="Undo Charge" isForCompensation="true"/>'
+    + '<subProcess id="sub_mi" name="Sub Batch" isForCompensation="true"><multiInstanceLoopCharacteristics isSequential="false"/></subProcess>'
+    + '<callActivity id="call_loop" name="Call Loop"><standardLoopCharacteristics/></callActivity>'
+    + '<complexGateway id="gw_cx" name="Complex" default="f_cx_def"/>'
+    + '<eventBasedGateway id="gw_peb" name="Wait Both" eventGatewayType="parallel" instantiate="true"/>'
+    + '<eventBasedGateway id="gw_eb" name="Wait One" eventGatewayType="Exclusive"/>'
+    + '<intermediateCatchEvent id="c1"><messageEventDefinition id="d1"/></intermediateCatchEvent>'
+    + '<intermediateCatchEvent id="c2"><timerEventDefinition id="d2"/></intermediateCatchEvent>'
+    + '<endEvent id="e"/>'
+    + '<sequenceFlow id="f1" sourceRef="s" targetRef="t_loop"/>'
+    + '<sequenceFlow id="f_cond" name="Retry" sourceRef="t_loop" targetRef="t_par"><conditionExpression xsi:type="tFormalExpression">retry</conditionExpression></sequenceFlow>'
+    + '<sequenceFlow id="f_def" sourceRef="t_loop" targetRef="t_seq"/>'
+    + '<sequenceFlow id="f2" sourceRef="t_par" targetRef="gw_cx"/>'
+    + '<sequenceFlow id="f3" sourceRef="t_seq" targetRef="gw_cx"/>'
+    + '<sequenceFlow id="f_cx_cond" name="Special" sourceRef="gw_cx" targetRef="sub_mi"><conditionExpression>ok</conditionExpression></sequenceFlow>'
+    + '<sequenceFlow id="f_cx_def" sourceRef="gw_cx" targetRef="call_loop"/>'
+    + '<sequenceFlow id="f4" sourceRef="sub_mi" targetRef="gw_peb"/>'
+    + '<sequenceFlow id="f5" sourceRef="call_loop" targetRef="gw_eb"/>'
+    + '<sequenceFlow id="f6" sourceRef="gw_peb" targetRef="c1"/>'
+    + '<sequenceFlow id="f7" sourceRef="gw_peb" targetRef="c2"/>'
+    + '<sequenceFlow id="f8" sourceRef="gw_eb" targetRef="c1"/>'
+    + '<sequenceFlow id="f9" sourceRef="c1" targetRef="t_comp"/>'
+    + '<sequenceFlow id="f10" sourceRef="c2" targetRef="e"/>'
+    + '<sequenceFlow id="f11" sourceRef="t_comp" targetRef="e"/>'
+    + '</process></definitions>';
+  const phase4 = readBpmn(phase4Xml);
+  const p4Nodes = Object.fromEntries(phase4.data.nodes.map((n) => [n.id, n]));
+  const p4Edges = Object.fromEntries(phase4.data.edges.map((e) => [e.id, e]));
+  check('phase 4 gateways', p4Nodes.gw_cx.type === 'complex' && p4Nodes.gw_peb.type === 'parallelEventBased' && p4Nodes.gw_eb.type === 'eventBased', p4Nodes);
+  check('phase 4 conditional & default edges', p4Edges.f_cond.conditional === true && !p4Edges.f_cond.default
+    && p4Edges.f_def.default === true && !p4Edges.f_def.conditional
+    && p4Edges.f_cx_cond.conditional === true && p4Edges.f_cx_def.default === true, p4Edges);
+  check('phase 4 activity markers', p4Nodes.t_loop.loop === 'standard' && !p4Nodes.t_loop.compensation
+    && p4Nodes.t_par.loop === 'parallel'
+    && p4Nodes.t_seq.loop === 'sequential'
+    && p4Nodes.t_comp.compensation === true && !p4Nodes.t_comp.loop
+    && p4Nodes.sub_mi.type === 'subprocess' && p4Nodes.sub_mi.loop === 'parallel' && p4Nodes.sub_mi.compensation === true
+    && p4Nodes.call_loop.type === 'callActivity' && p4Nodes.call_loop.loop === 'standard', p4Nodes);
+  check('phase 4 zero unsupported warnings', eq(phase4.data.unsupported, []) && phase4.warnings.length === 0, phase4);
+  const p4Audit = auditBatch([phase4.data])[0];
+  check('phase 4 audit clean', p4Audit.issues.length === 0 && p4Audit.budget_warnings.length === 0, p4Audit);
 }
 
 // Unsafe XML & parser edge checks

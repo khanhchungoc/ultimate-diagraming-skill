@@ -162,7 +162,7 @@ class BpmnAudit:
                     for e in out
                     if not e["label"] and not e.get("default")
                 )
-            if kind == "eventBased":
+            if kind in ("eventBased", "parallelEventBased"):
                 budget.extend(
                     f"Event-based gateway '{nid}' must lead to catch events, not '{e['to']}'."
                     for e in out

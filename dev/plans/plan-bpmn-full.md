@@ -11,7 +11,7 @@ Extend the read-only BPMN diagram type in 9 sequential phases, implemented and v
 | 1 | Swimlane alignment (reuse flowchart states), horizontal-only mode, floating parent pool title | Complete |
 | 2 | Remaining task types (`sendTask`, `receiveTask`, `scriptTask`, `businessRuleTask`) and `callActivity` thick border | Complete |
 | 3 | Remaining event triggers (`terminate`, `signal`, `escalation`, `conditional`, `link`, `compensation`, `cancel`, `multiple`, `parallelMultiple`) | Complete |
-| 4 | Gateways (`complexGateway`, parallel event-based), conditional sequence flow diamond, and activity markers (loop, multi-instance, compensation) | Pending |
+| 4 | Gateways (`complexGateway`, parallel event-based), conditional sequence flow diamond, and activity markers (loop, multi-instance, compensation) | Complete |
 | 5 | Data stores, data objects/inputs/outputs (with collection marker), dotted data associations, and dashed groups | Pending |
 | 6 | Nested sub-lanes (`childLaneSet`) with nested headers and floating titles | Pending |
 | 7 | Expanded subprocesses, event subprocesses (with non-interrupting start events), transactions, and ad-hoc subprocesses | Pending |
@@ -20,7 +20,7 @@ Extend the read-only BPMN diagram type in 9 sequential phases, implemented and v
 
 ## Shared Rules (Every Phase)
 
-- Keep BPMN view-only and single-source-of-truth in `assets/types/bpmn/io.js` (zero dependencies, runs in Node and browser).
+- Keep BPMN view-only and single-source-of-truth in `assets/types/bpmn/xml.js` + `io.js` (zero dependencies, runs in Node and browser; update `sync-ultimate-diagram.py` in `ultimate-spec-workspace` to bundle `xml.js` before `io.js` at release sync).
 - Keep `.bpmn` XML + BPMNDI export (`assets/types/bpmn/export.js`) updated for every newly supported notation.
 - Reuse shared UI components and tokens (`assets/components/lane.css`, `item-states.css`, `note.css`, `assets/tokens/`). Pass `check_components.py`.
 - Update `references/types/bpmn.md` when supported notations or limits change.

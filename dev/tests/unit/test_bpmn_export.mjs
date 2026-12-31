@@ -27,7 +27,7 @@ const engineSrc = ['shell/curve-path.js', 'shell/diamond-ends.js', 'shell/ortho-
   .map((f) => readFileSync(join(ROOT, 'assets', f), 'utf8')).join('\n');
 const engine = new Function('TOKENS', `${engineSrc}\nreturn { layoutDiagram, routeDiagram };`)(tokens);
 
-const ioXmlSrc = readFileSync(join(ROOT, 'assets/types/bpmn/io.js'), 'utf8');
+const ioXmlSrc = readFileSync(join(ROOT, 'assets/types/bpmn/xml.js'), 'utf8');
 const parseXml = new Function(`${ioXmlSrc}\nreturn bpmnParseXml;`)();
 
 function walkXml(elem, fn) {
@@ -324,6 +324,57 @@ for (const [name, filePath] of mainFiles) {
   assert.deepEqual(back.warnings, [], 'phase3 export: round-trip zero warnings');
   assert.deepEqual(back.data.unsupported, [], 'phase3 export: zero unsupported');
   assert.deepEqual(back.data, stripLayout(base), 'phase3 export: round-trip model matches');
+}
+
+// 7. Phase 4 gateways (complex, parallelEventBased), conditional flows, and activity markers round-trip cleanly
+{
+  const phase4Xml = `<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="${BPMN_MODEL_NS}" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" id="defs">
+  <process id="p" name="Phase 4 Markers" isExecutable="false">
+    <startEvent id="s" name="Start"/>
+    <task id="t_loop" name="Loop Step" default="f_def"><standardLoopCharacteristics/></task>
+    <userTask id="t_par" name="Parallel Step"><multiInstanceLoopCharacteristics/></userTask>
+    <serviceTask id="t_seq" name="Sequential Step"><multiInstanceLoopCharacteristics isSequential="true"/></serviceTask>
+    <task id="t_comp" name="Compensate Step" isForCompensation="true"/>
+    <subProcess id="sub_comb" name="Batch Subprocess" isForCompensation="true"><multiInstanceLoopCharacteristics/></subProcess>
+    <callActivity id="call_seq" name="Call Batch"><multiInstanceLoopCharacteristics isSequential="true"/></callActivity>
+    <complexGateway id="gw_cx" name="Complex Split" default="f_cx_def"/>
+    <eventBasedGateway id="gw_peb" name="Wait Both" eventGatewayType="Parallel" instantiate="true"/>
+    <intermediateCatchEvent id="c_msg" name="Msg"><messageEventDefinition id="d1"/></intermediateCatchEvent>
+    <intermediateCatchEvent id="c_tim" name="Timer"><timerEventDefinition id="d2"/></intermediateCatchEvent>
+    <endEvent id="e" name="Done"/>
+    <sequenceFlow id="f1" sourceRef="s" targetRef="t_loop"/>
+    <sequenceFlow id="f_cond" name="Retry" sourceRef="t_loop" targetRef="t_par"><conditionExpression xsi:type="tFormalExpression">retry</conditionExpression></sequenceFlow>
+    <sequenceFlow id="f_def" sourceRef="t_loop" targetRef="t_seq"/>
+    <sequenceFlow id="f2" sourceRef="t_par" targetRef="gw_cx"/>
+    <sequenceFlow id="f3" sourceRef="t_seq" targetRef="gw_cx"/>
+    <sequenceFlow id="f_cx_cond" name="Special" sourceRef="gw_cx" targetRef="sub_comb"><conditionExpression>special</conditionExpression></sequenceFlow>
+    <sequenceFlow id="f_cx_def" sourceRef="gw_cx" targetRef="call_seq"/>
+    <sequenceFlow id="f4" sourceRef="sub_comb" targetRef="t_comp"/>
+    <sequenceFlow id="f5" sourceRef="t_comp" targetRef="gw_peb"/>
+    <sequenceFlow id="f6" sourceRef="call_seq" targetRef="gw_peb"/>
+    <sequenceFlow id="f7" sourceRef="gw_peb" targetRef="c_msg"/>
+    <sequenceFlow id="f8" sourceRef="gw_peb" targetRef="c_tim"/>
+    <sequenceFlow id="f9" sourceRef="c_msg" targetRef="e"/>
+    <sequenceFlow id="f10" sourceRef="c_tim" targetRef="e"/>
+  </process>
+</definitions>`;
+  const base = readBpmn(phase4Xml).data;
+  const laid = layoutCopy(base);
+  const xml = writeBpmn(laid);
+  for (const snippet of [
+    '<complexGateway', 'eventGatewayType="Parallel"', 'instantiate="true"',
+    '<conditionExpression xsi:type="tFormalExpression"/>',
+    '<standardLoopCharacteristics/>', '<multiInstanceLoopCharacteristics/>',
+    'isSequential="true"', 'isForCompensation="true"',
+  ]) {
+    assert.ok(xml.includes(snippet), `phase4 export includes ${snippet}`);
+  }
+  validateBpmnDi(xml, laid, 'phase4 notations');
+  const back = readBpmn(xml);
+  assert.deepEqual(back.warnings, [], 'phase4 export: round-trip zero warnings');
+  assert.deepEqual(back.data.unsupported, [], 'phase4 export: zero unsupported');
+  assert.deepEqual(back.data, stripLayout(base), 'phase4 export: round-trip model matches');
 }
 
 console.log('[PASS] bpmn export: all checks passed');

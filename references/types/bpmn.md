@@ -120,6 +120,7 @@ Write a complete `.bpmn` file without `<bpmndi:BPMNDiagram>` tags.
 | Closed pool | `<participant id="..." name="..."/>` | Omit `processRef` to draw a neutral bar above or below |
 | Lanes | `<laneSet>`, `<lane id="..." name="...">`, `<flowNodeRef>` | Place inside `<process>`. Omit `<laneSet>` for one default lane |
 | Sequence flow | `<sequenceFlow id="..." name="..." sourceRef="..." targetRef="..."/>` | Solid arrow inside the main `<process>` |
+| Conditional flow | `<sequenceFlow ...><conditionExpression>...</conditionExpression></sequenceFlow>` | Hollow diamond at start when leaving an activity; omitted when leaving a gateway |
 | Message flow | `<messageFlow id="..." name="..." sourceRef="..." targetRef="..."/>` | Dashed arrow inside `<collaboration>` across pool boundaries |
 | Note | `<textAnnotation id="..."><text>...</text></textAnnotation>` and `<association id="..." sourceRef="..." targetRef="..."/>` | Place inside `<process>` or `<collaboration>` |
 
@@ -142,7 +143,20 @@ The tool reads the diagram title from the first non-empty `name` on `<collaborat
 | Exclusive gateway | `<exclusiveGateway id="..." name="..." default="..."/>` | Diamond with `X`. Optional `default` marks the fallback flow |
 | Parallel gateway | `<parallelGateway id="..." name="..."/>` | Diamond with `+` for concurrent split or join |
 | Inclusive gateway | `<inclusiveGateway id="..." name="..." default="..."/>` | Diamond with `O`. Optional `default` marks the fallback flow |
-| Event-based gateway | `<eventBasedGateway id="..." name="..."/>` | Diamond with pentagon |
+| Event-based gateway | `<eventBasedGateway id="..." name="..."/>` | Diamond with double circle and pentagon |
+| Parallel event-based gateway | `<eventBasedGateway id="..." name="..." eventGatewayType="Parallel" instantiate="true"/>` | Diamond with single circle and hollow `+` |
+| Complex gateway | `<complexGateway id="..." name="..." default="..."/>` | Diamond with `*`. Optional `default` marks the fallback flow |
+
+### Activity markers
+
+Add loop or compensation markers to any task, `<subProcess>`, or `<callActivity>`:
+
+| Marker | XML child element or attribute | Visual mark |
+|---|---|---|
+| Standard loop | `<standardLoopCharacteristics/>` | Circular loop arrow at bottom |
+| Parallel multi-instance | `<multiInstanceLoopCharacteristics/>` | Three vertical bars `\|\|\|` at bottom |
+| Sequential multi-instance | `<multiInstanceLoopCharacteristics isSequential="true"/>` | Three horizontal bars `≡` at bottom |
+| Compensation | `isForCompensation="true"` | Double rewind triangles at bottom |
 
 ### Events
 
@@ -185,7 +199,6 @@ Add child event definitions (or `<eventDefinitionRef>`) inside an event to show 
 | Multiple open pools or processes | Opens only the largest process and draws others as closed pools | `[WARN]` |
 | Expanded `<subProcess>` with inner steps | Draws a collapsed box and omits inner steps | `[WARN]` |
 | `<transaction>` or `<adHocSubProcess>` | Draws a collapsed `<subProcess>` | `[WARN]` |
-| `<complexGateway>` | Draws an `<exclusiveGateway>` | `[WARN]` |
 | `<dataObjectReference>`, `<dataStoreReference>`, `<group>` | Omitted from the diagram | `[WARN]` |
 
 ## Hard limits and audit rules

@@ -104,10 +104,49 @@ writeFileSync(allEventsSrc, `<?xml version="1.0" encoding="UTF-8"?>
   </process>
 </definitions>`);
 
+const phase4Src = join(work, 'phase4-markers.bpmn');
+writeFileSync(phase4Src, `<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" id="defs">
+  <process id="p" name="Phase 4 Notations" isExecutable="false">
+    <startEvent id="s" name="Start"/>
+    <task id="t_loop" name="Retry Step" default="f_def"><standardLoopCharacteristics/></task>
+    <userTask id="t_par" name="Parallel Review"><multiInstanceLoopCharacteristics/></userTask>
+    <serviceTask id="t_seq" name="Seq Batch"><multiInstanceLoopCharacteristics isSequential="true"/></serviceTask>
+    <task id="t_comp" name="Undo Charge" isForCompensation="true"/>
+    <subProcess id="sub_comb" name="Batch Subprocess" isForCompensation="true"><multiInstanceLoopCharacteristics/></subProcess>
+    <boundaryEvent id="b_err" name="Sub Error" attachedToRef="sub_comb"><errorEventDefinition id="d_err"/></boundaryEvent>
+    <callActivity id="call_seq" name="Call Batch"><multiInstanceLoopCharacteristics isSequential="true"/></callActivity>
+    <complexGateway id="gw_cx" name="Complex" default="f_cx_def"/>
+    <eventBasedGateway id="gw_peb" name="Wait Both" eventGatewayType="Parallel" instantiate="true"/>
+    <eventBasedGateway id="gw_eb" name="Wait One"/>
+    <intermediateCatchEvent id="c1" name="Msg"><messageEventDefinition id="d1"/></intermediateCatchEvent>
+    <intermediateCatchEvent id="c2" name="Timer"><timerEventDefinition id="d2"/></intermediateCatchEvent>
+    <endEvent id="e" name="Done"/>
+    <endEvent id="e_err" name="Failed"/>
+    <sequenceFlow id="f1" sourceRef="s" targetRef="t_loop"/>
+    <sequenceFlow id="f_cond" name="If needed" sourceRef="t_loop" targetRef="t_par"><conditionExpression xsi:type="tFormalExpression">needed</conditionExpression></sequenceFlow>
+    <sequenceFlow id="f_def" sourceRef="t_loop" targetRef="t_seq"/>
+    <sequenceFlow id="f2" sourceRef="t_par" targetRef="gw_cx"/>
+    <sequenceFlow id="f3" sourceRef="t_seq" targetRef="gw_cx"/>
+    <sequenceFlow id="f_cx_cond" name="Extra" sourceRef="gw_cx" targetRef="sub_comb"><conditionExpression>extra</conditionExpression></sequenceFlow>
+    <sequenceFlow id="f_cx_def" sourceRef="gw_cx" targetRef="call_seq"/>
+    <sequenceFlow id="f4" sourceRef="sub_comb" targetRef="t_comp"/>
+    <sequenceFlow id="f5" sourceRef="t_comp" targetRef="gw_peb"/>
+    <sequenceFlow id="f6" sourceRef="call_seq" targetRef="gw_eb"/>
+    <sequenceFlow id="f7" sourceRef="gw_peb" targetRef="c1"/>
+    <sequenceFlow id="f8" sourceRef="gw_peb" targetRef="c2"/>
+    <sequenceFlow id="f9" sourceRef="gw_eb" targetRef="c1"/>
+    <sequenceFlow id="f10" sourceRef="c1" targetRef="e"/>
+    <sequenceFlow id="f11" sourceRef="c2" targetRef="e"/>
+    <sequenceFlow id="f12" sourceRef="b_err" targetRef="e_err"/>
+  </process>
+</definitions>`);
+
 const claimPage = argOf('page') ? resolve(argOf('page')) : buildPage('dev/fixtures/bpmn/claim.bpmn', 'bpmn-claim.html');
 const complexPage = argOf('complex') ? resolve(argOf('complex')) : buildPage('dev/examples/example-bpmn-complex.bpmn', 'bpmn-complex.html');
 const allTasksPage = buildPageFromPath(allTasksSrc, 'bpmn-all-tasks.html');
 const allEventsPage = buildPageFromPath(allEventsSrc, 'bpmn-all-events.html');
+const phase4Page = buildPageFromPath(phase4Src, 'bpmn-phase4.html');
 
 const t = await launch(browser).catch((e) => {
   console.error('[ERROR]', e.message);
@@ -236,6 +275,47 @@ try {
       J(evSpec)
     );
     checkNoErrors('render-all-events');
+
+    await t.open(phase4Page);
+    const p4Spec = await t.ev(`(() => {
+      const box = (sel) => {
+        const el = document.querySelector(sel);
+        const r = el?.getBoundingClientRect();
+        return r && r.width > 0 && r.height > 0 ? r : null;
+      };
+      const overlaps = (a, b) => !!a && !!b && a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+      const cxMark = box('[data-node-id="gw_cx"] .is-complex');
+      const pebCircles = document.querySelectorAll('[data-node-id="gw_peb"] circle').length;
+      const pebPolys = document.querySelectorAll('[data-node-id="gw_peb"] polygon').length;
+      const ebCircles = document.querySelectorAll('[data-node-id="gw_eb"] circle').length;
+      const condMarks = document.querySelectorAll('.bpmn-cond-mark').length;
+      const defMarks = document.querySelectorAll('.bpmn-default-mark').length;
+      const subMarkers = document.querySelectorAll('[data-node-id="sub_comb"] .bpmn-markers .bpmn-marker').length;
+      const callMarkers = document.querySelectorAll('[data-node-id="call_seq"] .bpmn-markers .bpmn-marker').length;
+      const hasLoop = !!box('[data-node-id="t_loop"] .bpmn-loop-mark');
+      const hasPar = !!box('[data-node-id="t_par"] .bpmn-mi-parallel-mark');
+      const hasSeq = !!box('[data-node-id="t_seq"] .bpmn-mi-sequential-mark');
+      const hasComp = !!box('[data-node-id="t_comp"] .bpmn-comp-mark');
+      const hasSubComb = !!box('[data-node-id="sub_comb"] .bpmn-mi-parallel-mark')
+        && !!box('[data-node-id="sub_comb"] .bpmn-comp-mark')
+        && !!box('[data-node-id="sub_comb"] .bpmn-sub-mark');
+      const subStrip = box('[data-node-id="sub_comb"] .bpmn-markers');
+      const boundEv = box('[data-event-id="b_err"]');
+      const noticeHidden = document.getElementById('bpmn-notice')?.hidden === true;
+      return { cxMark: !!cxMark, pebCircles, pebPolys, ebCircles, condMarks, defMarks,
+        subMarkers, callMarkers, hasLoop, hasPar, hasSeq, hasComp, hasSubComb,
+        clearOfMarkers: !overlaps(subStrip, boundEv), noticeHidden };
+    })()`);
+    t.check(
+      'render (phase 4 notations): complex, parallelEventBased, conditional diamond (omitted on gateway), and activity markers render cleanly',
+      p4Spec.cxMark && p4Spec.pebCircles === 1 && p4Spec.pebPolys === 2 && p4Spec.ebCircles === 2
+        && p4Spec.condMarks === 1 && p4Spec.defMarks === 2
+        && p4Spec.subMarkers === 3 && p4Spec.callMarkers === 2
+        && p4Spec.hasLoop && p4Spec.hasPar && p4Spec.hasSeq && p4Spec.hasComp && p4Spec.hasSubComb
+        && p4Spec.clearOfMarkers && p4Spec.noticeHidden,
+      J(p4Spec)
+    );
+    checkNoErrors('render-phase4');
   });
 
   // ---------------------------------------------------------------------------

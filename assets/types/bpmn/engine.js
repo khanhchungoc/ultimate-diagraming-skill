@@ -16,7 +16,7 @@
         LABEL_W: 140, LABEL_LINES: 3, LABEL_LINE_H: 18, ROOM_LR: 80, NOTE_W: 160, NOTE_PAD: 8, TASK_ICON: 18, SUB_MARK: 16, MARGIN: 8, END_PAD: 48,
       };
       const BPMN_EVENTS = new Set(['start', 'end', 'catch', 'throw']);
-      const BPMN_GATEWAYS = new Set(['exclusive', 'parallel', 'inclusive', 'eventBased']);
+      const BPMN_GATEWAYS = new Set(['exclusive', 'parallel', 'inclusive', 'eventBased', 'complex', 'parallelEventBased']);
       const bpmnKind = n => (BPMN_GATEWAYS.has(n.type) ? 'gateway' : BPMN_EVENTS.has(n.type) ? 'event' : 'task');
       const bpmnText = v => String(v == null ? '' : v).trim();
 
@@ -65,12 +65,16 @@
         }));
       }
 
-      // What an event icon must leave free on a task: the type icon's corner and the subprocess mark
+      // What an event icon must leave free on a task: the type icon's corner and the bottom marker band
       function bpmnKeep(model, boxes) {
         return new Map(model.nodes.filter(n => n.kind === 'task').map(n => {
           const b = boxes.get(n.id), list = [];
           if (/^(user|service|manual|send|receive|script|businessRule)Task$/.test(n.src.type)) list.push({ x: b.x + 8, y: b.y + 8, w: BPMN.TASK_ICON, h: BPMN.TASK_ICON });
-          if (n.src.type === 'subprocess' || n.src.type === 'callActivity') list.push({ x: b.x + (b.w - BPMN.SUB_MARK) / 2, y: b.y + b.h - BPMN.SUB_MARK - 4, w: BPMN.SUB_MARK, h: BPMN.SUB_MARK });
+          const markers = (n.src.loop ? 1 : 0) + (n.src.compensation ? 1 : 0) + (n.src.type === 'subprocess' || n.src.type === 'callActivity' ? 1 : 0);
+          if (markers > 0) {
+            const w = markers * BPMN.SUB_MARK + (markers - 1) * 4;
+            list.push({ x: b.x + (b.w - w) / 2, y: b.y + b.h - BPMN.SUB_MARK - 4, w, h: BPMN.SUB_MARK });
+          }
           return [n.id, list];
         }));
       }

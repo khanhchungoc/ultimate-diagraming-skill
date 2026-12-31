@@ -161,7 +161,8 @@
       -webkit-line-clamp: 3;
       line-clamp: 3;
     }
-    .bpmn-sub-mark { position: absolute; left: calc(50% - 8px); bottom: var(--space-4); fill: none; stroke: var(--node-border); stroke-width: 1.25; }
+    .bpmn-markers { position: absolute; left: 50%; bottom: var(--space-4); transform: translateX(-50%); display: inline-flex; align-items: center; gap: var(--space-4); pointer-events: none; }
+    .bpmn-marker { display: block; flex: none; fill: none; stroke: var(--node-border); stroke-width: 1.35px; stroke-linecap: round; stroke-linejoin: round; }
 
     /* Symbols */
     .bpmn-symbol { display: block; overflow: visible; fill: none; color: var(--text-main); }
@@ -178,6 +179,7 @@
     .bpmn-hand { stroke: currentColor; stroke-width: var(--ring-md); stroke-linecap: round; }
     .bpmn-diamond { fill: var(--flow-decision-fill); stroke: var(--flow-decision-stroke); stroke-width: var(--ring-thin); stroke-linejoin: miter; }
     .is-gateway .bpmn-mark { fill: none; stroke: currentColor; stroke-width: 3.5px; stroke-linecap: round; }
+    .is-gateway .bpmn-mark.is-complex { stroke-width: 2.75px; }
 
     /* Lines. The pill is components/edge.css */
     .bpmn-lines { position: absolute; left: 0; top: 0; z-index: 15; overflow: visible; pointer-events: none; }
@@ -190,6 +192,9 @@
     .bpmn-head { stroke-width: 0.75px; stroke-linejoin: round; }
     .bpmn-open-head { fill: var(--bg-panel); stroke-width: 1.25px; stroke-linejoin: round; }
     .bpmn-default-mark { fill: none; stroke: var(--connector); stroke-width: var(--ring-thin); stroke-linecap: round; }
+    .bpmn-cond-mark { fill: var(--bg-panel); stroke: var(--connector); stroke-width: var(--ring-thin); stroke-linejoin: miter; }
+    .edge-line.hl-in + :is(.bpmn-default-mark, .bpmn-cond-mark) { stroke: var(--edge-in); }
+    .edge-line.hl-out + :is(.bpmn-default-mark, .bpmn-cond-mark) { stroke: var(--edge-out); }
 
     .edge-label {   /* components-ok: position only */
       transform: translate(-50%, -50%);

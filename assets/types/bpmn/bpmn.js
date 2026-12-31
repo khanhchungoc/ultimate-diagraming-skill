@@ -33,6 +33,8 @@
     parallel: 'Parallel gateway',
     inclusive: 'Inclusive gateway',
     eventBased: 'Event-based gateway',
+    parallelEventBased: 'Parallel event-based gateway',
+    complex: 'Complex gateway',
   };
   const EVENT_NAMES = {
     timer: 'Timer',
@@ -134,17 +136,40 @@
   function gatewaySvg(type, size) {
     const c = size / 2, root = svg('svg', { width: size, height: size, viewBox: `0 0 ${size} ${size}`, class: 'bpmn-symbol is-gateway', 'aria-hidden': 'true' });
     svg('polygon', { points: `${c},0.75 ${size - 0.75},${c} ${c},${size - 0.75} 0.75,${c}`, class: 'bpmn-diamond item-shape' }, root);
-    const a = 9, mark = (d) => svg('path', { d, class: 'bpmn-mark' }, root);
+    const a = 9, mark = (d, cls = 'bpmn-mark') => svg('path', { d, class: cls }, root);
     if (type === 'exclusive') mark(`M ${c - a} ${c - a} L ${c + a} ${c + a} M ${c + a} ${c - a} L ${c - a} ${c + a}`);
     else if (type === 'parallel') mark(`M ${c} ${c - 12} V ${c + 12} M ${c - 12} ${c} H ${c + 12}`);
     else if (type === 'inclusive') svg('circle', { cx: c, cy: c, r: 11, class: 'bpmn-mark' }, root);
-    else {
+    else if (type === 'complex') {
+      mark(`M ${c} ${c - 12.5} V ${c + 12.5} M ${c - 12.5} ${c} H ${c + 12.5} M ${c - a} ${c - a} L ${c + a} ${c + a} M ${c + a} ${c - a} L ${c - a} ${c + a}`, 'bpmn-mark is-complex');
+    } else if (type === 'parallelEventBased') {
+      svg('circle', { cx: c, cy: c, r: 14, class: 'bpmn-glyph' }, root);
+      const L = 8.5, w = 2.4;
+      const pts = [[-w, -L], [w, -L], [w, -w], [L, -w], [L, w], [w, w], [w, L], [-w, L], [-w, w], [-L, w], [-L, -w], [-w, -w]]
+        .map(([x, y]) => `${c + x},${c + y}`).join(' ');
+      svg('polygon', { points: pts, class: 'bpmn-glyph' }, root);
+    } else {
       svg('circle', { cx: c, cy: c, r: 14, class: 'bpmn-glyph' }, root);
       svg('circle', { cx: c, cy: c, r: 11, class: 'bpmn-glyph' }, root);
       const pts = [0, 1, 2, 3, 4].map((i) => `${c + 6.5 * Math.sin(i * 0.4 * Math.PI)},${c - 6.5 * Math.cos(i * 0.4 * Math.PI)}`).join(' ');
       svg('polygon', { points: pts, class: 'bpmn-glyph' }, root);
     }
     return root;
+  }
+
+  function drawTaskMarkers(wrap, n) {
+    const hasSub = n.type === 'subprocess' || n.type === 'callActivity';
+    if (!n.loop && !n.compensation && !hasSub) return;
+    const strip = el('div', 'bpmn-markers', wrap);
+    const add = (cls, d) => {
+      const m = svg('svg', { class: `bpmn-marker ${cls}`, width: 16, height: 16, viewBox: '0 0 16 16', 'aria-hidden': 'true' }, strip);
+      svg('path', { d }, m);
+    };
+    if (n.loop === 'standard') add('bpmn-loop-mark', 'M 5 11.5 A 5 5 0 1 1 11 11.5 M 14 11.5 L 11 11.5 L 11.5 8.5');
+    else if (n.loop === 'parallel') add('bpmn-mi-parallel-mark', 'M 4.5 2.5 V 13.5 M 8 2.5 V 13.5 M 11.5 2.5 V 13.5');
+    else if (n.loop === 'sequential') add('bpmn-mi-sequential-mark', 'M 2.5 4.5 H 13.5 M 2.5 8 H 13.5 M 2.5 11.5 H 13.5');
+    if (n.compensation) add('bpmn-comp-mark', 'M 2 8 L 8 4 V 12 Z M 8 8 L 14 4 V 12 Z');
+    if (hasSub) add('bpmn-sub-mark', 'M 1 1 H 15 V 15 H 1 Z M 8 4 V 12 M 4 8 H 12');
   }
 
   // --- NOTICE: what the reader simplified or left out ---
@@ -260,7 +285,7 @@
     return d.replace(/ L -?\d+(?:\.\d+)? -?\d+(?:\.\d+)?$/, ` L ${at(0)} ${at(1)}`);
   }
 
-  function drawLine(layer, labels, geo, e, kind, from, to, aria, laneIndexAt) {
+  function drawLine(layer, labels, geo, e, kind, from, to, aria, laneIndexAt, showConditional) {
     const message = kind === 'message';
     const path = svg('path', { d: message ? geo.path : trimEnd(geo.path, geo.points), class: `edge-line${message ? ' is-message' : ''}`,
       'data-edge-id': e.id, role: 'img', 'aria-label': aria }, layer);
@@ -271,6 +296,14 @@
       const ux = (b[0] - a[0]) / len, uy = (b[1] - a[1]) / len, at = Math.min(12, len / 2);
       const cx = a[0] + ux * at, cy = a[1] + uy * at, dx = (ux - uy) * 4, dy = (ux + uy) * 4;
       svg('path', { d: `M ${cx - dx} ${cy - dy} L ${cx + dx} ${cy + dy}`, class: 'bpmn-default-mark' }, layer);
+    } else if (showConditional && geo.points.length > 1) {   // conditional flow from activity: hollow diamond at start
+      const [a, b] = geo.points, len = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+      const ux = (b[0] - a[0]) / len, uy = (b[1] - a[1]) / len;
+      const hl = Math.min(6, len / 2 - 0.5), hw = 4, at = Math.min(hl + 0.5, len / 2);
+      const cx = a[0] + ux * at, cy = a[1] + uy * at;
+      const pts = [[cx - ux * hl, cy - uy * hl], [cx - uy * hw, cy + ux * hw], [cx + ux * hl, cy + uy * hl], [cx + uy * hw, cy - ux * hw]]
+        .map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' ');
+      svg('polygon', { points: pts, class: 'bpmn-cond-mark' }, layer);
     }
     const rec = { from, to, path, label: null };
     lines.push(rec);
@@ -490,10 +523,7 @@
         const icon = view.icons && TASK_ICONS[n.type];
         if (icon) { el('span', 'bpmn-task-icon', wrap).appendChild(ui.iconEl(icon, { size: 'lg' })); }
         el('div', 'bpmn-node-title', wrap, str(n.label));
-        if (n.type === 'subprocess' || n.type === 'callActivity') {
-          const mark = svg('svg', { class: 'bpmn-sub-mark', width: 16, height: 16, viewBox: '0 0 16 16', 'aria-hidden': 'true' }, wrap);
-          svg('path', { d: 'M 1 1 H 15 V 15 H 1 Z M 8 4 V 12 M 4 8 H 12', class: 'bpmn-glyph' }, mark);
-        }
+        drawTaskMarkers(wrap, n);
         item(`node:${n.id}`, n.label, wrap);
       } else if (BPMN_GATEWAYS.has(n.type)) wrap.appendChild(gatewaySvg(n.type, r.w));
       else wrap.appendChild(eventSvg(n.type, n.event, r.w, true));
@@ -521,11 +551,13 @@
       const r = geo.lanes[l.id];
       return r && x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h;
     });
+    const actIds = new Set(nodes.filter((n) => bpmnKind(n) === 'task').map((n) => n.id));
     list(d.edges).forEach((e) => {
       const g = geo.edges[e.id];
       if (!g) return;
       drawLine(edgeLayer, labelLayer, g, e, 'flow', e.from, e.to,
-        `Flow from ${name.get(e.from)} to ${name.get(e.to)}${g.label ? `: ${g.label}` : ''}`, laneIndexAt);
+        `Flow from ${name.get(e.from)} to ${name.get(e.to)}${g.label ? `: ${g.label}` : ''}`,
+        laneIndexAt, !!e.conditional && actIds.has(e.from));
     });
     list(d.messages).forEach((m) => {
       const g = geo.messages[m.id];

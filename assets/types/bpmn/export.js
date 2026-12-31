@@ -31,6 +31,8 @@ const BPMN_EXPORT_NODE_TAGS = new Map([
   ['parallel', 'parallelGateway'],
   ['inclusive', 'inclusiveGateway'],
   ['eventBased', 'eventBasedGateway'],
+  ['parallelEventBased', 'eventBasedGateway'],
+  ['complex', 'complexGateway'],
 ]);
 
 const BPMN_EXPORT_EVENT_DEFS = new Map([
@@ -267,6 +269,13 @@ function bpmnExportEventChildren(item, xmlId, alloc) {
   return defTags.map((defTag) => bpmnExportTag('      ', defTag, [['id', alloc(`${xmlId}_def`, 'EventDef')]]));
 }
 
+function bpmnExportActivityChildren(item) {
+  if (item.loop === 'standard') return [bpmnExportTag('      ', 'standardLoopCharacteristics', [])];
+  if (item.loop === 'parallel') return [bpmnExportTag('      ', 'multiInstanceLoopCharacteristics', [])];
+  if (item.loop === 'sequential') return [bpmnExportTag('      ', 'multiInstanceLoopCharacteristics', [['isSequential', 'true']])];
+  return undefined;
+}
+
 function bpmnExportBuildProcess(data, ids, alloc, procNotes) {
   const lanes = Array.isArray(data.lanes) ? data.lanes.filter((l) => l && typeof l === 'object') : [];
   const nodes = Array.isArray(data.nodes) ? data.nodes.filter((n) => n && typeof n === 'object') : [];
@@ -303,11 +312,15 @@ function bpmnExportBuildProcess(data, ids, alloc, procNotes) {
     const tag = BPMN_EXPORT_NODE_TAGS.get(n.type) || 'task';
     const name = bpmnExportLabel(n.label);
     const isEvent = tag.endsWith('Event');
-    const canDefault = !isEvent && n.type !== 'parallel' && n.type !== 'eventBased';
+    const isActivity = !isEvent && !tag.endsWith('Gateway');
+    const canDefault = !isEvent && n.type !== 'parallel' && n.type !== 'eventBased' && n.type !== 'parallelEventBased';
     const defFlow = canDefault && defaultOf.has(n.id) ? defaultOf.get(n.id) : undefined;
-    const parallelAttr = isEvent && n.event === 'parallelMultiple' ? 'true' : undefined;
-    const children = isEvent ? bpmnExportEventChildren(n, nid, alloc) : undefined;
-    body.push(bpmnExportTag('    ', tag, [['id', nid], ['name', name || undefined], ['default', defFlow], ['parallelMultiple', parallelAttr]], children));
+    const attrs = [['id', nid], ['name', name || undefined], ['default', defFlow]];
+    if (isEvent && n.event === 'parallelMultiple') attrs.push(['parallelMultiple', 'true']);
+    if (n.type === 'parallelEventBased') attrs.push(['eventGatewayType', 'Parallel'], ['instantiate', 'true']);
+    if (isActivity && n.compensation === true) attrs.push(['isForCompensation', 'true']);
+    const children = isEvent ? bpmnExportEventChildren(n, nid, alloc) : isActivity ? bpmnExportActivityChildren(n) : undefined;
+    body.push(bpmnExportTag('    ', tag, attrs, children));
   }
 
   for (const v of events) {
@@ -333,12 +346,15 @@ function bpmnExportBuildProcess(data, ids, alloc, procNotes) {
     const tgt = stepRef(e.to);
     if (!eid || !src || !tgt) continue;
     const name = bpmnExportLabel(e.label);
+    const children = e.conditional === true
+      ? [bpmnExportTag('      ', 'conditionExpression', [['xsi:type', 'tFormalExpression']])]
+      : undefined;
     body.push(bpmnExportTag('    ', 'sequenceFlow', [
       ['id', eid],
       ['name', name || undefined],
       ['sourceRef', src],
       ['targetRef', tgt],
-    ]));
+    ], children));
   }
 
   body.push(...procNotes);
@@ -497,6 +513,7 @@ function writeBpmn(data) {
     ['xmlns:bpmndi', BPMN_EXPORT_DI_NS],
     ['xmlns:dc', BPMN_EXPORT_DC_NS],
     ['xmlns:di', BPMN_EXPORT_DI_TYPES_NS],
+    ['xmlns:xsi', 'http://www.w3.org/2001/XMLSchema-instance'],
     ['id', ids.defs],
     ['targetNamespace', 'http://bpmn.io/schema/bpmn'],
   ], sections);
