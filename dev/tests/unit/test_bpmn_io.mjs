@@ -154,12 +154,12 @@ WARNINGS.forEach(([name, , expect], i) => {
 {
   const { data, infos, warnings } = foreignRes;
   const rep = reports[foreignRes._auditIdx];
-  check('foreign: no errors, only mapping warnings', !rep.issues.length && !rep.budget_warnings.length && warnings.length === 3, { rep, warnings });
+  check('foreign: no errors, only mapping warnings', !rep.issues.length && !rep.budget_warnings.length && warnings.length === 2, { rep, warnings });
   check('foreign: unsupported list', eq(data.unsupported.map((u) => [u.element, u.drawnAs]),
-    [['signalEventDefinition', 'start'], ['dataObjectReference', ''], ['subProcess', 'subprocess']]), data.unsupported);
+    [['dataObjectReference', ''], ['subProcess', 'subprocess']]), data.unsupported);
   check('foreign: title, label, single lane', data.title === 'Order fulfilment' && !('pool' in data)
     && eq(data.lanes, [{ id: 'Process_1', name: 'Order fulfilment' }])
-    && data.nodes[1].label === 'Compute totals' && !('event' in data.nodes[0]), data);
+    && data.nodes[1].label === 'Compute totals' && data.nodes[0].event === 'signal', data);
   check('foreign: subprocess content left out', eq(data.nodes.map((n) => n.id), ['Start_1', 'Script_1', 'Sub_1', 'End_1']) && data.edges.length === 3);
   check('foreign: infos', infos.some((i) => i.includes('positions')) && infos.some((i) => i.includes('2 documentation')), infos);
 }
@@ -202,6 +202,49 @@ WARNINGS.forEach(([name, , expect], i) => {
   check('phase 2 task types & callActivity', eq(phase2.data.nodes.slice(1, 6).map((n) => n.type),
     ['sendTask', 'receiveTask', 'scriptTask', 'businessRuleTask', 'callActivity'])
     && eq(phase2.data.unsupported, []) && phase2.warnings.length === 0 && phase2.data.events.length === 1, phase2);
+
+  const phase3Xml = `<definitions xmlns="${BPMN_MODEL_NS}">`
+    + '<signalEventDefinition id="ref_sig"/><timerEventDefinition id="ref_tim"/>'
+    + '<process id="p">'
+    + '<startEvent id="s_cond"><conditionalEventDefinition id="d1"/></startEvent>'
+    + '<startEvent id="s_sig"><signalEventDefinition id="d2"/></startEvent>'
+    + '<startEvent id="s_esc"><escalationEventDefinition id="d3"/></startEvent>'
+    + '<startEvent id="s_mult"><messageEventDefinition id="d4"/><timerEventDefinition id="d5"/></startEvent>'
+    + '<startEvent id="s_pmult" parallelMultiple="true"><eventDefinitionRef>ref_sig</eventDefinitionRef><eventDefinitionRef>ref_tim</eventDefinitionRef></startEvent>'
+    + '<intermediateCatchEvent id="c_link"><linkEventDefinition id="d6"/></intermediateCatchEvent>'
+    + '<intermediateCatchEvent id="c_pmult" parallelMultiple="true"><signalEventDefinition id="d7"/><conditionalEventDefinition id="d8"/></intermediateCatchEvent>'
+    + '<intermediateThrowEvent id="t_link"><linkEventDefinition id="d9"/></intermediateThrowEvent>'
+    + '<intermediateThrowEvent id="t_comp"><compensateEventDefinition id="d10"/></intermediateThrowEvent>'
+    + '<intermediateThrowEvent id="t_mult"><signalEventDefinition id="d11"/><escalationEventDefinition id="d12"/></intermediateThrowEvent>'
+    + '<task id="tk" name="Work"/>'
+    + '<boundaryEvent id="b_cancel" attachedToRef="tk"><cancelEventDefinition id="d13"/></boundaryEvent>'
+    + '<boundaryEvent id="b_comp" attachedToRef="tk"><compensateEventDefinition id="d14"/></boundaryEvent>'
+    + '<boundaryEvent id="b_pmult" attachedToRef="tk" cancelActivity="false" parallelMultiple="true"><messageEventDefinition id="d15"/><signalEventDefinition id="d16"/></boundaryEvent>'
+    + '<endEvent id="e_term"><terminateEventDefinition id="d17"/></endEvent>'
+    + '<endEvent id="e_cancel"><cancelEventDefinition id="d18"/></endEvent>'
+    + '<endEvent id="e_esc"><escalationEventDefinition id="d19"/></endEvent>'
+    + '<endEvent id="e_comp"><compensateEventDefinition id="d20"/></endEvent>'
+    + '<endEvent id="e_mult"><errorEventDefinition id="d21"/><signalEventDefinition id="d22"/></endEvent>'
+    + '</process></definitions>';
+  const phase3 = readBpmn(phase3Xml);
+  const p3Nodes = Object.fromEntries(phase3.data.nodes.map((n) => [n.id, n]));
+  const p3Events = Object.fromEntries(phase3.data.events.map((e) => [e.id, e]));
+  check('phase 3 single triggers', p3Nodes.s_cond.event === 'conditional'
+    && p3Nodes.s_sig.event === 'signal' && p3Nodes.s_esc.event === 'escalation'
+    && p3Nodes.c_link.event === 'link' && p3Nodes.t_link.event === 'link'
+    && p3Nodes.t_comp.event === 'compensation' && p3Events.b_cancel.event === 'cancel'
+    && p3Events.b_comp.event === 'compensation' && p3Nodes.e_term.event === 'terminate'
+    && p3Nodes.e_cancel.event === 'cancel' && p3Nodes.e_esc.event === 'escalation'
+    && p3Nodes.e_comp.event === 'compensation', { p3Nodes, p3Events });
+  check('phase 3 multiple & parallelMultiple', p3Nodes.s_mult.event === 'multiple'
+    && eq(p3Nodes.s_mult.triggers, ['message', 'timer'])
+    && p3Nodes.s_pmult.event === 'parallelMultiple' && eq(p3Nodes.s_pmult.triggers, ['signal', 'timer'])
+    && p3Nodes.c_pmult.event === 'parallelMultiple' && eq(p3Nodes.c_pmult.triggers, ['signal', 'conditional'])
+    && p3Nodes.t_mult.event === 'multiple' && eq(p3Nodes.t_mult.triggers, ['signal', 'escalation'])
+    && p3Events.b_pmult.event === 'parallelMultiple' && p3Events.b_pmult.interrupting === false
+    && eq(p3Events.b_pmult.triggers, ['message', 'signal'])
+    && p3Nodes.e_mult.event === 'multiple' && eq(p3Nodes.e_mult.triggers, ['error', 'signal']), { p3Nodes, p3Events });
+  check('phase 3 zero unsupported warnings', eq(phase3.data.unsupported, []) && phase3.warnings.length === 0, phase3);
 }
 
 // Unsafe XML & parser edge checks

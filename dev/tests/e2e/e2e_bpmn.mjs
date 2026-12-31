@@ -70,9 +70,44 @@ writeFileSync(allTasksSrc, `<?xml version="1.0" encoding="UTF-8"?>
   </process>
 </definitions>`);
 
+const allEventsSrc = join(work, 'all-events.bpmn');
+writeFileSync(allEventsSrc, `<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" id="defs">
+  <process id="p" name="All Event Triggers" isExecutable="false">
+    <startEvent id="s_sig" name="Signal Start"><signalEventDefinition id="d1"/></startEvent>
+    <startEvent id="s_cond" name="Cond Start"><conditionalEventDefinition id="d2"/></startEvent>
+    <startEvent id="s_pmult" name="Parallel Start" parallelMultiple="true"><messageEventDefinition id="d3"/><timerEventDefinition id="d4"/></startEvent>
+    <task id="t1" name="Run Step"/>
+    <intermediateCatchEvent id="c_link" name="Link Catch"><linkEventDefinition id="d5"/></intermediateCatchEvent>
+    <intermediateThrowEvent id="th_link" name="Link Throw"><linkEventDefinition id="d6"/></intermediateThrowEvent>
+    <intermediateCatchEvent id="c_esc" name="Esc Catch"><escalationEventDefinition id="d7"/></intermediateCatchEvent>
+    <intermediateThrowEvent id="th_esc" name="Esc Throw"><escalationEventDefinition id="d8"/></intermediateThrowEvent>
+    <intermediateCatchEvent id="c_mult" name="Multi Catch"><signalEventDefinition id="d9"/><timerEventDefinition id="d10"/></intermediateCatchEvent>
+    <intermediateThrowEvent id="th_comp" name="Comp Throw"><compensateEventDefinition id="d11"/></intermediateThrowEvent>
+    <boundaryEvent id="b_cancel" name="Cancel Bound" attachedToRef="t1"><cancelEventDefinition id="d12"/></boundaryEvent>
+    <boundaryEvent id="b_comp" name="Comp Bound" attachedToRef="t1"><compensateEventDefinition id="d13"/></boundaryEvent>
+    <endEvent id="e_term" name="Terminate"><terminateEventDefinition id="d14"/></endEvent>
+    <endEvent id="e_cancel" name="Cancel End"><cancelEventDefinition id="d15"/></endEvent>
+    <endEvent id="e_mult" name="Multi End"><errorEventDefinition id="d16"/><signalEventDefinition id="d17"/></endEvent>
+    <sequenceFlow id="f1" sourceRef="s_sig" targetRef="t1"/>
+    <sequenceFlow id="f2" sourceRef="s_cond" targetRef="t1"/>
+    <sequenceFlow id="f3" sourceRef="s_pmult" targetRef="t1"/>
+    <sequenceFlow id="f4" sourceRef="t1" targetRef="c_link"/>
+    <sequenceFlow id="f5" sourceRef="c_link" targetRef="th_link"/>
+    <sequenceFlow id="f6" sourceRef="th_link" targetRef="c_esc"/>
+    <sequenceFlow id="f7" sourceRef="c_esc" targetRef="th_esc"/>
+    <sequenceFlow id="f8" sourceRef="th_esc" targetRef="c_mult"/>
+    <sequenceFlow id="f9" sourceRef="c_mult" targetRef="th_comp"/>
+    <sequenceFlow id="f10" sourceRef="th_comp" targetRef="e_term"/>
+    <sequenceFlow id="f11" sourceRef="b_cancel" targetRef="e_cancel"/>
+    <sequenceFlow id="f12" sourceRef="b_comp" targetRef="e_mult"/>
+  </process>
+</definitions>`);
+
 const claimPage = argOf('page') ? resolve(argOf('page')) : buildPage('dev/fixtures/bpmn/claim.bpmn', 'bpmn-claim.html');
 const complexPage = argOf('complex') ? resolve(argOf('complex')) : buildPage('dev/examples/example-bpmn-complex.bpmn', 'bpmn-complex.html');
 const allTasksPage = buildPageFromPath(allTasksSrc, 'bpmn-all-tasks.html');
+const allEventsPage = buildPageFromPath(allEventsSrc, 'bpmn-all-events.html');
 
 const t = await launch(browser).catch((e) => {
   console.error('[ERROR]', e.message);
@@ -167,6 +202,40 @@ try {
       J(c)
     );
     checkNoErrors('render-complex');
+
+    await t.open(allEventsPage);
+    const evSpec = await t.ev(`(() => {
+      const triggers = ['terminate', 'signal', 'escalation', 'conditional', 'link', 'compensation', 'cancel', 'multiple', 'parallelMultiple'];
+      const hasAll = triggers.every((k) => {
+        const g = document.querySelector(\`svg[data-event="\${k}"] .bpmn-glyph\`);
+        const r = g?.getBoundingClientRect();
+        return !!g && r.width > 0 && r.height > 0;
+      });
+      const catchLinkFilled = document.querySelector('[data-node-id="c_link"] .bpmn-glyph')?.classList.contains('is-filled');
+      const throwLinkFilled = document.querySelector('[data-node-id="th_link"] .bpmn-glyph')?.classList.contains('is-filled');
+      const catchEscFilled = document.querySelector('[data-node-id="c_esc"] .bpmn-glyph')?.classList.contains('is-filled');
+      const throwEscFilled = document.querySelector('[data-node-id="th_esc"] .bpmn-glyph')?.classList.contains('is-filled');
+      const boundCancelFilled = document.querySelector('[data-event-id="b_cancel"] .bpmn-glyph')?.classList.contains('is-filled');
+      const endCancelFilled = document.querySelector('[data-node-id="e_cancel"] .bpmn-glyph')?.classList.contains('is-filled');
+      const termFilled = document.querySelector('[data-node-id="e_term"] .bpmn-glyph')?.classList.contains('is-filled');
+      const condFilled = document.querySelector('[data-node-id="s_cond"] .bpmn-glyph')?.classList.contains('is-filled');
+      const pmultFilled = document.querySelector('[data-node-id="s_pmult"] .bpmn-glyph')?.classList.contains('is-filled');
+      const noticeHidden = document.getElementById('bpmn-notice')?.hidden === true;
+      const ariaOk = document.querySelector('[data-node-id="s_pmult"]')?.getAttribute('aria-label')?.startsWith('Parallel multiple start event')
+        && document.querySelector('[data-node-id="e_term"]')?.getAttribute('aria-label')?.startsWith('Terminate end event');
+      return { hasAll, catchLinkFilled, throwLinkFilled, catchEscFilled, throwEscFilled,
+        boundCancelFilled, endCancelFilled, termFilled, condFilled, pmultFilled, noticeHidden, ariaOk };
+    })()`);
+    t.check(
+      'render (phase 3 events): all 9 new event glyphs render cleanly with catch=outline / throw,end=filled convention and zero unsupported notice',
+      evSpec.hasAll && !evSpec.catchLinkFilled && evSpec.throwLinkFilled
+        && !evSpec.catchEscFilled && evSpec.throwEscFilled
+        && !evSpec.boundCancelFilled && evSpec.endCancelFilled
+        && evSpec.termFilled && !evSpec.condFilled && !evSpec.pmultFilled
+        && evSpec.noticeHidden && evSpec.ariaOk,
+      J(evSpec)
+    );
+    checkNoErrors('render-all-events');
   });
 
   // ---------------------------------------------------------------------------

@@ -37,6 +37,13 @@ const BPMN_EXPORT_EVENT_DEFS = new Map([
   ['timer', 'timerEventDefinition'],
   ['message', 'messageEventDefinition'],
   ['error', 'errorEventDefinition'],
+  ['terminate', 'terminateEventDefinition'],
+  ['signal', 'signalEventDefinition'],
+  ['escalation', 'escalationEventDefinition'],
+  ['conditional', 'conditionalEventDefinition'],
+  ['link', 'linkEventDefinition'],
+  ['compensation', 'compensateEventDefinition'],
+  ['cancel', 'cancelEventDefinition'],
 ]);
 
 function bpmnExportCleanStr(value) {
@@ -246,6 +253,20 @@ function bpmnExportBuildCollab(data, ids, collabNotes) {
   return bpmnExportTag('  ', 'collaboration', [['id', ids.collab], ['name', title || undefined]], body);
 }
 
+function bpmnExportEventChildren(item, xmlId, alloc) {
+  let defTags = [];
+  if (item.event === 'multiple' || item.event === 'parallelMultiple') {
+    const raw = Array.isArray(item.triggers) ? item.triggers : [];
+    defTags = raw.map((t) => BPMN_EXPORT_EVENT_DEFS.get(t)).filter(Boolean);
+    if (defTags.length < 2) defTags = ['messageEventDefinition', 'timerEventDefinition'];
+  } else {
+    const single = BPMN_EXPORT_EVENT_DEFS.get(item.event);
+    if (single) defTags = [single];
+  }
+  if (!defTags.length) return undefined;
+  return defTags.map((defTag) => bpmnExportTag('      ', defTag, [['id', alloc(`${xmlId}_def`, 'EventDef')]]));
+}
+
 function bpmnExportBuildProcess(data, ids, alloc, procNotes) {
   const lanes = Array.isArray(data.lanes) ? data.lanes.filter((l) => l && typeof l === 'object') : [];
   const nodes = Array.isArray(data.nodes) ? data.nodes.filter((n) => n && typeof n === 'object') : [];
@@ -284,9 +305,9 @@ function bpmnExportBuildProcess(data, ids, alloc, procNotes) {
     const isEvent = tag.endsWith('Event');
     const canDefault = !isEvent && n.type !== 'parallel' && n.type !== 'eventBased';
     const defFlow = canDefault && defaultOf.has(n.id) ? defaultOf.get(n.id) : undefined;
-    const defTag = isEvent ? BPMN_EXPORT_EVENT_DEFS.get(n.event) : null;
-    const children = defTag ? [bpmnExportTag('      ', defTag, [['id', alloc(`${nid}_def`, 'EventDef')]])] : undefined;
-    body.push(bpmnExportTag('    ', tag, [['id', nid], ['name', name || undefined], ['default', defFlow]], children));
+    const parallelAttr = isEvent && n.event === 'parallelMultiple' ? 'true' : undefined;
+    const children = isEvent ? bpmnExportEventChildren(n, nid, alloc) : undefined;
+    body.push(bpmnExportTag('    ', tag, [['id', nid], ['name', name || undefined], ['default', defFlow], ['parallelMultiple', parallelAttr]], children));
   }
 
   for (const v of events) {
@@ -294,13 +315,14 @@ function bpmnExportBuildProcess(data, ids, alloc, procNotes) {
     const hostXmlId = ids.nodes.get(v.host);
     if (!vid || !hostXmlId) continue;
     const name = bpmnExportLabel(v.label);
-    const defTag = BPMN_EXPORT_EVENT_DEFS.get(v.event);
-    const children = defTag ? [bpmnExportTag('      ', defTag, [['id', alloc(`${vid}_def`, 'EventDef')]])] : undefined;
+    const parallelAttr = v.event === 'parallelMultiple' ? 'true' : undefined;
+    const children = bpmnExportEventChildren(v, vid, alloc);
     body.push(bpmnExportTag('    ', 'boundaryEvent', [
       ['id', vid],
       ['name', name || undefined],
       ['attachedToRef', hostXmlId],
       ['cancelActivity', v.interrupting === false ? 'false' : 'true'],
+      ['parallelMultiple', parallelAttr],
     ], children));
   }
 

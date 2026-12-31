@@ -34,7 +34,20 @@
     inclusive: 'Inclusive gateway',
     eventBased: 'Event-based gateway',
   };
-  const EVENT_NAMES = { timer: 'Timer', message: 'Message', error: 'Error' };
+  const EVENT_NAMES = {
+    timer: 'Timer',
+    message: 'Message',
+    error: 'Error',
+    terminate: 'Terminate',
+    signal: 'Signal',
+    escalation: 'Escalation',
+    conditional: 'Conditional',
+    link: 'Link',
+    compensation: 'Compensation',
+    cancel: 'Cancel',
+    multiple: 'Multiple',
+    parallelMultiple: 'Parallel multiple',
+  };
   const list = (v) => (Array.isArray(v) ? v : []);
   const str = (v) => String(v == null ? '' : v);
 
@@ -62,6 +75,8 @@
   // The glyph inside an event: c the centre, r the room inside the inner ring, filled for a throwing event
   function glyph(g, kind, c, r, filled, faceDrawn) {
     const line = (x1, y1, x2, y2, cls) => svg('line', { x1: c + x1, y1: c + y1, x2: c + x2, y2: c + y2, class: cls }, g);
+    const pts = (arr, k = r) => arr.map(([x, y]) => `${c + x * k},${c + y * k}`).join(' ');
+    const cls = (fill) => (fill ? 'bpmn-glyph is-filled' : 'bpmn-glyph');
     if (kind === 'timer') {
       const R = faceDrawn ? r : r - (r < 13 ? 2.5 : 3);
       if (!faceDrawn) svg('circle', { cx: c, cy: c, r: R, class: 'bpmn-glyph' }, g);
@@ -70,18 +85,43 @@
       line(0, 0, (R - 3.5) * 0.7, (R - 3.5) * 0.4, 'bpmn-hand');
     } else if (kind === 'message') {
       const w = r * 0.72, h = r * 0.5;
-      svg('rect', { x: c - w, y: c - h, width: 2 * w, height: 2 * h, class: filled ? 'bpmn-glyph is-filled' : 'bpmn-glyph' }, g);
+      svg('rect', { x: c - w, y: c - h, width: 2 * w, height: 2 * h, class: cls(filled) }, g);
       svg('path', { d: `M ${c - w} ${c - h} L ${c} ${c + h * 0.25} L ${c + w} ${c - h}`, class: filled ? 'bpmn-glyph is-cut' : 'bpmn-glyph' }, g);
     } else if (kind === 'error') {
-      const k = r / 11;
-      const pts = [[-7, 7], [-3, -7], [1.5, 0], [7, -7], [3, 7], [-1.5, 0]].map(([x, y]) => `${c + x * k},${c + y * k}`).join(' ');
-      svg('polygon', { points: pts, class: filled ? 'bpmn-glyph is-filled' : 'bpmn-glyph' }, g);
+      svg('polygon', { points: pts([[-7, 7], [-3, -7], [1.5, 0], [7, -7], [3, 7], [-1.5, 0]], r / 11), class: cls(filled) }, g);
+    } else if (kind === 'terminate') {
+      svg('circle', { cx: c, cy: c, r: r * 0.54, class: 'bpmn-glyph is-filled' }, g);
+    } else if (kind === 'signal') {
+      svg('polygon', { points: pts([[0, -0.686], [0.675, 0.484], [-0.675, 0.484]]), class: cls(filled) }, g);
+    } else if (kind === 'escalation') {
+      svg('polygon', { points: pts([[0, -0.72], [0.56, 0.60], [0, 0.16], [-0.56, 0.60]]), class: cls(filled) }, g);
+    } else if (kind === 'conditional') {
+      const w = r * 0.52, h = r * 0.64, lx = w * 0.58;
+      svg('rect', { x: c - w, y: c - h, width: 2 * w, height: 2 * h, class: 'bpmn-glyph' }, g);
+      [-h * 0.45, 0, h * 0.45].forEach((y) => line(-lx, y, lx, y, 'bpmn-glyph'));
+    } else if (kind === 'link') {
+      svg('polygon', { points: pts([[-0.68, -0.26], [0.08, -0.26], [0.08, -0.56], [0.68, 0], [0.08, 0.56], [0.08, 0.26], [-0.68, 0.26]]), class: cls(filled) }, g);
+    } else if (kind === 'compensation') {
+      svg('polygon', { points: pts([[-0.68, 0], [0, -0.46], [0, 0.46]]), class: cls(filled) }, g);
+      svg('polygon', { points: pts([[0, 0], [0.68, -0.46], [0.68, 0.46]]), class: cls(filled) }, g);
+    } else if (kind === 'cancel') {
+      const A = 0.665, B = 0.410, C = 0.255;
+      svg('polygon', { points: pts([[-B, -A], [0, -C], [B, -A], [A, -B], [C, 0], [A, B], [B, A], [0, C], [-B, A], [-A, B], [-C, 0], [-A, -B]]), class: cls(filled) }, g);
+    } else if (kind === 'multiple') {
+      const R = r * 0.72;
+      const pent = [0, 1, 2, 3, 4].map((i) => `${c + R * Math.sin(i * 0.4 * Math.PI)},${c - R * Math.cos(i * 0.4 * Math.PI)}`).join(' ');
+      svg('polygon', { points: pent, class: cls(filled) }, g);
+    } else if (kind === 'parallelMultiple') {
+      const L = 0.74, w = 0.20;
+      svg('polygon', { points: pts([[-w, -L], [w, -L], [w, -w], [L, -w], [L, w], [w, w], [w, L], [-w, L], [-w, w], [-L, w], [-L, -w], [-w, -w]]), class: 'bpmn-glyph' }, g);
     }
   }
   // An event's picture; size is its box (44 on the flow, 40 on a task border)
   function eventSvg(type, kind, size, interrupting) {
     const c = size / 2, attached = type === 'attached';
-    const root = svg('svg', { width: size, height: size, viewBox: `0 0 ${size} ${size}`, class: `bpmn-symbol is-${type}`, 'aria-hidden': 'true' });
+    const attrs = { width: size, height: size, viewBox: `0 0 ${size} ${size}`, class: `bpmn-symbol is-${type}`, 'aria-hidden': 'true' };
+    if (kind) attrs['data-event'] = kind;
+    const root = svg('svg', attrs);
     const dashed = attached && interrupting === false;
     const outer = attached ? c - 0.75 : type === 'end' ? c - 2 : c - 1;
     ring(root, c, outer, 'bpmn-ring item-shape', dashed);

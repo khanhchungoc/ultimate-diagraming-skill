@@ -12713,6 +12713,13 @@ const BPMN_EXPORT_EVENT_DEFS = new Map([
 ['timer', 'timerEventDefinition'],
 ['message', 'messageEventDefinition'],
 ['error', 'errorEventDefinition'],
+['terminate', 'terminateEventDefinition'],
+['signal', 'signalEventDefinition'],
+['escalation', 'escalationEventDefinition'],
+['conditional', 'conditionalEventDefinition'],
+['link', 'linkEventDefinition'],
+['compensation', 'compensateEventDefinition'],
+['cancel', 'cancelEventDefinition'],
 ]);
 function bpmnExportCleanStr(value) {
 const s = String(value == null ? '' : value);
@@ -12909,6 +12916,19 @@ body.push(...collabNotes);
 const title = bpmnExportLabel(data.title);
 return bpmnExportTag('  ', 'collaboration', [['id', ids.collab], ['name', title || undefined]], body);
 }
+function bpmnExportEventChildren(item, xmlId, alloc) {
+let defTags = [];
+if (item.event === 'multiple' || item.event === 'parallelMultiple') {
+const raw = Array.isArray(item.triggers) ? item.triggers : [];
+defTags = raw.map((t) => BPMN_EXPORT_EVENT_DEFS.get(t)).filter(Boolean);
+if (defTags.length < 2) defTags = ['messageEventDefinition', 'timerEventDefinition'];
+} else {
+const single = BPMN_EXPORT_EVENT_DEFS.get(item.event);
+if (single) defTags = [single];
+}
+if (!defTags.length) return undefined;
+return defTags.map((defTag) => bpmnExportTag('      ', defTag, [['id', alloc(`${xmlId}_def`, 'EventDef')]]));
+}
 function bpmnExportBuildProcess(data, ids, alloc, procNotes) {
 const lanes = Array.isArray(data.lanes) ? data.lanes.filter((l) => l && typeof l === 'object') : [];
 const nodes = Array.isArray(data.nodes) ? data.nodes.filter((n) => n && typeof n === 'object') : [];
@@ -12944,22 +12964,23 @@ const name = bpmnExportLabel(n.label);
 const isEvent = tag.endsWith('Event');
 const canDefault = !isEvent && n.type !== 'parallel' && n.type !== 'eventBased';
 const defFlow = canDefault && defaultOf.has(n.id) ? defaultOf.get(n.id) : undefined;
-const defTag = isEvent ? BPMN_EXPORT_EVENT_DEFS.get(n.event) : null;
-const children = defTag ? [bpmnExportTag('      ', defTag, [['id', alloc(`${nid}_def`, 'EventDef')]])] : undefined;
-body.push(bpmnExportTag('    ', tag, [['id', nid], ['name', name || undefined], ['default', defFlow]], children));
+const parallelAttr = isEvent && n.event === 'parallelMultiple' ? 'true' : undefined;
+const children = isEvent ? bpmnExportEventChildren(n, nid, alloc) : undefined;
+body.push(bpmnExportTag('    ', tag, [['id', nid], ['name', name || undefined], ['default', defFlow], ['parallelMultiple', parallelAttr]], children));
 }
 for (const v of events) {
 const vid = ids.events.get(v.id);
 const hostXmlId = ids.nodes.get(v.host);
 if (!vid || !hostXmlId) continue;
 const name = bpmnExportLabel(v.label);
-const defTag = BPMN_EXPORT_EVENT_DEFS.get(v.event);
-const children = defTag ? [bpmnExportTag('      ', defTag, [['id', alloc(`${vid}_def`, 'EventDef')]])] : undefined;
+const parallelAttr = v.event === 'parallelMultiple' ? 'true' : undefined;
+const children = bpmnExportEventChildren(v, vid, alloc);
 body.push(bpmnExportTag('    ', 'boundaryEvent', [
 ['id', vid],
 ['name', name || undefined],
 ['attachedToRef', hostXmlId],
 ['cancelActivity', v.interrupting === false ? 'false' : 'true'],
+['parallelMultiple', parallelAttr],
 ], children));
 }
 const stepRef = (id) => (ids.nodes.has(id) ? ids.nodes.get(id) : ids.events.has(id) ? ids.events.get(id) : null);
@@ -13160,7 +13181,20 @@ parallel: 'Parallel gateway',
 inclusive: 'Inclusive gateway',
 eventBased: 'Event-based gateway',
 };
-const EVENT_NAMES = { timer: 'Timer', message: 'Message', error: 'Error' };
+const EVENT_NAMES = {
+timer: 'Timer',
+message: 'Message',
+error: 'Error',
+terminate: 'Terminate',
+signal: 'Signal',
+escalation: 'Escalation',
+conditional: 'Conditional',
+link: 'Link',
+compensation: 'Compensation',
+cancel: 'Cancel',
+multiple: 'Multiple',
+parallelMultiple: 'Parallel multiple',
+};
 const list = (v) => (Array.isArray(v) ? v : []);
 const str = (v) => String(v == null ? '' : v);
 function el(tag, cls, parent, text) {
@@ -13184,6 +13218,8 @@ return circle;
 }
 function glyph(g, kind, c, r, filled, faceDrawn) {
 const line = (x1, y1, x2, y2, cls) => svg('line', { x1: c + x1, y1: c + y1, x2: c + x2, y2: c + y2, class: cls }, g);
+const pts = (arr, k = r) => arr.map(([x, y]) => `${c + x * k},${c + y * k}`).join(' ');
+const cls = (fill) => (fill ? 'bpmn-glyph is-filled' : 'bpmn-glyph');
 if (kind === 'timer') {
 const R = faceDrawn ? r : r - (r < 13 ? 2.5 : 3);
 if (!faceDrawn) svg('circle', { cx: c, cy: c, r: R, class: 'bpmn-glyph' }, g);
@@ -13192,17 +13228,42 @@ line(0, 0, 0, -(R - 3.5), 'bpmn-hand');
 line(0, 0, (R - 3.5) * 0.7, (R - 3.5) * 0.4, 'bpmn-hand');
 } else if (kind === 'message') {
 const w = r * 0.72, h = r * 0.5;
-svg('rect', { x: c - w, y: c - h, width: 2 * w, height: 2 * h, class: filled ? 'bpmn-glyph is-filled' : 'bpmn-glyph' }, g);
+svg('rect', { x: c - w, y: c - h, width: 2 * w, height: 2 * h, class: cls(filled) }, g);
 svg('path', { d: `M ${c - w} ${c - h} L ${c} ${c + h * 0.25} L ${c + w} ${c - h}`, class: filled ? 'bpmn-glyph is-cut' : 'bpmn-glyph' }, g);
 } else if (kind === 'error') {
-const k = r / 11;
-const pts = [[-7, 7], [-3, -7], [1.5, 0], [7, -7], [3, 7], [-1.5, 0]].map(([x, y]) => `${c + x * k},${c + y * k}`).join(' ');
-svg('polygon', { points: pts, class: filled ? 'bpmn-glyph is-filled' : 'bpmn-glyph' }, g);
+svg('polygon', { points: pts([[-7, 7], [-3, -7], [1.5, 0], [7, -7], [3, 7], [-1.5, 0]], r / 11), class: cls(filled) }, g);
+} else if (kind === 'terminate') {
+svg('circle', { cx: c, cy: c, r: r * 0.54, class: 'bpmn-glyph is-filled' }, g);
+} else if (kind === 'signal') {
+svg('polygon', { points: pts([[0, -0.686], [0.675, 0.484], [-0.675, 0.484]]), class: cls(filled) }, g);
+} else if (kind === 'escalation') {
+svg('polygon', { points: pts([[0, -0.72], [0.56, 0.60], [0, 0.16], [-0.56, 0.60]]), class: cls(filled) }, g);
+} else if (kind === 'conditional') {
+const w = r * 0.52, h = r * 0.64, lx = w * 0.58;
+svg('rect', { x: c - w, y: c - h, width: 2 * w, height: 2 * h, class: 'bpmn-glyph' }, g);
+[-h * 0.45, 0, h * 0.45].forEach((y) => line(-lx, y, lx, y, 'bpmn-glyph'));
+} else if (kind === 'link') {
+svg('polygon', { points: pts([[-0.68, -0.26], [0.08, -0.26], [0.08, -0.56], [0.68, 0], [0.08, 0.56], [0.08, 0.26], [-0.68, 0.26]]), class: cls(filled) }, g);
+} else if (kind === 'compensation') {
+svg('polygon', { points: pts([[-0.68, 0], [0, -0.46], [0, 0.46]]), class: cls(filled) }, g);
+svg('polygon', { points: pts([[0, 0], [0.68, -0.46], [0.68, 0.46]]), class: cls(filled) }, g);
+} else if (kind === 'cancel') {
+const A = 0.665, B = 0.410, C = 0.255;
+svg('polygon', { points: pts([[-B, -A], [0, -C], [B, -A], [A, -B], [C, 0], [A, B], [B, A], [0, C], [-B, A], [-A, B], [-C, 0], [-A, -B]]), class: cls(filled) }, g);
+} else if (kind === 'multiple') {
+const R = r * 0.72;
+const pent = [0, 1, 2, 3, 4].map((i) => `${c + R * Math.sin(i * 0.4 * Math.PI)},${c - R * Math.cos(i * 0.4 * Math.PI)}`).join(' ');
+svg('polygon', { points: pent, class: cls(filled) }, g);
+} else if (kind === 'parallelMultiple') {
+const L = 0.74, w = 0.20;
+svg('polygon', { points: pts([[-w, -L], [w, -L], [w, -w], [L, -w], [L, w], [w, w], [w, L], [-w, L], [-w, w], [-L, w], [-L, -w], [-w, -w]]), class: 'bpmn-glyph' }, g);
 }
 }
 function eventSvg(type, kind, size, interrupting) {
 const c = size / 2, attached = type === 'attached';
-const root = svg('svg', { width: size, height: size, viewBox: `0 0 ${size} ${size}`, class: `bpmn-symbol is-${type}`, 'aria-hidden': 'true' });
+const attrs = { width: size, height: size, viewBox: `0 0 ${size} ${size}`, class: `bpmn-symbol is-${type}`, 'aria-hidden': 'true' };
+if (kind) attrs['data-event'] = kind;
+const root = svg('svg', attrs);
 const dashed = attached && interrupting === false;
 const outer = attached ? c - 0.75 : type === 'end' ? c - 2 : c - 1;
 ring(root, c, outer, 'bpmn-ring item-shape', dashed);

@@ -279,4 +279,51 @@ for (const [name, filePath] of mainFiles) {
   assert.deepEqual(back.data, stripLayout(base), 'phase2 export: round-trip model matches');
 }
 
+// 6. Phase 3 event triggers (all 9 new triggers + multiple + parallelMultiple) round-trip cleanly
+{
+  const phase3Xml = `<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="${BPMN_MODEL_NS}" id="defs">
+  <process id="p" name="All Events" isExecutable="false">
+    <startEvent id="s_sig" name="Signal"><signalEventDefinition id="d1"/></startEvent>
+    <startEvent id="s_cond" name="Cond"><conditionalEventDefinition id="d2"/></startEvent>
+    <startEvent id="s_pmult" name="Parallel" parallelMultiple="true"><messageEventDefinition id="d3"/><timerEventDefinition id="d4"/></startEvent>
+    <task id="t1" name="Process Work"/>
+    <intermediateCatchEvent id="c_link" name="Link In"><linkEventDefinition id="d5"/></intermediateCatchEvent>
+    <intermediateThrowEvent id="th_esc" name="Escalate"><escalationEventDefinition id="d6"/></intermediateThrowEvent>
+    <intermediateThrowEvent id="th_comp" name="Compensate"><compensateEventDefinition id="d7"/></intermediateThrowEvent>
+    <intermediateThrowEvent id="th_mult" name="Multi Throw"><signalEventDefinition id="d8"/><escalationEventDefinition id="d9"/></intermediateThrowEvent>
+    <boundaryEvent id="b_cancel" name="Cancel" attachedToRef="t1"><cancelEventDefinition id="d10"/></boundaryEvent>
+    <boundaryEvent id="b_pmult" name="Multi Boundary" attachedToRef="t1" cancelActivity="false" parallelMultiple="true"><signalEventDefinition id="d11"/><conditionalEventDefinition id="d12"/></boundaryEvent>
+    <endEvent id="e_term" name="Terminate"><terminateEventDefinition id="d13"/></endEvent>
+    <endEvent id="e_cancel" name="Cancelled"><cancelEventDefinition id="d14"/></endEvent>
+    <endEvent id="e_mult" name="Multi End"><errorEventDefinition id="d15"/><signalEventDefinition id="d16"/></endEvent>
+    <sequenceFlow id="f1" sourceRef="s_sig" targetRef="t1"/>
+    <sequenceFlow id="f2" sourceRef="s_cond" targetRef="t1"/>
+    <sequenceFlow id="f3" sourceRef="s_pmult" targetRef="t1"/>
+    <sequenceFlow id="f4" sourceRef="t1" targetRef="c_link"/>
+    <sequenceFlow id="f5" sourceRef="c_link" targetRef="th_esc"/>
+    <sequenceFlow id="f6" sourceRef="th_esc" targetRef="th_comp"/>
+    <sequenceFlow id="f7" sourceRef="th_comp" targetRef="th_mult"/>
+    <sequenceFlow id="f8" sourceRef="th_mult" targetRef="e_term"/>
+    <sequenceFlow id="f9" sourceRef="b_cancel" targetRef="e_cancel"/>
+    <sequenceFlow id="f10" sourceRef="b_pmult" targetRef="e_mult"/>
+  </process>
+</definitions>`;
+  const base = readBpmn(phase3Xml).data;
+  const laid = layoutCopy(base);
+  const xml = writeBpmn(laid);
+  for (const tag of [
+    '<signalEventDefinition', '<conditionalEventDefinition', '<linkEventDefinition',
+    '<escalationEventDefinition', '<compensateEventDefinition', '<cancelEventDefinition',
+    '<terminateEventDefinition', 'parallelMultiple="true"',
+  ]) {
+    assert.ok(xml.includes(tag), `phase3 export includes ${tag}`);
+  }
+  validateBpmnDi(xml, laid, 'phase3 events');
+  const back = readBpmn(xml);
+  assert.deepEqual(back.warnings, [], 'phase3 export: round-trip zero warnings');
+  assert.deepEqual(back.data.unsupported, [], 'phase3 export: zero unsupported');
+  assert.deepEqual(back.data, stripLayout(base), 'phase3 export: round-trip model matches');
+}
+
 console.log('[PASS] bpmn export: all checks passed');

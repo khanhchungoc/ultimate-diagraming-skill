@@ -154,9 +154,26 @@ The tool reads the diagram title from the first non-empty `name` on `<collaborat
 | Throw | `<intermediateThrowEvent id="..." name="..."/>` | Double ring with filled glyph |
 | Boundary | `<boundaryEvent id="..." name="..." attachedToRef="taskId" cancelActivity="true|false"/>` | Sits on a task, subprocess, or call activity border |
 
-Add at most one child event definition inside any event: `<timerEventDefinition/>`, `<messageEventDefinition/>`, or `<errorEventDefinition/>`.
 If you omit `cancelActivity` or set `cancelActivity="true"`, the boundary event draws a solid ring and interrupts the task.
 If you set `cancelActivity="false"`, the boundary event draws a dashed ring and does not interrupt the task.
+
+Add child event definitions (or `<eventDefinitionRef>`) inside an event to show a trigger glyph:
+
+| Trigger | XML child element or attribute | Visual glyph |
+|---|---|---|
+| None | No child event definition | Empty ring |
+| Timer | `<timerEventDefinition/>` | Clock face (outline) |
+| Message | `<messageEventDefinition/>` | Envelope (outline for catch, filled for throw or end) |
+| Error | `<errorEventDefinition/>` | Lightning bolt (outline for catch, filled for throw or end) |
+| Terminate | `<terminateEventDefinition/>` | Solid filled circle |
+| Signal | `<signalEventDefinition/>` | Triangle (outline for catch, filled for throw or end) |
+| Escalation | `<escalationEventDefinition/>` | Upward arrowhead (outline for catch, filled for throw or end) |
+| Conditional | `<conditionalEventDefinition/>` | Document page with three lines (outline) |
+| Link | `<linkEventDefinition/>` | Right arrow (outline for catch, filled for throw) |
+| Compensation | `<compensateEventDefinition/>` | Double rewind triangles (outline for catch, filled for throw or end) |
+| Cancel | `<cancelEventDefinition/>` | Cross `X` (outline for boundary, filled for end) |
+| Multiple | Two or more `*EventDefinition` children | Pentagon (outline for catch, filled for throw or end) |
+| Parallel multiple | Two or more `*EventDefinition` children with `parallelMultiple="true"` | Hollow plus `+` (outline) |
 
 ## Unsupported elements and simplifications
 
@@ -169,7 +186,6 @@ If you set `cancelActivity="false"`, the boundary event draws a dashed ring and 
 | Expanded `<subProcess>` with inner steps | Draws a collapsed box and omits inner steps | `[WARN]` |
 | `<transaction>` or `<adHocSubProcess>` | Draws a collapsed `<subProcess>` | `[WARN]` |
 | `<complexGateway>` | Draws an `<exclusiveGateway>` | `[WARN]` |
-| Other `*EventDefinition` or multiple definitions | Draws a plain event without a glyph | `[WARN]` |
 | `<dataObjectReference>`, `<dataStoreReference>`, `<group>` | Omitted from the diagram | `[WARN]` |
 
 ## Hard limits and audit rules

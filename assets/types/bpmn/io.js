@@ -7,29 +7,25 @@ const BPMN_DI_NS = 'http://www.omg.org/spec/BPMN/20100524/DI';
 const BPMN_MAX_BYTES = 5 * 1024 * 1024;
 
 const BPMN_TASKS = new Map([
-  ['task', 'task'],
-  ['userTask', 'userTask'],
-  ['serviceTask', 'serviceTask'],
-  ['manualTask', 'manualTask'],
-  ['sendTask', 'sendTask'],
-  ['receiveTask', 'receiveTask'],
-  ['scriptTask', 'scriptTask'],
-  ['businessRuleTask', 'businessRuleTask'],
+  ['task', 'task'], ['userTask', 'userTask'], ['serviceTask', 'serviceTask'], ['manualTask', 'manualTask'],
+  ['sendTask', 'sendTask'], ['receiveTask', 'receiveTask'], ['scriptTask', 'scriptTask'], ['businessRuleTask', 'businessRuleTask'],
 ]);
 const BPMN_SUBPROCESSES = new Set(['subProcess', 'transaction', 'adHocSubProcess']);
 const BPMN_EVENTS = new Map([['startEvent', 'start'], ['endEvent', 'end'], ['intermediateCatchEvent', 'catch'], ['intermediateThrowEvent', 'throw']]);
 const BPMN_GATEWAYS = new Map([
-  ['exclusiveGateway', 'exclusive'],
-  ['parallelGateway', 'parallel'],
-  ['inclusiveGateway', 'inclusive'],
-  ['eventBasedGateway', 'eventBased'],
-  ['complexGateway', 'exclusive'],
+  ['exclusiveGateway', 'exclusive'], ['parallelGateway', 'parallel'], ['inclusiveGateway', 'inclusive'],
+  ['eventBasedGateway', 'eventBased'], ['complexGateway', 'exclusive'],
 ]);
 const BPMN_FLOW_NODES = new Set([
   ...BPMN_TASKS.keys(), ...BPMN_SUBPROCESSES,
   ...BPMN_EVENTS.keys(), ...BPMN_GATEWAYS.keys(), 'callActivity', 'boundaryEvent',
 ]);
-const BPMN_EVENT_KINDS = new Map([['timerEventDefinition', 'timer'], ['messageEventDefinition', 'message'], ['errorEventDefinition', 'error']]);
+const BPMN_EVENT_KINDS = new Map([
+  ['timerEventDefinition', 'timer'], ['messageEventDefinition', 'message'], ['errorEventDefinition', 'error'],
+  ['terminateEventDefinition', 'terminate'], ['signalEventDefinition', 'signal'], ['escalationEventDefinition', 'escalation'],
+  ['conditionalEventDefinition', 'conditional'], ['linkEventDefinition', 'link'],
+  ['compensateEventDefinition', 'compensation'], ['cancelEventDefinition', 'cancel'],
+]);
 const BPMN_NOT_DRAWN = new Set([
   'laneSet', 'sequenceFlow', 'textAnnotation', 'association', 'documentation', 'extensionElements',
   'ioSpecification', 'ioBinding', 'property', 'auditing', 'monitoring', 'correlationSubscription',
@@ -472,8 +468,7 @@ function bpmnAttached(boundary, nodeMap, eventKind, errors) {
       errors.push(`Attached event '${eid}' is attached to '${host}', which is not a task or subprocess.`);
     }
     const event = { id: eid, host };
-    const kind = eventKind(elem, 'event');
-    if (kind) event.event = kind;
+    eventKind(elem, 'event', event);
     const cancel = (elem.attrs.get('cancelActivity') || 'true').trim();
     event.interrupting = cancel !== 'false' && cancel !== '0';
     event.label = bpmnLabel(elem.attrs.get('name'));
@@ -684,8 +679,7 @@ function bpmnReadMainSteps(main, redirect, unsupport, leftOut, eventKind) {
     const node = { id: eid, laneId: '', type: '', label: bpmnLabel(elem.attrs.get('name')) };
     if (BPMN_EVENTS.has(tag)) {
       node.type = BPMN_EVENTS.get(tag);
-      const kind = eventKind(elem, node.type);
-      if (kind) node.event = kind;
+      eventKind(elem, node.type, node);
     } else if (BPMN_GATEWAYS.has(tag)) {
       node.type = BPMN_GATEWAYS.get(tag);
       if (tag === 'complexGateway') unsupport(elem, tag, 'exclusive', 'it is drawn as an exclusive gateway');
@@ -730,15 +724,24 @@ function readBpmn(source, opts) {
     warnings.push(`${element} '${label || eid}' is not supported: ${why}.`);
   };
   const leftOut = (elem) => unsupport(elem, bpmnTag(elem), '', 'it is left out');
-  const eventKind = (elem, drawnAs) => {
-    const found = elem.children.map(bpmnTag).filter((t) => t && (t.endsWith('EventDefinition') || t === 'eventDefinitionRef'));
+  const rootEventDefs = new Map(
+    bpmnKids(root).filter((c) => bpmnTag(c).endsWith('EventDefinition') && c.attrs.get('id')).map((c) => [c.attrs.get('id'), bpmnTag(c)]),
+  );
+  const eventKind = (elem, drawnAs, target) => {
+    const found = elem.children.map((c) => {
+      const t = bpmnTag(c);
+      if (t === 'eventDefinitionRef') return rootEventDefs.get((c.text || '').trim()) || t;
+      return t && t.endsWith('EventDefinition') ? t : '';
+    }).filter(Boolean);
     if (found.length > 1) {
-      unsupport(elem, 'multipleEventDefinitions', drawnAs, 'the event is drawn plain');
+      const pm = (elem.attrs.get('parallelMultiple') || '').trim().toLowerCase();
+      target.event = pm === 'true' || pm === '1' ? 'parallelMultiple' : 'multiple';
+      const triggers = found.map((t) => BPMN_EVENT_KINDS.get(t)).filter(Boolean);
+      if (triggers.length >= 2) target.triggers = triggers;
     } else if (found.length === 1) {
-      if (BPMN_EVENT_KINDS.has(found[0])) return BPMN_EVENT_KINDS.get(found[0]);
-      unsupport(elem, found[0], drawnAs, 'the event is drawn plain');
+      if (BPMN_EVENT_KINDS.has(found[0])) target.event = BPMN_EVENT_KINDS.get(found[0]);
+      else unsupport(elem, found[0], drawnAs, 'the event is drawn plain');
     }
-    return null;
   };
 
   const processes = bpmnKids(root, 'process');
