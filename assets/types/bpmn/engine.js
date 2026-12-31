@@ -229,9 +229,19 @@
         });
 
         // The pool and its lanes. A lane's name sits at its start, in a gutter the steps keep clear of.
+        const groups = Array.isArray(data.laneGroups) ? data.laneGroups.filter(g => g && typeof g === 'object') : [];
+        const maxDepth = groups.length ? Math.max(...groups.map(g => (Number.isFinite(g.depth) ? g.depth : 0) + 1)) : 0;
+        const ownDepthOf = new Map();
+        groups.forEach(g => {
+          const d = (Number.isFinite(g.depth) ? g.depth : 0) + 1;
+          (Array.isArray(g.laneIds) ? g.laneIds : []).forEach(id => {
+            ownDepthOf.set(id, Math.max(ownDepthOf.get(id) || 0, d));
+          });
+        });
         const pill = Math.max(...model.lanes.map(l => bpmnPillW(l.src.name)));
         const gutter = Math.max(0, Math.ceil(BPMN.LANE_GUTTER * 2 + pill - (LE.START_X - 24)));
-        const header = data.pool && bpmnText(data.pool.name) ? BPMN.POOL_HEADER : 0;   // a nameless pool has none
+        const poolHeaderW = data.pool && bpmnText(data.pool.name) ? BPMN.POOL_HEADER : 0;   // a nameless pool has none
+        const header = poolHeaderW + maxDepth * BPMN.POOL_HEADER;
         let along = Math.max(560, ...model.nodes.map(n => n.x + BPMN.TASK_W + BPMN.END_PAD)) + gutter;
         const across = model.lanes.reduce((s, l) => s + l.height, 0);
 
@@ -242,7 +252,11 @@
         const left = header, top = sizeOf(before);
         const frame = bpmnFrame(model.lanes, left + gutter, top);
         const boxes = bpmnBoxes(model, frame);
-        const laneRect = (l, len) => ({ x: left, y: top + frame.start.get(l.id), w: len, h: l.height });
+        const laneX = l => poolHeaderW + (ownDepthOf.get(l.src.id) || 0) * BPMN.POOL_HEADER;
+        const laneRect = (l, len) => {
+          const lx = laneX(l);
+          return { x: lx, y: top + frame.start.get(l.id), w: len + (header - lx), h: l.height };
+        };
         const laneDividers = model.lanes.slice(0, -1).map(l => top + frame.start.get(l.id) + l.height);
         const nodeByid = new Map(model.nodes.map(n => [n.id, n]));
 
@@ -294,7 +308,24 @@
         along = Math.max(along, Math.max(0, ...far) + 24 - left);
         const lanesEnd = top + across;
         const pool = data.pool ? { x: 0, y: top, w: header + along, h: across } : null;
-        if (pool) pool.header = { x: 0, y: top, w: header, h: across };
+        if (pool) pool.header = { x: 0, y: top, w: poolHeaderW, h: across };
+        const laneRects0 = new Map(model.lanes.map(l => [l.src.id, laneRect(l, 0)]));
+        const laneGroups = new Map();
+        groups.forEach(g => {
+          const kids = (Array.isArray(g.laneIds) ? g.laneIds : []).map(id => laneRects0.get(id)).filter(Boolean);
+          if (!kids.length) return;
+          const y0 = Math.min(...kids.map(r => r.y));
+          const y1 = Math.max(...kids.map(r => r.y + r.h));
+          const depth = Number.isFinite(g.depth) ? g.depth : 0;
+          laneGroups.set(g.id, {
+            x: poolHeaderW + depth * BPMN.POOL_HEADER,
+            y: y0,
+            w: BPMN.POOL_HEADER,
+            h: y1 - y0,
+            depth,
+            name: bpmnText(g.name) || g.id,
+          });
+        });
         const barRect = (at) => ({ x: 0, y: at, w: header + along, h: BPMN.BAR });
         const participants = new Map(), shapes = new Map();
         [[before, false], [after, true]].forEach(([list, isAfter]) => list.forEach((b, i) => {
@@ -321,7 +352,7 @@
             else if (m.to === data.pool.id) shapes.set(m.to, facing(m.from));
           });
         }
-        const headers = pool ? [pool.header] : [];
+        const headers = [...(pool && pool.header.w ? [pool.header] : []), ...laneGroups.values()];
         const messages = routeMessageEdges({
           messages: list.map(m => ({ id: m.id, from: m.from, to: m.to, label: bpmnText(m.label) })),
           shapes, boxes, eventBoxes: icons, ctx: attached.ctx, borders: pool ? bpmnBorders(pool) : [], labelMaxW: LE.LABEL_MAX_W, reserved: reserved.concat(headers), laneDividers,
@@ -335,7 +366,7 @@
           pills.push({ x: r.x + 12, y: r.y + 12, w: bpmnPillW(l.src.name), h: BPMN.LANE_PILL_H });
         });
 
-        bpmnGeo(data, model, { nameplates: pills, along, pool, laneRect, laneDividers, participants, boxes, icons, labels, routes, attached: attached.out, messages });
+        bpmnGeo(data, model, { nameplates: pills, along, pool, laneGroups, laneRect, laneDividers, participants, boxes, icons, labels, routes, attached: attached.out, messages });
       }
 
       // Thin boxes on the pool's outline: a message's label does not straddle it
@@ -445,12 +476,15 @@
           return x > o.x && x < o.x + o.w && y > o.y && y < o.y + o.h;
         }));
 
-      function bpmnDataItems(data, shapes, taken, poolBox, bounds, lanes, pool, laneDividers) {
+      function bpmnDataItems(data, shapes, taken, poolBox, bounds, lanes, pool, laneDividers, laneGroups) {
         const out = new Map(), dataLabels = new Map();
         const items = (data.dataItems || []).filter(Boolean);
         if (!items.length) return { dataItems: out, dataLabels };
         const links = (data.dataLinks || []).filter(Boolean);
-        const minX = pool && pool.header ? pool.header.x + pool.header.w + 8 : poolBox.x + 4;
+        const minX = Math.max(
+          pool && pool.header ? pool.header.x + pool.header.w + 8 : poolBox.x + 4,
+          ...(laneGroups ? [...laneGroups.values()].map(h => h.x + h.w + 8) : []),
+        );
         const dividers = laneDividers.map(y => ({ x: poolBox.x, y: y - 2, w: poolBox.w, h: 4 }));
         const strip = bounds.y1 + 28;
         const used = [];
@@ -581,6 +615,7 @@
       // Collect data.geo, moved so that nothing is left of or above the page's origin
       function bpmnGeo(data, model, g) {
         const { pool, boxes, icons, labels } = g;
+        const laneGroups = g.laneGroups || new Map();
         const lanes = new Map(model.lanes.map(l => [l.src.id, g.laneRect(l, g.along)]));
         const nodes = new Map(model.nodes.map(n => [n.src.id, boxes.get(n.id)]));
         const events = new Map(model.events.filter(v => icons.has(v.id)).map(v => [v.src.id, icons.get(v.id)]));
@@ -597,7 +632,7 @@
         (data.messages || []).forEach(m => { const r = m && g.messages.get(m.id); if (r) messages.set(m.id, line(r, bpmnText(m.label))); });
         const lines = [...edges.values(), ...messages.values()];
         const pills = lines.filter(e => e.label).map(e => ({ x: e.midX - e.lw / 2, y: e.midY - e.lh / 2, w: e.lw, h: e.lh }));
-        const solid = [...lanes.values(), ...g.participants.values(), ...(pool ? [pool] : []), ...labels.values(), ...pills];
+        const solid = [...lanes.values(), ...laneGroups.values(), ...g.participants.values(), ...(pool ? [pool] : []), ...labels.values(), ...pills];
         lines.forEach(e => e.points.forEach(([x, y]) => solid.push({ x, y, w: 0, h: 0 })));
         const extent = list => ({ x0: Math.min(...list.map(r => r.x)), y0: Math.min(...list.map(r => r.y)),
           x1: Math.max(...list.map(r => r.x + r.w)), y1: Math.max(...list.map(r => r.y + r.h)) });
@@ -605,12 +640,12 @@
         const shapes = new Map([...[...nodes].map(([id, r]) => [id, { ...r, round: round.get(id) }]),
           ...[...events].map(([id, r]) => [id, { ...r, round: 'event' }]), ...g.participants]);
         const taken = [...nodes.values(), ...events.values(), ...labels.values(), ...g.participants.values(), ...g.nameplates,
-          ...bpmnLegs(lines), ...pills];
+          ...laneGroups.values(), ...bpmnLegs(lines), ...pills];
         if (pool) taken.push(pool.header);
-        const pe = extent([...lanes.values()]);
+        const pe = extent([...lanes.values(), ...laneGroups.values()]);
         const poolBox = pool || { x: pe.x0, y: pe.y0, w: pe.x1 - pe.x0, h: pe.y1 - pe.y0 };
         const solidExt = extent(solid);
-        const { dataItems, dataLabels } = bpmnDataItems(data, shapes, taken, poolBox, solidExt, lanes, pool, g.laneDividers || []);
+        const { dataItems, dataLabels } = bpmnDataItems(data, shapes, taken, poolBox, solidExt, lanes, pool, g.laneDividers || [], laneGroups);
         dataLabels.forEach((lb, id) => labels.set(id, lb));
         const dataLinks = bpmnDataLinks(data, shapes, taken, solidExt.y1 + 14);
         const notes = bpmnNotes(data, shapes, taken, extent(solid));
@@ -646,7 +681,8 @@
         data.geo = {
           w: all.x1 + dx + BPMN.MARGIN, h: all.y1 + dy + BPMN.MARGIN, tb: false,
           pool: pool ? { ...move(pool), header: move(pool.header) } : null,
-          lanes: moveAll(lanes), participants: moveAll(g.participants), nodes: moveAll(nodes), events: moveAll(events),
+          lanes: moveAll(lanes), laneGroups: moveAll(laneGroups),
+          participants: moveAll(g.participants), nodes: moveAll(nodes), events: moveAll(events),
           dataItems: moveAll(dataItems), groups: moveAll(groups),
           labels: moveAll(labels), notes: notesOut, edges: moveLines(edges), messages: moveLines(messages),
           dataLinks: moveDataLinks(dataLinks),

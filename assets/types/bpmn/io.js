@@ -65,30 +65,46 @@ function bpmnHideSubtree(content, standIn, redirect) {
   }
 }
 
-function bpmnLeafLanes(main) {
-  let nested = false;
-  const out = [];
-  const stack = [];
-  const topLanes = [];
-  for (const s of bpmnKids(main, 'laneSet')) {
-    for (const lane of bpmnKids(s, 'lane')) topLanes.push(lane);
-  }
-  for (let i = topLanes.length - 1; i >= 0; i--) stack.push([topLanes[i], '']);
-  while (stack.length > 0) {
-    const [lane, prefix] = stack.pop();
-    const title = prefix + (bpmnLabel(lane.attrs.get('name')) || lane.attrs.get('id') || '');
+function bpmnCollectLanes(main, nodeMap, usedIds) {
+  const leaves = [];
+  const laneGroups = [];
+  const taken = new Set(usedIds);
+  const allocDirectId = (base) => {
+    let cand = `${base}_direct`;
+    for (let k = 2; taken.has(cand); k++) cand = `${base}_direct_${k}`;
+    taken.add(cand);
+    return cand;
+  };
+  const walk = (lane, depth, parentId) => {
+    const id = lane.attrs.get('id');
+    const name = bpmnLabel(lane.attrs.get('name')) || id || '';
     const children = [];
     for (const s of bpmnKids(lane, 'childLaneSet')) {
       for (const c of bpmnKids(s, 'lane')) children.push(c);
     }
+    const refs = bpmnKids(lane, 'flowNodeRef');
     if (children.length > 0) {
-      nested = true;
-      for (let i = children.length - 1; i >= 0; i--) stack.push([children[i], title + ' / ']);
-    } else {
-      out.push([lane, title]);
+      const group = { id, name, depth };
+      if (parentId !== null) group.parentId = parentId;
+      group.laneIds = [];
+      laneGroups.push(group);
+      if (refs.some((r) => nodeMap.has((r.text || '').trim()))) {
+        const sid = allocDirectId(id);
+        leaves.push({ id: sid, name: '', refs });
+        group.laneIds.push(sid);
+      }
+      for (const c of children) {
+        for (const lid of walk(c, depth + 1, id)) group.laneIds.push(lid);
+      }
+      return group.laneIds;
     }
+    leaves.push({ id, name, refs });
+    return [id];
+  };
+  for (const s of bpmnKids(main, 'laneSet')) {
+    for (const lane of bpmnKids(s, 'lane')) walk(lane, 0, null);
   }
-  return { leaves: out, nested };
+  return { leaves, laneGroups };
 }
 
 function bpmnAttached(boundary, nodeMap, eventKind, errors) {
@@ -201,19 +217,18 @@ function bpmnNotes(holders, resolve) {
   return notes;
 }
 
-function bpmnLanes(main, pool, nodes, edges, hostOf, infos, warnings) {
+function bpmnLanes(main, pool, nodes, edges, hostOf, usedIds, warnings) {
   const nodeMap = new Map(nodes.map((n) => [n.id, n]));
-  const { leaves, nested } = bpmnLeafLanes(main);
-  if (nested) infos.push('Nested lanes are shown as their innermost lanes, named "Parent / Child".');
-  let lanes = leaves.map(([lane, title]) => ({ id: lane.attrs.get('id'), name: title }));
+  const { leaves, laneGroups } = bpmnCollectLanes(main, nodeMap, usedIds);
+  let lanes = leaves.map(({ id, name }) => ({ id, name }));
   if (!lanes.length) {
     const source = pool !== null && pool.attrs.get('name') ? pool : main;
     lanes = [{ id: main.attrs.get('id'), name: bpmnLabel(source.attrs.get('name')) || 'Process' }];
     for (const node of nodes) node.laneId = main.attrs.get('id');
   }
-  for (const [lane] of leaves) {
-    const lid = lane.attrs.get('id');
-    for (const ref of bpmnKids(lane, 'flowNodeRef')) {
+  for (const leaf of leaves) {
+    const lid = leaf.id;
+    for (const ref of leaf.refs) {
       const node = nodeMap.get((ref.text || '').trim());
       if (!node) continue;
       if (!node.laneId) node.laneId = lid;
@@ -250,7 +265,7 @@ function bpmnLanes(main, pool, nodes, edges, hostOf, infos, warnings) {
       warnings.push(`Step '${node.id}' is in no lane: it is placed in lane '${node.laneId}'.`);
     }
   }
-  return lanes;
+  return { lanes, laneGroups };
 }
 
 function bpmnValidateIds(order) {
@@ -269,6 +284,7 @@ function bpmnValidateIds(order) {
     }
   }
   if (errors.length) throw new BpmnError(errors.join('\n'));
+  return seen;
 }
 
 function bpmnCollectParticipants(processes, counts, parts, main, pool, redirect, unsupport) {
@@ -511,7 +527,7 @@ function readBpmn(source, opts) {
   }
 
   const order = bpmnIterOrder(root);
-  bpmnValidateIds(order);
+  const usedIds = bpmnValidateIds(order);
 
   const errors = [];
   const infos = [];
@@ -584,7 +600,7 @@ function readBpmn(source, opts) {
     const mapped = redirect.has(key) ? redirect.get(key) : ref;
     return (steps.has(mapped) || itemIds.has(mapped)) ? mapped : null;
   });
-  const lanes = bpmnLanes(main, pool, nodes, edges, hostOf, infos, warnings);
+  const { lanes, laneGroups } = bpmnLanes(main, pool, nodes, edges, hostOf, usedIds, warnings);
 
   if (errors.length) throw new BpmnError(errors.join('\n'));
   if (order.some((e) => e.ns === BPMN_DI_NS)) {
@@ -601,6 +617,7 @@ function readBpmn(source, opts) {
   if (pool !== null) data.pool = { id: poolId, name: bpmnLabel(pool.attrs.get('name')) };
   data.participants = participants;
   data.lanes = lanes;
+  if (laneGroups.length) data.laneGroups = laneGroups;
   data.nodes = nodes;
   data.events = events;
   data.edges = edges;

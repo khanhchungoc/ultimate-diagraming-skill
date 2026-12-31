@@ -125,6 +125,10 @@ function validateBpmnDi(xml, data, label) {
     assert.ok(shapeByEl.has(p.id), `${label}: participant shape '${p.id}'`);
     assert.equal(shapeByEl.get(p.id).attrs.get('isHorizontal'), expectedHoriz, `${label}: participant isHorizontal`);
   }
+  for (const g of data.laneGroups || []) {
+    assert.ok(shapeByEl.has(g.id), `${label}: laneGroup shape '${g.id}'`);
+    assert.equal(shapeByEl.get(g.id).attrs.get('isHorizontal'), expectedHoriz, `${label}: laneGroup isHorizontal`);
+  }
   for (const l of data.lanes || []) {
     assert.ok(shapeByEl.has(l.id), `${label}: lane shape '${l.id}'`);
     assert.equal(shapeByEl.get(l.id).attrs.get('isHorizontal'), expectedHoriz, `${label}: lane isHorizontal`);
@@ -439,6 +443,53 @@ for (const [name, filePath] of mainFiles) {
   assert.deepEqual(back.warnings, [], 'phase5 export: round-trip zero warnings');
   assert.deepEqual(back.data.unsupported, [], 'phase5 export: zero unsupported');
   assert.deepEqual(back.data, stripLayout(base), 'phase5 export: round-trip model matches');
+}
+
+// 9. Phase 6 nested sub-lanes (childLaneSet) round-trip cleanly with BPMNDI shapes for parent + leaf lanes
+{
+  const phase6Xml = `<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="${BPMN_MODEL_NS}" id="defs">
+  <collaboration id="collab_1" name="Enterprise Operations">
+    <participant id="pool_ops" name="Enterprise Ops" processRef="proc_1"/>
+  </collaboration>
+  <process id="proc_1" isExecutable="false">
+    <laneSet id="ls_1">
+      <lane id="lg_ops" name="Operations">
+        <childLaneSet id="cls_ops">
+          <lane id="l_in" name="Intake"><flowNodeRef>s</flowNodeRef></lane>
+          <lane id="lg_ful" name="Fulfillment">
+            <childLaneSet id="cls_ful">
+              <lane id="l_pick" name="Pick"><flowNodeRef>t1</flowNodeRef></lane>
+              <lane id="l_pack" name="Pack"><flowNodeRef>t2</flowNodeRef></lane>
+            </childLaneSet>
+          </lane>
+        </childLaneSet>
+      </lane>
+      <lane id="l_audit" name="Audit"><flowNodeRef>e</flowNodeRef></lane>
+    </laneSet>
+    <startEvent id="s" name="Start"/>
+    <userTask id="t1" name="Pick Order"/>
+    <serviceTask id="t2" name="Pack Box"/>
+    <endEvent id="e" name="Done"/>
+    <sequenceFlow id="f1" sourceRef="s" targetRef="t1"/>
+    <sequenceFlow id="f2" sourceRef="t1" targetRef="t2"/>
+    <sequenceFlow id="f3" sourceRef="t2" targetRef="e"/>
+  </process>
+</definitions>`;
+  const base = readBpmn(phase6Xml).data;
+  const laid = layoutCopy(base);
+  const xml = writeBpmn(laid);
+  assert.ok(xml.includes('<childLaneSet '), 'phase6 export includes childLaneSet');
+  validateBpmnDi(xml, laid, 'phase6 sub-lanes');
+  const root = parseXml(xml);
+  const plane = kids(kids(root, BPMNDI_NS, 'BPMNDiagram')[0], BPMNDI_NS, 'BPMNPlane')[0];
+  const shapes = Object.fromEntries(kids(plane, BPMNDI_NS, 'BPMNShape').map((s) => [s.attrs.get('bpmnElement'), kids(s, DC_NS, 'Bounds')[0]]));
+  assert.ok(Number(shapes.lg_ops.attrs.get('width')) > Number(shapes.l_pick.attrs.get('width')),
+    'phase6 export: parent lane BPMNShape spans header + child lanes');
+  const back = readBpmn(xml);
+  assert.deepEqual(back.warnings, [], 'phase6 export: round-trip zero warnings');
+  assert.deepEqual(back.infos.filter((i) => !i.includes('positions')), [], 'phase6 export: no flattened info notice');
+  assert.deepEqual(back.data, stripLayout(base), 'phase6 export: round-trip preserves exact laneGroups and lanes');
 }
 
 console.log('[PASS] bpmn export: all checks passed');

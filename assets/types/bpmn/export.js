@@ -140,6 +140,7 @@ function bpmnExportAllocateIds(data, alloc) {
     pool: null,
     parts: new Map(),
     lanes: new Map(),
+    laneGroups: new Map(),
     nodes: new Map(),
     events: new Map(),
     edges: new Map(),
@@ -163,6 +164,7 @@ function bpmnExportAllocateIds(data, alloc) {
   if (data.pool && typeof data.pool === 'object') ids.pool = alloc(data.pool.id, 'Participant');
   for (const p of list(data.participants)) ids.parts.set(p.id, alloc(p.id, 'Participant'));
   for (const l of list(data.lanes)) ids.lanes.set(l.id, alloc(l.id, 'Lane'));
+  for (const g of list(data.laneGroups)) ids.laneGroups.set(g.id, alloc(g.id, 'Lane'));
   for (const n of list(data.nodes)) ids.nodes.set(n.id, alloc(n.id, 'FlowNode'));
   for (const v of list(data.events)) ids.events.set(v.id, alloc(v.id, 'BoundaryEvent'));
   for (const e of list(data.edges)) ids.edges.set(e.id, alloc(e.id, 'Flow'));
@@ -403,8 +405,58 @@ function bpmnExportBuildDataAndGroups(data, ids, alloc) {
   return { ioLines, dataLines, groupLines, stepDataLinks, groupAssocs };
 }
 
+function bpmnExportBuildLaneSet(lanes, laneGroups, byLane, ids, alloc) {
+  const leafTag = (l, indent) => {
+    const lid = ids.lanes.get(l.id);
+    const name = bpmnExportLabel(l.name);
+    const refs = (byLane.get(l.id) || []).map((nid) => `${indent}  <flowNodeRef>${bpmnExportText(nid)}</flowNodeRef>`);
+    return bpmnExportTag(indent, 'lane', [['id', lid], ['name', name || undefined]], refs);
+  };
+  if (!laneGroups.length) {
+    return bpmnExportTag('    ', 'laneSet', [['id', ids.laneSet]], lanes.map((l) => leafTag(l, '      ')));
+  }
+  const laneOrder = new Map(lanes.map((l, i) => [l.id, i]));
+  const leafParent = new Map();
+  const leafDepth = new Map();
+  for (const g of laneGroups) {
+    const d = Number.isFinite(g.depth) ? g.depth : 0;
+    for (const lid of Array.isArray(g.laneIds) ? g.laneIds : []) {
+      if (d >= (leafDepth.get(lid) ?? -1)) {
+        leafDepth.set(lid, d);
+        leafParent.set(lid, g.id);
+      }
+    }
+  }
+  const groupOrder = new Map();
+  laneGroups.forEach((g, idx) => {
+    const orders = (Array.isArray(g.laneIds) ? g.laneIds : []).map((id) => laneOrder.get(id)).filter((v) => v !== undefined);
+    groupOrder.set(g.id, orders.length ? Math.min(...orders) : lanes.length + idx);
+  });
+  const childrenOf = (parentId) => {
+    const items = [];
+    for (const g of laneGroups) {
+      if ((g.parentId ?? null) === parentId) items.push({ order: groupOrder.get(g.id), group: g });
+    }
+    for (const l of lanes) {
+      if ((leafParent.get(l.id) ?? null) === parentId) items.push({ order: laneOrder.get(l.id), lane: l });
+    }
+    items.sort((a, b) => a.order - b.order);
+    return items;
+  };
+  const renderNode = (item, indent) => {
+    if (item.lane) return leafTag(item.lane, indent);
+    const gid = ids.laneGroups.get(item.group.id);
+    const name = bpmnExportLabel(item.group.name);
+    const kids = childrenOf(item.group.id).map((c) => renderNode(c, `${indent}    `));
+    const cls = bpmnExportTag(`${indent}  `, 'childLaneSet', [['id', alloc(`${gid}_lanes`, 'LaneSet')]], kids);
+    return bpmnExportTag(indent, 'lane', [['id', gid], ['name', name || undefined]], [cls]);
+  };
+  return bpmnExportTag('    ', 'laneSet', [['id', ids.laneSet]], childrenOf(null).map((c) => renderNode(c, '      ')));
+}
+
 function bpmnExportBuildProcess(data, ids, alloc, procNotes, built) {
   const lanes = Array.isArray(data.lanes) ? data.lanes.filter((l) => l && typeof l === 'object') : [];
+  const laneGroups = Array.isArray(data.laneGroups) ? data.laneGroups.filter((g) => g && typeof g === 'object') : [];
   const nodes = Array.isArray(data.nodes) ? data.nodes.filter((n) => n && typeof n === 'object') : [];
   const events = Array.isArray(data.events) ? data.events.filter((v) => v && typeof v === 'object') : [];
   const edges = Array.isArray(data.edges) ? data.edges.filter((e) => e && typeof e === 'object') : [];
@@ -417,13 +469,7 @@ function bpmnExportBuildProcess(data, ids, alloc, procNotes, built) {
       const nid = ids.nodes.get(n.id);
       if (nid) byLane.get(targetLane).push(nid);
     }
-    const laneLines = lanes.map((l) => {
-      const lid = ids.lanes.get(l.id);
-      const name = bpmnExportLabel(l.name);
-      const refs = (byLane.get(l.id) || []).map((nid) => `        <flowNodeRef>${bpmnExportText(nid)}</flowNodeRef>`);
-      return bpmnExportTag('      ', 'lane', [['id', lid], ['name', name || undefined]], refs);
-    });
-    body.push(bpmnExportTag('    ', 'laneSet', [['id', ids.laneSet]], laneLines));
+    body.push(bpmnExportBuildLaneSet(lanes, laneGroups, byLane, ids, alloc));
   }
   body.push(...built.ioLines);
 
@@ -571,6 +617,13 @@ function bpmnExportBuildDiagram(data, ids, alloc, assocs, groupAssocs) {
   };
 
   if (data.pool && ids.pool && geo.pool) pushShape(ids.pool, geo.pool, [['isHorizontal', horiz]]);
+  for (const g of Array.isArray(data.laneGroups) ? data.laneGroups : []) {
+    const hg = g && ids.laneGroups.has(g.id) ? bpmnExportOwn(geo.laneGroups, g.id) : null;
+    if (!hg) continue;
+    const kidRects = (Array.isArray(g.laneIds) ? g.laneIds : []).map((lid) => bpmnExportOwn(geo.lanes, lid)).filter(Boolean);
+    const right = kidRects.length ? Math.max(...kidRects.map((r) => r.x + r.w)) : (geo.pool ? geo.pool.x + geo.pool.w : hg.x + hg.w);
+    pushShape(ids.laneGroups.get(g.id), { x: hg.x, y: hg.y, w: Math.max(hg.w, right - hg.x), h: hg.h }, [['isHorizontal', horiz]]);
+  }
   for (const l of Array.isArray(data.lanes) ? data.lanes : []) {
     const r = l && ids.lanes.has(l.id) ? bpmnExportOwn(geo.lanes, l.id) : null;
     if (r) pushShape(ids.lanes.get(l.id), r, [['isHorizontal', horiz]]);

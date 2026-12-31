@@ -355,19 +355,45 @@
     item(`edge:${e.id}`, geo.label, pill);
   }
 
-  // --- NAME PILLS, STRIPES, AND FLOATING POOL HEADERS (components/lane.css, pinLanes) ---
-  let pinned = [];        // [{ el, left, top, lanes, box, headerW, poolHead, poolName, poolNameH }]
+  // --- NAME PILLS, STRIPES, AND FLOATING POOL / GROUP HEADERS (components/lane.css, pinLanes) ---
+  let pinned = [];        // [{ el, left, top, lanes, box, headers }]
   let pinnedParts = [];   // [{ bar, nameEl, r, nw }]
 
-  // `rows`: [{ r, name, lane, sw, hex, alt, first, last, corners: [tl, tr, br, bl], id, laneView }]
-  function namePlates(rows, box, poolInfo) {
+  function mountVerticalHeader(clip, box, r, title, opts) {
+    const atLeft = r.x <= box.x + 0.5;
+    const head = el('div', `bpmn-pool-header${opts.isGroup ? ' is-group' : ''}${opts.isLast ? ' is-last' : ''}`, clip);
+    place(head, { x: atLeft ? -1 : r.x - box.x - 2, y: opts.isPool ? 0 : r.y - box.y - 1, w: atLeft ? r.w : r.w + 1, h: opts.isPool ? box.h - 2 : r.h });
+    const nameEl = el('span', 'bpmn-pool-name', head, str(title));
+    nameEl.title = str(title);
+    if (opts.id) head.dataset[opts.isGroup ? 'laneGroupId' : 'poolId'] = opts.id;
+    if (opts.id && str(title)) item(`${opts.isGroup ? 'laneGroup' : 'pool'}:${opts.id}`, title, head);
+    if (opts.isGroup) {
+      head.setAttribute('role', 'img');
+      head.setAttribute('aria-label', `Lane group: ${str(title)}`);
+      const targets = new Set(opts.laneIds || []);
+      const toggleHover = (on) => {
+        head.classList.toggle('lane-hover', on);
+        laneViews.forEach((lv) => {
+          if (!targets.has(lv.laneId)) return;
+          lv.laneEl.classList.toggle('lane-hover', on);
+          if (lv.pinEl) lv.pinEl.classList.toggle('lane-hover', on);
+        });
+      };
+      head.addEventListener('pointerenter', () => toggleHover(true));
+      head.addEventListener('pointerleave', () => toggleHover(false));
+    }
+    return { el: head, nameEl, nameH: nameEl.offsetHeight, r, isPool: !!opts.isPool };
+  }
+
+  // `rows`: [{ r, name, lane, sw, hex, alt, first, last, noLeft, corners: [tl, tr, br, bl], id, laneView }]
+  function namePlates(rows, box, headers) {
     const group = el('div', 'bpmn-layer is-pills', canvas);
     const left = Math.min(...rows.map((o) => o.r.x)), top = Math.min(...rows.map((o) => o.r.y));
     const lanes = rows.map((o) => {
       // inside the surface's 1px border where the two meet, so the stripe follows its curve
       const x = Math.max(o.r.x, box.x + 1), y = Math.max(o.r.y, box.y + 1);
       const r = { x, y, w: Math.min(o.r.x + o.r.w, box.x + box.w - 1) - x, h: Math.min(o.r.y + o.r.h, box.y + box.h - 1) - y };
-      const wrap = el('div', `bpmn-pin swatch-scope${o.alt ? ' lane-alt' : ''}${o.first ? ' is-first' : ''}${o.last ? ' is-last' : ''}`, group);
+      const wrap = el('div', `bpmn-pin swatch-scope${o.alt ? ' lane-alt' : ''}${o.first ? ' is-first' : ''}${o.last ? ' is-last' : ''}${o.noLeft ? ' no-left-header' : ''}`, group);
       wrap.dataset.laneId = o.lane.id;
       place(wrap, r);
       if (o.sw) wrap.dataset.sw = o.sw;
@@ -389,9 +415,7 @@
       return { laneEl: wrap, offsetLeft: x - left, offsetTop: y - top, w: r.w, h: r.h, pill };
     });
     lanes.forEach((l) => { l.pw = l.pill ? l.pill.offsetWidth : 0; l.ph = l.pill ? l.pill.offsetHeight : 0; });
-    pinned.push({ el: group, left, top, lanes, box, headerW: poolInfo ? poolInfo.headerW : 0,
-      poolHead: poolInfo ? poolInfo.poolHead : null, poolName: poolInfo ? poolInfo.poolName : null,
-      poolNameH: poolInfo ? poolInfo.poolNameH : 0 });
+    pinned.push({ el: group, left, top, lanes, box, headers: headers || [] });
   }
 
   function pin() {
@@ -401,26 +425,27 @@
     const vpTop = -panY / scale, vpBot = vpTop + vpH / scale;
     const topSafe = ui.chromeTop ? ui.chromeTop() / scale : 0;
     pinned.forEach((g) => {
-      pinLanes(g.el, { left: x + g.left - g.headerW, top: y + g.top, vpW, lanes: g.lanes }, false);
-      if (g.poolHead) {
-        const innerW = g.box.w - 2, innerH = g.box.h - 2;
-        const headInnerW = g.headerW - 1;
-        const visPool = vpLeft - (x + g.box.x);
-        const maxHeadX = Math.max(0, innerW - headInnerW);
-        const headX = Math.min(Math.max(0, visPool), maxHeadX);
-        g.poolHead.style.setProperty('--pool-head-x', `${headX}px`);
-        g.poolHead.classList.toggle('is-pinned', headX > 0);
-        if (g.poolName) {
-          const visTopInPool = Math.max(0, vpTop + topSafe - (y + g.box.y + 1));
-          const visBotInPool = Math.min(innerH, vpBot - (y + g.box.y + 1));
-          const pad = 12;
-          const lo = Math.min(innerH / 2, g.poolNameH / 2 + pad);
-          const hi = Math.max(innerH / 2, innerH - g.poolNameH / 2 - pad);
-          const cy = visBotInPool > visTopInPool
-            ? Math.min(Math.max((visTopInPool + visBotInPool) / 2, lo), hi)
-            : innerH / 2;
-          g.poolName.style.setProperty('--pool-name-y', `${cy - innerH / 2}px`);
-        }
+      pinLanes(g.el, { left: x + (g.headers.length ? g.box.x : g.left), top: y + g.top, vpW, lanes: g.lanes }, false);
+      if (g.headers.length) {
+        const innerW = g.box.w - 2;
+        const visPool = Math.max(0, vpLeft - (x + g.box.x));
+        const maxEnd = Math.max(...g.headers.map((hd) => hd.r.x - g.box.x + hd.r.w));
+        const headX = Math.min(visPool, Math.max(0, innerW - (maxEnd - 1)));
+        g.headers.forEach((hd) => {
+          hd.el.style.setProperty('--pool-head-x', `${headX}px`);
+          hd.el.classList.toggle('is-pinned', headX > 0);
+          if (hd.nameEl) {
+            const hy = y + hd.r.y + (hd.isPool ? 1 : 0);
+            const hh = hd.isPool ? g.box.h - 2 : hd.r.h;
+            const visTop = Math.max(0, vpTop + topSafe - hy);
+            const visBot = Math.min(hh, vpBot - hy);
+            const pad = 12;
+            const lo = Math.min(hh / 2, hd.nameH / 2 + pad);
+            const hi = Math.max(hh / 2, hh - hd.nameH / 2 - pad);
+            const cy = visBot > visTop ? Math.min(Math.max((visTop + visBot) / 2, lo), hi) : hh / 2;
+            hd.nameEl.style.setProperty('--pool-name-y', `${cy - hh / 2}px`);
+          }
+        });
       }
     });
     pinnedParts.forEach(({ bar, r, nw }) => {
@@ -513,9 +538,10 @@
     // The pool (or the lanes alone) is the surface, like the flowchart's swimlane box
     const lanes = list(d.lanes).length ? d.lanes : [{ id: 'lane', name: '' }];
     const rects = lanes.map((l) => geo.lanes[l.id]).filter(Boolean);
+    const boxRects = [...rects, ...Object.values(geo.laneGroups || {})];
     const box = geo.pool || (() => {
-      const x = Math.min(...rects.map((r) => r.x)), y = Math.min(...rects.map((r) => r.y));
-      return { x, y, w: Math.max(...rects.map((r) => r.x + r.w)) - x, h: Math.max(...rects.map((r) => r.y + r.h)) - y };
+      const x = Math.min(...boxRects.map((r) => r.x)), y = Math.min(...boxRects.map((r) => r.y));
+      return { x, y, w: Math.max(...boxRects.map((r) => r.x + r.w)) - x, h: Math.max(...boxRects.map((r) => r.y + r.h)) - y };
     })();
     const surface = el('div', 'bpmn-surface', canvas);
     place(surface, box);
@@ -528,13 +554,14 @@
       const laneEl = el('div', `bpmn-lane${i % 2 ? ' lane-alt' : ''}${isLast ? ' is-last' : ''}`, surface);
       laneEl.dataset.laneId = lane.id;
       place(laneEl, inside(r));
-      const lv = { laneEl, pinEl: null };
+      const lv = { laneId: lane.id, laneEl, pinEl: null };
       laneViews.push(lv);
       const slot = colorSlot(lane.color || SWATCHES[i % SWATCHES.length].slot), sw = paletteOf(slot);
       const hex = !sw && slot ? slot : '';
-      const first = !header && isFirst, last = !header && isLast;
+      const noLeft = r.x <= box.x + 1;
+      const first = noLeft && isFirst, last = noLeft && isLast;
       laneRows.push({ r, name: lane.name, lane, sw: sw ? sw.slot : '', hex, alt: i % 2, first: isFirst, last: isLast,
-        id: `lane:${lane.id}`, corners: [first, false, false, last], laneView: lv });
+        noLeft, id: `lane:${lane.id}`, corners: [first, false, false, last], laneView: lv });
     });
 
     list(d.participants).forEach((p) => {
@@ -559,17 +586,18 @@
     const nodeLayer = el('div', 'bpmn-layer', canvas);
     const labelLayer = el('div', 'bpmn-layer is-labels', canvas);
 
-    let poolInfo = null;
-    if (header) {
+    const groupHeads = list(d.laneGroups).filter((g) => geo.laneGroups && geo.laneGroups[g.id]);
+    const headers = [];
+    if (header || groupHeads.length) {
       const poolClip = el('div', 'bpmn-pool-clip', canvas);
       place(poolClip, { x: box.x + 1, y: box.y + 1, w: box.w - 2, h: box.h - 2 });
-      const head = el('div', 'bpmn-pool-header', poolClip);
-      place(head, { x: -1, y: 0, w: header.w, h: box.h - 2 });
-      const poolName = el('span', 'bpmn-pool-name', head, str(d.pool && d.pool.name));
-      poolName.title = str(d.pool && d.pool.name);
-      poolInfo = { headerW: header.w, poolHead: head, poolName, poolNameH: poolName.offsetHeight };
+      if (header) headers.push(mountVerticalHeader(poolClip, box, header, d.pool && d.pool.name, { isPool: true, isLast: true, id: d.pool && d.pool.id }));
+      groupHeads.forEach((g) => {
+        const r = geo.laneGroups[g.id];
+        headers.push(mountVerticalHeader(poolClip, box, r, r.name, { isGroup: true, isLast: r.y + r.h >= box.y + box.h - 0.5, id: g.id, laneIds: g.laneIds }));
+      });
     }
-    if (laneRows.length) namePlates(laneRows, box, poolInfo);
+    if (laneRows.length) namePlates(laneRows, box, headers);
 
     renderGroups(d, geo, groupLayer);
 

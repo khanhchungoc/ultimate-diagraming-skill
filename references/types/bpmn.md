@@ -118,7 +118,7 @@ Write a complete `.bpmn` file without `<bpmndi:BPMNDiagram>` tags.
 | Collaboration | `<collaboration id="..." name="...">` | Optional container for pools and message flows |
 | Open pool | `<participant id="..." name="..." processRef="..."/>` | At most 1 open pool linked to the main `<process>` |
 | Closed pool | `<participant id="..." name="..."/>` | Omit `processRef` to draw a neutral bar above or below |
-| Lanes | `<laneSet>`, `<lane id="..." name="...">`, `<flowNodeRef>` | Place inside `<process>`. Omit `<laneSet>` for one default lane |
+| Lanes | `<laneSet>`, `<lane id="..." name="...">`, `<childLaneSet>`, `<flowNodeRef>` | Place inside `<process>`. Nest `<childLaneSet>` inside `<lane>` for sub-lanes. Omit `<laneSet>` for one default lane |
 | Sequence flow | `<sequenceFlow id="..." name="..." sourceRef="..." targetRef="..."/>` | Solid arrow inside the main `<process>` |
 | Conditional flow | `<sequenceFlow ...><conditionExpression>...</conditionExpression></sequenceFlow>` | Hollow diamond at start when leaving an activity; omitted when leaving a gateway |
 | Message flow | `<messageFlow id="..." name="..." sourceRef="..." targetRef="..."/>` | Dashed arrow inside `<collaboration>` across pool boundaries |
@@ -206,7 +206,6 @@ Add child event definitions (or `<eventDefinitionRef>`) inside an event to show 
 |---|---|---|
 | `<bpmndi:*>` diagram positions | Ignored on read because layout is automatic | `[INFO]` |
 | `<documentation>` text | Ignored on read | `[INFO]` |
-| Nested `<childLaneSet>` lanes | Flattened to innermost lanes named `"Parent / Child"` | `[INFO]` |
 | Multiple open pools or processes | Opens only the largest process and draws others as closed pools | `[WARN]` |
 | Expanded `<subProcess>` with inner steps | Draws a collapsed box and omits inner steps | `[WARN]` |
 | `<transaction>` or `<adHocSubProcess>` | Draws a collapsed `<subProcess>` | `[WARN]` |

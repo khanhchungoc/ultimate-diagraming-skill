@@ -64,7 +64,7 @@ STATE_SCHEMA_VERSION = 1
 STATE_KINDS = ("state", "composite", "start", "end", "choice", "fork", "join")
 STATE_DERIVED = (("states", ("w", "h")), ("transitions", ("curve", "points", "labelBox", "selfLoop")))
 STATE_OBJECTS = ("states", "transitions", "notes")
-BPMN_KEYS = ("diagramType", "schemaVersion", "title", "direction", "pool", "participants", "lanes", "nodes", "events",
+BPMN_KEYS = ("diagramType", "schemaVersion", "title", "direction", "pool", "participants", "lanes", "laneGroups", "nodes", "events",
              "edges", "messages", "dataItems", "dataLinks", "groups", "notes", "unsupported", "layout")
 NODE_LAYOUT = ("x", "y", "bx", "by")
 LANE_LAYOUT = ("height", "color")

@@ -189,6 +189,45 @@ writeFileSync(phase5Src, `<?xml version="1.0" encoding="UTF-8"?>
 </definitions>`);
 const phase5Page = buildPageFromPath(phase5Src, 'bpmn-phase5.html');
 
+const phase6Src = join(work, 'phase6-sublanes.bpmn');
+writeFileSync(phase6Src, `<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" id="defs">
+  <collaboration id="c" name="Enterprise Operations">
+    <participant id="pool_ops" name="Enterprise Ops" processRef="p"/>
+  </collaboration>
+  <process id="p" isExecutable="false">
+    <laneSet id="ls">
+      <lane id="lg_ops" name="Operations">
+        <childLaneSet id="cls_ops">
+          <lane id="l_in" name="Intake"><flowNodeRef>s</flowNodeRef><flowNodeRef>t_in</flowNodeRef></lane>
+          <lane id="l_ful" name="Fulfillment"><flowNodeRef>t_ful</flowNodeRef></lane>
+        </childLaneSet>
+      </lane>
+      <lane id="lg_fin" name="Finance">
+        <childLaneSet id="cls_fin">
+          <lane id="l_bill" name="Billing"><flowNodeRef>t_bill</flowNodeRef></lane>
+          <lane id="l_col" name="Collections"><flowNodeRef>t_col</flowNodeRef></lane>
+        </childLaneSet>
+      </lane>
+      <lane id="l_audit" name="Audit"><flowNodeRef>t_aud</flowNodeRef><flowNodeRef>e</flowNodeRef></lane>
+    </laneSet>
+    <startEvent id="s" name="Start"/>
+    <userTask id="t_in" name="Log Request"/>
+    <serviceTask id="t_ful" name="Ship Order"/>
+    <serviceTask id="t_bill" name="Issue Invoice"/>
+    <userTask id="t_col" name="Collect Payment"/>
+    <manualTask id="t_aud" name="Audit Trail"/>
+    <endEvent id="e" name="Done"/>
+    <sequenceFlow id="f1" sourceRef="s" targetRef="t_in"/>
+    <sequenceFlow id="f2" sourceRef="t_in" targetRef="t_ful"/>
+    <sequenceFlow id="f3" sourceRef="t_ful" targetRef="t_bill"/>
+    <sequenceFlow id="f4" sourceRef="t_bill" targetRef="t_col"/>
+    <sequenceFlow id="f5" sourceRef="t_col" targetRef="t_aud"/>
+    <sequenceFlow id="f6" sourceRef="t_aud" targetRef="e"/>
+  </process>
+</definitions>`);
+const phase6Page = buildPageFromPath(phase6Src, 'bpmn-phase6.html');
+
 const t = await launch(browser).catch((e) => {
   console.error('[ERROR]', e.message);
   rmSync(work, { recursive: true, force: true });
@@ -413,6 +452,44 @@ try {
       J(p5Spec)
     );
     checkNoErrors('render-phase5');
+
+    await t.open(phase6Page);
+    const p6Spec = await t.ev(`(() => {
+      const vis = (el) => {
+        if (!el) return false;
+        const cs = getComputedStyle(el);
+        const r = el.getBoundingClientRect();
+        return cs.display !== 'none' && cs.visibility !== 'hidden' && r.width > 0 && r.height > 0;
+      };
+      const poolHead = document.querySelector('.bpmn-pool-header:not(.is-group)');
+      const groups = [...document.querySelectorAll('.bpmn-pool-header.is-group')];
+      const pills = [...document.querySelectorAll('.bpmn-pin .lane-pill')];
+      const auditPill = document.querySelector('.bpmn-pin[data-lane-id="l_audit"] .lane-pill')?.getBoundingClientRect();
+      const intakePill = document.querySelector('.bpmn-pin[data-lane-id="l_in"] .lane-pill')?.getBoundingClientRect();
+      const opsHead = document.querySelector('.bpmn-pool-header[data-lane-group-id="lg_ops"]')?.getBoundingClientRect();
+      const finHead = document.querySelector('.bpmn-pool-header[data-lane-group-id="lg_fin"]')?.getBoundingClientRect();
+      const poolRect = poolHead?.getBoundingClientRect();
+      return {
+        poolVis: vis(poolHead),
+        groupCount: groups.length,
+        allGroupsVis: groups.length === 2 && groups.every(vis),
+        laneCount: document.querySelectorAll('.bpmn-lane').length,
+        pillCount: pills.length,
+        opsRightOfPool: !!opsHead && !!poolRect && Math.abs(opsHead.left - poolRect.right) <= 2,
+        finBelowOps: !!opsHead && !!finHead && finHead.top >= opsHead.bottom - 2,
+        intakeRightOfOps: !!intakePill && !!opsHead && intakePill.left >= opsHead.right - 1,
+        auditRightOfPool: !!auditPill && !!poolRect && !!intakePill && auditPill.left >= poolRect.right - 1 && auditPill.left < intakePill.left - 10,
+        noticeHidden: document.getElementById('bpmn-notice')?.hidden === true,
+      };
+    })()`);
+    t.check(
+      'render (phase 6 nested sub-lanes): pool header, 2 parent group headers, and mixed-depth leaf pills render cleanly with zero unsupported notice',
+      p6Spec.poolVis && p6Spec.groupCount === 2 && p6Spec.allGroupsVis && p6Spec.laneCount === 5
+        && p6Spec.pillCount === 5 && p6Spec.opsRightOfPool && p6Spec.finBelowOps
+        && p6Spec.intakeRightOfOps && p6Spec.auditRightOfPool && p6Spec.noticeHidden,
+      J(p6Spec)
+    );
+    checkNoErrors('render-phase6');
   });
 
   // ---------------------------------------------------------------------------
@@ -474,6 +551,38 @@ try {
       'display: zoomed + panned right keeps parent pool header pinned at viewport left without overlapping lane pills, and keeps closed-pool names in view',
       panned.scale >= 1.2 && panned.headLeft >= -2 && panned.headLeft <= 2 && panned.noOverlap && panned.partsVisible,
       J(panned)
+    );
+
+    // Floating nested sub-lane headers + mixed-depth leaf pills when zoomed in and panned right
+    await t.open(phase6Page);
+    for (let i = 0; i < 9; i++) {
+      await t.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: 720, y: 450, deltaX: 0, deltaY: -120, modifiers: 2 });
+    }
+    await sleep(160);
+    await t.dragTo(1000, 500, 350, 500);
+    await t.settle();
+    const p6Pan = await t.ev(`(() => {
+      const m = new DOMMatrix(getComputedStyle(document.getElementById('stage')).transform);
+      const poolHead = document.querySelector('.bpmn-pool-header:not(.is-group)')?.getBoundingClientRect();
+      const opsHead = document.querySelector('.bpmn-pool-header[data-lane-group-id="lg_ops"]')?.getBoundingClientRect();
+      const nestedPills = ['l_in', 'l_ful', 'l_bill', 'l_col'].map((id) =>
+        document.querySelector(\`.bpmn-pin[data-lane-id="\${id}"] .lane-pill\`)?.getBoundingClientRect());
+      const auditPill = document.querySelector('.bpmn-pin[data-lane-id="l_audit"] .lane-pill')?.getBoundingClientRect();
+      return {
+        scale: m.a,
+        poolLeft: poolHead?.left ?? -1,
+        opsLeft: opsHead?.left ?? -1,
+        poolRight: poolHead?.right ?? -1,
+        opsRight: opsHead?.right ?? -1,
+        nestedClear: nestedPills.every((p) => p && opsHead && p.left >= opsHead.right - 1 && p.left < opsHead.right + 80),
+        auditClear: !!auditPill && !!poolHead && !!opsHead && auditPill.left >= poolHead.right - 1 && auditPill.left < opsHead.right,
+      };
+    })()`);
+    t.check(
+      'display (phase 6 nested sub-lanes): zoomed + panned right floats pool + parent lane headers together without overlapping nested or unnested pills',
+      p6Pan.scale >= 1.2 && p6Pan.poolLeft >= -2 && p6Pan.poolLeft <= 2
+        && Math.abs(p6Pan.opsLeft - p6Pan.poolRight) <= p6Pan.scale + 1 && p6Pan.nestedClear && p6Pan.auditClear,
+      J(p6Pan)
     );
 
     await t.open(claimPage);

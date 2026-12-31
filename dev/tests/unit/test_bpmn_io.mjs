@@ -185,7 +185,9 @@ WARNINGS.forEach(([name, , expect], i) => {
 
   const nested = readBpmn(doc('<laneSet><lane id="a" name="Ops"><childLaneSet><lane id="a1" name="Night">'
     + '<flowNodeRef>s</flowNodeRef></lane></childLaneSet></lane></laneSet>' + OK));
-  check('nested lanes', eq(nested.data.lanes, [{ id: 'a1', name: 'Ops / Night' }]) && nested.infos.some((i) => i.includes('Nested')), nested.data.lanes);
+  check('nested lanes', eq(nested.data.lanes, [{ id: 'a1', name: 'Night' }])
+    && eq(nested.data.laneGroups, [{ id: 'a', name: 'Ops', depth: 0, laneIds: ['a1'] }])
+    && nested.infos.length === 0, nested);
 
   const cg = readBpmn(doc(OK + '<complexGateway id="g"/><callActivity id="k"/><task id="u"/>'));
   check('complex gateway and call activity', eq(cg.data.nodes.slice(-3).map((n) => n.type), ['complex', 'callActivity', 'task'])
@@ -356,6 +358,51 @@ WARNINGS.forEach(([name, , expect], i) => {
   check('phase 5 zero unsupported warnings', eq(phase5.data.unsupported, []) && phase5.warnings.length === 0, phase5);
   const p5Audit = auditBatch([phase5.data])[0];
   check('phase 5 audit clean', p5Audit.issues.length === 0 && p5Audit.budget_warnings.length === 0, p5Audit);
+
+  const phase6Xml = `<definitions xmlns="${BPMN_MODEL_NS}">`
+    + '<collaboration id="c"><participant id="pool_1" name="Enterprise Ops" processRef="p"/></collaboration>'
+    + '<process id="p">'
+    + '<laneSet id="ls_1">'
+    + '<lane id="lg_ops" name="Operations">'
+    + '<childLaneSet id="cls_1">'
+    + '<lane id="l_in" name="Intake"><flowNodeRef>s</flowNodeRef></lane>'
+    + '<lane id="lg_ful" name="Fulfillment">'
+    + '<childLaneSet id="cls_2">'
+    + '<lane id="l_pick" name="Pick"><flowNodeRef>t1</flowNodeRef></lane>'
+    + '<lane id="l_pack" name="Pack"><flowNodeRef>t2</flowNodeRef></lane>'
+    + '</childLaneSet>'
+    + '</lane>'
+    + '</childLaneSet>'
+    + '</lane>'
+    + '<lane id="l_audit" name="Audit"><flowNodeRef>e</flowNodeRef></lane>'
+    + '</laneSet>'
+    + '<startEvent id="s"/><task id="t1" name="Pick"/><task id="t2" name="Pack"/><endEvent id="e"/>'
+    + flow('f1', 's', 't1') + flow('f2', 't1', 't2') + flow('f3', 't2', 'e')
+    + '</process></definitions>';
+  const phase6 = readBpmn(phase6Xml);
+  check('phase 6 2-level + mixed-depth lanes', eq(phase6.data.lanes, [
+    { id: 'l_in', name: 'Intake' }, { id: 'l_pick', name: 'Pick' },
+    { id: 'l_pack', name: 'Pack' }, { id: 'l_audit', name: 'Audit' },
+  ]) && eq(phase6.data.laneGroups, [
+    { id: 'lg_ops', name: 'Operations', depth: 0, laneIds: ['l_in', 'l_pick', 'l_pack'] },
+    { id: 'lg_ful', name: 'Fulfillment', depth: 1, parentId: 'lg_ops', laneIds: ['l_pick', 'l_pack'] },
+  ]) && phase6.infos.length === 0 && phase6.warnings.length === 0, phase6);
+
+  const p6MixedDirect = readBpmn(doc('<laneSet id="ls">'
+    + '<lane id="lg_p" name="Parent"><flowNodeRef>s</flowNodeRef>'
+    + '<childLaneSet id="cls"><lane id="l_c" name="Child"><flowNodeRef>t</flowNodeRef><flowNodeRef>e</flowNodeRef></lane></childLaneSet>'
+    + '</lane></laneSet>' + OK));
+  const p6Nodes = Object.fromEntries(p6MixedDirect.data.nodes.map((n) => [n.id, n]));
+  check('phase 6 direct flowNodeRef + childLaneSet synthetic leaf at top',
+    p6MixedDirect.data.lanes.length === 2
+    && p6MixedDirect.data.lanes[0].id === 'lg_p_direct'
+    && p6MixedDirect.data.lanes[1].id === 'l_c'
+    && p6Nodes.s.laneId === 'lg_p_direct' && p6Nodes.t.laneId === 'l_c'
+    && eq(p6MixedDirect.data.laneGroups, [{ id: 'lg_p', name: 'Parent', depth: 0, laneIds: ['lg_p_direct', 'l_c'] }]),
+    p6MixedDirect.data);
+
+  const p6Audit = auditBatch([phase6.data, p6MixedDirect.data]);
+  check('phase 6 audit clean', p6Audit.every((r) => r.issues.length === 0 && r.budget_warnings.length === 0), p6Audit);
 }
 
 // Unsafe XML & parser edge checks

@@ -279,6 +279,50 @@ drawn.push(['stress 60', big]);
   drawn.push(['phase5', p5]);
 }
 
+{
+  const p6Model = readBpmn(`<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL">
+  <collaboration id="c"><participant id="pool_1" name="Enterprise Ops" processRef="p"/></collaboration>
+  <process id="p">
+    <laneSet id="ls">
+      <lane id="lg_ops" name="Operations">
+        <childLaneSet id="cls1">
+          <lane id="l_in" name="Intake"><flowNodeRef>s</flowNodeRef></lane>
+          <lane id="lg_ful" name="Fulfillment">
+            <childLaneSet id="cls2">
+              <lane id="l_pick" name="Pick"><flowNodeRef>t1</flowNodeRef></lane>
+              <lane id="l_pack" name="Pack"><flowNodeRef>t2</flowNodeRef></lane>
+            </childLaneSet>
+          </lane>
+        </childLaneSet>
+      </lane>
+      <lane id="l_audit" name="Audit"><flowNodeRef>e</flowNodeRef></lane>
+    </laneSet>
+    <startEvent id="s" name="Start"/>
+    <userTask id="t1" name="Pick Order"/>
+    <serviceTask id="t2" name="Pack Box"/>
+    <endEvent id="e" name="Done"/>
+    <sequenceFlow id="f1" sourceRef="s" targetRef="t1"/>
+    <sequenceFlow id="f2" sourceRef="t1" targetRef="t2"/>
+    <sequenceFlow id="f3" sourceRef="t2" targetRef="e"/>
+  </process>
+</definitions>`).data;
+  const p6 = run(p6Model);
+  inBounds(p6, 'phase6');
+  const g = p6.geo;
+  assert.equal(g.pool.header.w, 36, 'phase6: pool header width 36');
+  assert.equal(g.laneGroups.lg_ops.x, g.pool.x + 36, 'phase6: depth 0 group header right of pool header');
+  assert.equal(g.laneGroups.lg_ful.x, g.pool.x + 72, 'phase6: depth 1 group header right of depth 0');
+  assert.equal(g.laneGroups.lg_ops.h, g.lanes.l_in.h + g.lanes.l_pick.h + g.lanes.l_pack.h, 'phase6: outer group spans all 3 descendants');
+  assert.equal(g.laneGroups.lg_ful.h, g.lanes.l_pick.h + g.lanes.l_pack.h, 'phase6: inner group spans 2 descendants');
+  assert.equal(g.lanes.l_pick.x, g.pool.x + 108, 'phase6: depth 2 leaf starts right of pool + 2 headers');
+  assert.equal(g.lanes.l_in.x, g.pool.x + 72, 'phase6: depth 1 leaf extends left to pool + 1 header');
+  assert.equal(g.lanes.l_audit.x, g.pool.x + 36, 'phase6: depth 0 sibling extends left to pool header');
+  assert.equal(g.lanes.l_audit.x + g.lanes.l_audit.w, g.lanes.l_pick.x + g.lanes.l_pick.w, 'phase6: all leaf lanes align on right edge');
+  assert.ok(g.nodes.s.x >= g.pool.x + 108, 'phase6: steps shifted right of deepest nested header');
+  drawn.push(['phase6', p6]);
+}
+
 // Geometry: no arrow through a box, no overlap, every step in its lane
 const audit = `from audit_bpmn import check_geometry
 print(json.dumps([[name, *check_geometry(data)] for name, data in json.load(sys.stdin)]))`;
